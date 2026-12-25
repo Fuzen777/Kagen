@@ -1,4 +1,74 @@
 import { evaluateAmountExpression } from "./amountMath.ts";
+import type { CurrencyFormat, NumberFormat } from "./types.ts";
+
+export interface MoneyFormatOptions {
+  currencyFormat?: CurrencyFormat;
+  numberFormat?: NumberFormat;
+}
+
+export const CURRENCY_FORMAT_OPTIONS: readonly {
+  id: CurrencyFormat;
+  label: (symbol: string) => string;
+}[] = [
+  { id: "symbol_space_before", label: (s) => `${s}\u00A01` },
+  { id: "symbol_before", label: (s) => `${s}1` },
+  { id: "symbol_after", label: (s) => `1${s}` },
+  { id: "symbol_space_after", label: (s) => `1\u00A0${s}` },
+];
+
+export const NUMBER_FORMAT_OPTIONS: readonly {
+  id: NumberFormat;
+  label: string;
+}[] = [
+  { id: "comma_dot", label: "1,234.56" },
+  { id: "space_comma", label: "1\u00A0234,56" },
+  { id: "dot_comma", label: "1.234,56" },
+];
+
+const symbolCache = new Map<string, string>();
+let activeMoneyFormat: MoneyFormatOptions = {
+  currencyFormat: "symbol_before",
+  numberFormat: "comma_dot",
+};
+
+export function setActiveMoneyFormat(options: MoneyFormatOptions): void {
+  activeMoneyFormat = {
+    currencyFormat: options.currencyFormat ?? "symbol_before",
+    numberFormat: options.numberFormat ?? "comma_dot",
+  };
+}
+
+export function resolveCurrencySymbol(currency = "EUR"): string {
+  const code = currency.trim().toUpperCase() || "EUR";
+  const cached = symbolCache.get(code);
+  if (cached) return cached;
+  let symbol = code;
+  try {
+    const parts = new Intl.NumberFormat("en-IE", {
+      style: "currency",
+      currency: code,
+      currencyDisplay: "narrowSymbol",
+    }).formatToParts(0);
+    const found = parts.find((p) => p.type === "currency")?.value;
+    if (found) symbol = found;
+  } catch {
+    symbol = code;
+  }
+  symbolCache.set(code, symbol);
+  return symbol;
+}
+
+function groupThousands(digits: string, sep: string): string {
+  if (digits.length <= 3) return digits;
+  let out = "";
+  for (let i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 === 0) {
+      out += sep;
+    }
+    out += digits[i];
+  }
+  return out;
+}
 
 export function todayIso(): string {
   const now = new Date();
@@ -8,43 +78,63 @@ export function todayIso(): string {
   return `${y}-${m}-${d}`;
 }
 
-export function fmtMoney(minor: number, currency = "EUR", wholeUnitsOnly = false): string {
+export function fmtMoney(
+  minor: number,
+  currency = "EUR",
+  wholeUnitsOnly = false,
+  options?: MoneyFormatOptions,
+): string {
+  const currencyFormat: CurrencyFormat =
+    options?.currencyFormat ?? activeMoneyFormat.currencyFormat ?? "symbol_before";
+  const numberFormat: NumberFormat =
+    options?.numberFormat ?? activeMoneyFormat.numberFormat ?? "comma_dot";
+  const thousandsSep =
+    numberFormat === "space_comma" ? "\u00A0" : numberFormat === "dot_comma" ? "." : ",";
+  const decimalSep = numberFormat === "comma_dot" ? "." : ",";
+
+  const absMinor = Math.abs(Math.round(minor));
+  let isNegative: boolean;
+  let numStr: string;
   if (wholeUnitsOnly) {
-    const rounded = Math.round(minor / 100);
-    const value = rounded === 0 ? 0 : rounded;
-    try {
-      return new Intl.NumberFormat("en-IE", {
-        style: "currency",
-        currency,
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 0,
-      }).format(value);
-    } catch {
-      const sign = value < 0 ? "-" : "";
-      return `${sign}${currency} ${Math.abs(value)}`;
-    }
+    const roundedUnits = Math.round(absMinor / 100);
+    isNegative = minor < 0 && roundedUnits > 0;
+    numStr = groupThousands(String(roundedUnits), thousandsSep);
+  } else {
+    isNegative = minor < 0 && absMinor > 0;
+    const intPart = groupThousands(String(Math.floor(absMinor / 100)), thousandsSep);
+    const fracPart = String(absMinor % 100).padStart(2, "0");
+    numStr = `${intPart}${decimalSep}${fracPart}`;
   }
-  const value = minor / 100;
-  try {
-    return new Intl.NumberFormat("en-IE", {
-      style: "currency",
-      currency,
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(value);
-  } catch {
-    const sign = value < 0 ? "-" : "";
-    return `${sign}${currency} ${Math.abs(value).toFixed(2)}`;
+
+  const symbol = resolveCurrencySymbol(currency);
+  let formatted: string;
+  switch (currencyFormat) {
+    case "symbol_space_before":
+      formatted = `${symbol}\u00A0${numStr}`;
+      break;
+    case "symbol_after":
+      formatted = `${numStr}${symbol}`;
+      break;
+    case "symbol_space_after":
+      formatted = `${numStr}\u00A0${symbol}`;
+      break;
+    case "symbol_before":
+    default:
+      formatted = `${symbol}${numStr}`;
+      break;
   }
+
+  return isNegative ? `-${formatted}` : formatted;
 }
 
 export function exactMoneyTooltip(
   minor: number,
   currency = "EUR",
   wholeUnitsOnly = false,
+  options?: MoneyFormatOptions,
 ): string | undefined {
   if (!wholeUnitsOnly || minor % 100 === 0) return undefined;
-  return `Exact: ${fmtMoney(minor, currency, false)}`;
+  return `Exact: ${fmtMoney(minor, currency, false, options)}`;
 }
 
 export function minorToInput(minor: number, wholeUnitsOnly = false): string {

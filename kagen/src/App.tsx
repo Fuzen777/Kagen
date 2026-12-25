@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { isTauriRuntime, kagenAdapter } from "./adapter.ts";
 import { deriveDriveSyncState, describeDriveSyncState } from "./syncState.ts";
-import { todayIso } from "./format.ts";
+import { setActiveMoneyFormat, todayIso } from "./format.ts";
 import {
   applyTheme,
   getSystemDark,
@@ -106,6 +106,10 @@ function KagenAppInner() {
   const [themePref, setThemePref] = useState<ThemePreference>(readThemePreference);
   const [systemDark, setSystemDark] = useState<boolean>(getSystemDark);
   const resolvedTheme = resolveTheme(themePref, systemDark);
+  const currencyFormat = data?.settings.currencyFormat ?? "symbol_before";
+  const numberFormat = data?.settings.numberFormat ?? "comma_dot";
+  // Keep global formatter synchronized before children render with updated settings.
+  setActiveMoneyFormat({ currencyFormat, numberFormat });
 
   useEffect(() => {
     saveThemePreference(themePref);
@@ -920,7 +924,7 @@ function KagenAppInner() {
       />
     ) : (
       <SettingsView
-        key={`${data.settings.defaultStartDay}|${data.settings.currency}|${data.settings.allowedOverdraftMinor}|${data.settings.renewalsCount}|${data.settings.renewalsMinFrequency}|${data.settings.wholeUnitsOnly}`}
+        key={`${data.settings.defaultStartDay}|${data.settings.currency}|${data.settings.allowedOverdraftMinor}|${data.settings.renewalsCount}|${data.settings.renewalsMinFrequency}|${data.settings.wholeUnitsOnly}|${currencyFormat}|${numberFormat}`}
         data={data}
         runtime={runtime}
         themePref={themePref}

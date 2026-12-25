@@ -10,6 +10,13 @@ export type TombstoneEntity =
   | "template"
   | "period";
 
+export type CurrencyFormat =
+  | "symbol_space_before"
+  | "symbol_before"
+  | "symbol_after"
+  | "symbol_space_after";
+export type NumberFormat = "comma_dot" | "space_comma" | "dot_comma";
+
 export interface Settings {
   defaultStartDay: number;
   currency: string;
@@ -17,6 +24,8 @@ export interface Settings {
   renewalsCount: number;
   renewalsMinFrequency: number;
   wholeUnitsOnly: boolean;
+  currencyFormat?: CurrencyFormat;
+  numberFormat?: NumberFormat;
 }
 
 export interface PeriodRecord {
@@ -307,6 +316,8 @@ export interface SettingsPatch {
   renewalsCount?: number;
   renewalsMinFrequency?: number;
   wholeUnitsOnly?: boolean;
+  currencyFormat?: CurrencyFormat;
+  numberFormat?: NumberFormat;
 }
 
 export interface UiStatePatch {

@@ -1490,4 +1490,49 @@ mod integration_tests {
         });
         assert!(crate::periods::delete_category_and_reassign(&mut data, "solo", 200).is_err());
     }
+
+    #[test]
+    fn currency_and_number_format_default_and_merge_lww() {
+        let legacy_json = r#"{
+            "defaultStartDay": 1,
+            "currency": "EUR",
+            "allowedOverdraftMinor": 0,
+            "renewalsCount": 6,
+            "renewalsMinFrequency": 2
+        }"#;
+        let parsed: crate::model::Settings = serde_json::from_str(legacy_json).unwrap();
+        assert_eq!(
+            parsed.currency_format,
+            crate::model::CurrencyFormat::SymbolBefore
+        );
+        assert_eq!(parsed.number_format, crate::model::NumberFormat::CommaDot);
+
+        let mut local = KagenData::empty();
+        local.settings.currency_format = crate::model::CurrencyFormat::SymbolBefore;
+        local
+            .settings_timestamps
+            .insert("currencyFormat".into(), 100);
+        local.settings.number_format = crate::model::NumberFormat::CommaDot;
+        local.settings_timestamps.insert("numberFormat".into(), 300);
+
+        let mut remote = KagenData::empty();
+        remote.settings.currency_format = crate::model::CurrencyFormat::SymbolSpaceAfter;
+        remote
+            .settings_timestamps
+            .insert("currencyFormat".into(), 200);
+        remote.settings.number_format = crate::model::NumberFormat::SpaceComma;
+        remote
+            .settings_timestamps
+            .insert("numberFormat".into(), 150);
+
+        let merged = merge_data(&local, &remote, 400);
+        assert_eq!(
+            merged.settings.currency_format,
+            crate::model::CurrencyFormat::SymbolSpaceAfter
+        );
+        assert_eq!(
+            merged.settings.number_format,
+            crate::model::NumberFormat::CommaDot
+        );
+    }
 }

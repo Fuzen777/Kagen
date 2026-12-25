@@ -3,8 +3,8 @@ use kagen_core::merge::{
     record_tombstone,
 };
 use kagen_core::model::{
-    CancelReminder, Category, Entry, EntrySchedule, KagenData, Template, TombstoneEntity,
-    normalize_cancel_reminder, normalize_optional_text,
+    CancelReminder, Category, CurrencyFormat, Entry, EntrySchedule, KagenData, NumberFormat,
+    Template, TombstoneEntity, normalize_cancel_reminder, normalize_optional_text,
 };
 use kagen_core::periods::{
     EntryPatch, NudgePeriodMode, OverridePatch, StartDayScope, clear_entry_override,
@@ -178,6 +178,8 @@ pub struct SettingsPatch {
     pub renewals_count: Option<usize>,
     pub renewals_min_frequency: Option<u32>,
     pub whole_units_only: Option<bool>,
+    pub currency_format: Option<CurrencyFormat>,
+    pub number_format: Option<NumberFormat>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -808,6 +810,16 @@ pub fn save_settings_patch(
         if let Some(whole_units_only) = patch.whole_units_only {
             data.settings.whole_units_only = whole_units_only;
             data.settings_timestamps.insert("wholeUnitsOnly".into(), ts);
+            dirty = true;
+        }
+        if let Some(currency_format) = patch.currency_format {
+            data.settings.currency_format = currency_format;
+            data.settings_timestamps.insert("currencyFormat".into(), ts);
+            dirty = true;
+        }
+        if let Some(number_format) = patch.number_format {
+            data.settings.number_format = number_format;
+            data.settings_timestamps.insert("numberFormat".into(), ts);
             dirty = true;
         }
         Ok((dirty, ()))

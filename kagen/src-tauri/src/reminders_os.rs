@@ -1,4 +1,4 @@
-use kagen_core::model::KagenData;
+use kagen_core::model::{CurrencyFormat, KagenData, NumberFormat};
 use kagen_core::reminders::{CancelReminderView, compute_reminders};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -109,14 +109,74 @@ pub fn reminder_dedup_key(r: &CancelReminderView) -> String {
 }
 
 #[allow(dead_code)]
-fn format_minor_simple(amount_minor: i64, currency: &str, whole_units_only: bool) -> String {
-    let abs = amount_minor.unsigned_abs();
-    let sign = if amount_minor < 0 { "-" } else { "" };
-    if whole_units_only {
-        let rounded = (abs + 50) / 100;
-        return format!("{sign}{rounded} {currency}");
+fn resolve_currency_symbol(currency: &str) -> String {
+    let code = currency.trim().to_uppercase();
+    match code.as_str() {
+        "EUR" => "€".to_string(),
+        "USD" | "CAD" | "AUD" | "NZD" => "$".to_string(),
+        "GBP" => "£".to_string(),
+        "JPY" | "CNY" => "¥".to_string(),
+        "KRW" => "₩".to_string(),
+        "CHF" => "CHF".to_string(),
+        "PLN" => "zł".to_string(),
+        other => other.to_string(),
     }
-    format!("{sign}{}.{:02} {currency}", abs / 100, abs % 100)
+}
+
+#[allow(dead_code)]
+fn group_thousands(digits: &str, sep: &str) -> String {
+    let len = digits.len();
+    if len <= 3 {
+        return digits.to_string();
+    }
+    let mut out = String::with_capacity(len + len / 3 * sep.len());
+    for (i, ch) in digits.chars().enumerate() {
+        if i > 0 && (len - i).is_multiple_of(3) {
+            out.push_str(sep);
+        }
+        out.push(ch);
+    }
+    out
+}
+
+#[allow(dead_code)]
+fn format_minor_simple(
+    amount_minor: i64,
+    currency: &str,
+    whole_units_only: bool,
+    currency_format: CurrencyFormat,
+    number_format: NumberFormat,
+) -> String {
+    let (thousands_sep, decimal_sep) = match number_format {
+        NumberFormat::CommaDot => (",", "."),
+        NumberFormat::SpaceComma => ("\u{00A0}", ","),
+        NumberFormat::DotComma => (".", ","),
+    };
+    let abs = amount_minor.unsigned_abs();
+    let (is_negative, number_str) = if whole_units_only {
+        let rounded = (abs + 50) / 100;
+        let neg = amount_minor < 0 && rounded > 0;
+        (neg, group_thousands(&rounded.to_string(), thousands_sep))
+    } else {
+        let int_part = group_thousands(&(abs / 100).to_string(), thousands_sep);
+        let frac = format!("{:02}", abs % 100);
+        (
+            amount_minor < 0 && abs > 0,
+            format!("{int_part}{decimal_sep}{frac}"),
+        )
+    };
+    let symbol = resolve_currency_symbol(currency);
+    let formatted = match currency_format {
+        CurrencyFormat::SymbolSpaceBefore => format!("{symbol}\u{00A0}{number_str}"),
+        CurrencyFormat::SymbolBefore => format!("{symbol}{number_str}"),
+        CurrencyFormat::SymbolAfter => format!("{number_str}{symbol}"),
+        CurrencyFormat::SymbolSpaceAfter => format!("{number_str}\u{00A0}{symbol}"),
+    };
+    if is_negative {
+        format!("-{formatted}")
+    } else {
+        formatted
+    }
 }
 
 #[allow(dead_code)]
@@ -124,6 +184,8 @@ pub fn format_reminder_toast_copy(
     r: &CancelReminderView,
     currency: &str,
     whole_units_only: bool,
+    currency_format: CurrencyFormat,
+    number_format: NumberFormat,
 ) -> (String, String) {
     let label = match r.subtitle.as_deref() {
         Some(sub) if !sub.trim().is_empty() => format!("{} · {}", r.name, sub.trim()),
@@ -147,7 +209,13 @@ pub fn format_reminder_toast_copy(
             r.renewal_date
         )
     };
-    let amount = format_minor_simple(r.amount_minor, currency, whole_units_only);
+    let amount = format_minor_simple(
+        r.amount_minor,
+        currency,
+        whole_units_only,
+        currency_format,
+        number_format,
+    );
     let body = match r.note.as_deref() {
         Some(note) if !note.trim().is_empty() => {
             format!("{countdown} · {amount} — {}", note.trim())
@@ -309,8 +377,13 @@ fn check_and_fire_due_windows_toasts(
         if ledger.get(&r.entry_id).is_some_and(|prev| prev == &key) {
             continue;
         }
-        let (title, body) =
-            format_reminder_toast_copy(r, &data.settings.currency, data.settings.whole_units_only);
+        let (title, body) = format_reminder_toast_copy(
+            r,
+            &data.settings.currency,
+            data.settings.whole_units_only,
+            data.settings.currency_format,
+            data.settings.number_format,
+        );
         if send_windows_toast(data_dir, &title, &body).is_ok() {
             ledger.insert(r.entry_id.clone(), key);
             sent += 1;
@@ -564,11 +637,28 @@ mod tests {
             days_until_remind: 0,
         };
         assert_eq!(reminder_dedup_key(&view), "2027-03-13|2027-03-18");
-        let (title, body) = format_reminder_toast_copy(&view, "EUR", false);
+        let (title, body) = format_reminder_toast_copy(
+            &view,
+            "EUR",
+            false,
+            CurrencyFormat::SymbolBefore,
+            NumberFormat::CommaDot,
+        );
         assert_eq!(title, "Cancel Reminder: Google One · Ultra");
         assert_eq!(
             body,
-            "Renews in 3 days (2027-03-18) · 100.00 EUR — Downgrade to Pro"
+            "Renews in 3 days (2027-03-18) · €100.00 — Downgrade to Pro"
+        );
+        let (_, body_fr) = format_reminder_toast_copy(
+            &view,
+            "EUR",
+            false,
+            CurrencyFormat::SymbolSpaceAfter,
+            NumberFormat::SpaceComma,
+        );
+        assert_eq!(
+            body_fr,
+            "Renews in 3 days (2027-03-18) · 100,00\u{00A0}€ — Downgrade to Pro"
         );
     }
 }

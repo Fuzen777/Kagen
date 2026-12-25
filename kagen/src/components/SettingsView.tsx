@@ -53,7 +53,15 @@ import type {
 } from "../types.ts";
 import type { ResolvedTheme, ThemePreference } from "../theme.ts";
 import { evaluateAmountExpression } from "../amountMath.ts";
-import { exactMoneyTooltip, fmtMoney, inputToMinor, minorToInput } from "../format.ts";
+import {
+  CURRENCY_FORMAT_OPTIONS,
+  NUMBER_FORMAT_OPTIONS,
+  exactMoneyTooltip,
+  fmtMoney,
+  inputToMinor,
+  minorToInput,
+  resolveCurrencySymbol,
+} from "../format.ts";
 import {
   CATEGORY_COLOR_PRESETS,
   CATEGORY_ICON_OPTIONS,
@@ -649,6 +657,77 @@ export function SettingsView({
               </button>
             </div>
           </div>
+          <div className="space-y-2 sm:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium text-[var(--kg-text-2)]">Currency Display Format</span>
+              <span className="rounded bg-[var(--kg-page)] px-2 py-0.5 text-xs font-medium tabular-nums text-[var(--kg-text-1)]">
+                Preview:{" "}
+                {fmtMoney(123456, data.settings.currency, wholeUnitsOnly, {
+                  currencyFormat: data.settings.currencyFormat ?? "symbol_before",
+                  numberFormat: data.settings.numberFormat ?? "comma_dot",
+                })}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="space-y-1">
+                <span className="block text-[11px] text-[var(--kg-text-3)]">Symbol Placement</span>
+                <div
+                  role="group"
+                  aria-label="Symbol Placement"
+                  className="inline-flex gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-0.5"
+                >
+                  {CURRENCY_FORMAT_OPTIONS.map((opt) => {
+                    const active = (data.settings.currencyFormat ?? "symbol_before") === opt.id;
+                    const sym = resolveCurrencySymbol(data.settings.currency);
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => void onUpdateSettings({ currencyFormat: opt.id })}
+                        className={`kg-focus h-8 cursor-pointer rounded-md px-2.5 text-xs font-medium tabular-nums ${
+                          active
+                            ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
+                            : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+                        }`}
+                      >
+                        {opt.label(sym)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <span className="block text-[11px] text-[var(--kg-text-3)]">Number Separators</span>
+                <div
+                  role="group"
+                  aria-label="Number Separators"
+                  className="inline-flex gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-0.5"
+                >
+                  {NUMBER_FORMAT_OPTIONS.map((opt) => {
+                    const active = (data.settings.numberFormat ?? "comma_dot") === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => void onUpdateSettings({ numberFormat: opt.id })}
+                        className={`kg-focus h-8 cursor-pointer rounded-md px-2.5 text-xs font-medium tabular-nums ${
+                          active
+                            ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
+                            : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+
           <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2.5 sm:col-span-2">
             <input
               type="checkbox"

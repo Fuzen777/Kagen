@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { balanceTone, exactMoneyTooltip, fmtMoney, inputToMinor, minorToInput } from "./format.ts";
+import {
+  balanceTone,
+  exactMoneyTooltip,
+  fmtMoney,
+  inputToMinor,
+  minorToInput,
+  resolveCurrencySymbol,
+} from "./format.ts";
 
 describe("format helpers", () => {
   it("converts decimal inputs and arithmetic expressions to integer minor units", () => {
@@ -21,6 +28,40 @@ describe("format helpers", () => {
     expect(exactMoneyTooltip(1249, "EUR", false)).toBeUndefined();
     expect(exactMoneyTooltip(1200, "EUR", true)).toBeUndefined();
     expect(exactMoneyTooltip(1249, "EUR", true)).toBe("Exact: €12.49");
+  });
+
+  it("supports all 4 currency symbol placements and 3 number separator styles", () => {
+    expect(resolveCurrencySymbol("EUR")).toBe("€");
+    expect(resolveCurrencySymbol("USD")).toBe("$");
+
+    expect(fmtMoney(123456, "EUR", false, { currencyFormat: "symbol_space_before" })).toBe(
+      "€\u00A01,234.56",
+    );
+    expect(fmtMoney(123456, "EUR", false, { currencyFormat: "symbol_before" })).toBe("€1,234.56");
+    expect(fmtMoney(123456, "EUR", false, { currencyFormat: "symbol_after" })).toBe("1,234.56€");
+    expect(fmtMoney(123456, "EUR", false, { currencyFormat: "symbol_space_after" })).toBe(
+      "1,234.56\u00A0€",
+    );
+
+    expect(
+      fmtMoney(123456, "EUR", false, {
+        currencyFormat: "symbol_space_after",
+        numberFormat: "space_comma",
+      }),
+    ).toBe("1\u00A0234,56\u00A0€");
+    expect(
+      fmtMoney(-123456, "EUR", false, {
+        currencyFormat: "symbol_after",
+        numberFormat: "dot_comma",
+      }),
+    ).toBe("-1.234,56€");
+
+    expect(
+      exactMoneyTooltip(1249, "EUR", true, {
+        currencyFormat: "symbol_space_after",
+        numberFormat: "space_comma",
+      }),
+    ).toBe("Exact: 12,49\u00A0€");
   });
 
   it("classifies balance zones against allowed overdraft", () => {

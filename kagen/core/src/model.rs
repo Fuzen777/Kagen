@@ -28,6 +28,25 @@ pub enum TombstoneEntity {
     Period,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CurrencyFormat {
+    SymbolSpaceBefore,
+    #[default]
+    SymbolBefore,
+    SymbolAfter,
+    SymbolSpaceAfter,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NumberFormat {
+    #[default]
+    CommaDot,
+    SpaceComma,
+    DotComma,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -38,6 +57,10 @@ pub struct Settings {
     pub renewals_min_frequency: u32,
     #[serde(default)]
     pub whole_units_only: bool,
+    #[serde(default)]
+    pub currency_format: CurrencyFormat,
+    #[serde(default)]
+    pub number_format: NumberFormat,
 }
 
 impl Default for Settings {
@@ -49,6 +72,8 @@ impl Default for Settings {
             renewals_count: 6,
             renewals_min_frequency: 2,
             whole_units_only: false,
+            currency_format: CurrencyFormat::default(),
+            number_format: NumberFormat::default(),
         }
     }
 }

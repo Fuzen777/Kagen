@@ -4,13 +4,15 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 /// 65 days (~2 periods) before pruning deleted entry/override tombstones.
 const TOMBSTONE_TTL_MS: u64 = 65 * 24 * 60 * 60 * 1000;
 
-const SETTINGS_KEYS: [&str; 6] = [
+const SETTINGS_KEYS: [&str; 8] = [
     "defaultStartDay",
     "currency",
     "allowedOverdraftMinor",
     "renewalsCount",
     "renewalsMinFrequency",
     "wholeUnitsOnly",
+    "currencyFormat",
+    "numberFormat",
 ];
 
 const UI_STATE_KEYS: [&str; 6] = [
@@ -268,6 +270,8 @@ fn merge_settings(
     field!("renewalsCount", renewals_count);
     field!("renewalsMinFrequency", renewals_min_frequency);
     field!("wholeUnitsOnly", whole_units_only);
+    field!("currencyFormat", currency_format);
+    field!("numberFormat", number_format);
 
     (merged, ts)
 }
