@@ -21,11 +21,13 @@ import type {
 } from "../types.ts";
 import { fmtMoney, inputToMinor, minorToInput } from "../format.ts";
 import { CATEGORY_ICON_KEYS, CategoryIcon } from "../icons.tsx";
+import { AmountInput } from "./AmountInput.tsx";
 
 interface Props {
   data: KagenData;
   runtime: SpikeInfo;
   syncing: boolean;
+  connectingDrive: boolean;
   lastSyncedAtMs: number | null;
   onUpdateStartDay: (day: number) => Promise<void>;
   onUpdateSettings: (patch: SettingsPatch) => Promise<void>;
@@ -45,6 +47,7 @@ export function SettingsView({
   data,
   runtime,
   syncing,
+  connectingDrive,
   lastSyncedAtMs,
   onUpdateStartDay,
   onUpdateSettings,
@@ -152,13 +155,11 @@ export function SettingsView({
               Allowed Overdraft ({data.settings.currency})
             </label>
             <div className="flex gap-2">
-              <input
+              <AmountInput
                 id="s-overdraft"
-                type="number"
-                step="0.01"
-                min={0}
                 value={overdraft}
-                onChange={(e) => setOverdraft(e.target.value)}
+                onChange={setOverdraft}
+                allowNegative={false}
                 className="h-9 w-28 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
               />
               <button
@@ -273,10 +274,11 @@ export function SettingsView({
           ) : (
             <button
               type="button"
+              disabled={connectingDrive}
               onClick={() => void onSignIn()}
-              className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-sig-fill)] px-3.5 font-medium text-white hover:bg-[var(--kg-sig-fill-hover)]"
+              className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-sig-fill)] px-3.5 font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] disabled:opacity-50"
             >
-              Sign In With Google
+              {connectingDrive ? "Connecting…" : "Sign In With Google"}
             </button>
           )}
         </div>
@@ -388,14 +390,13 @@ export function SettingsView({
             placeholder="Template Name (e.g. Lidl Shop)"
             className="h-9 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none"
           />
-          <input
-            type="number"
-            step="0.01"
-            min={0}
+          <AmountInput
             value={newTplAmount}
-            onChange={(e) => setNewTplAmount(e.target.value)}
+            onChange={setNewTplAmount}
+            allowNegative={false}
+            ariaLabel={`Template Amount (${data.settings.currency})`}
             placeholder={`Amount (${data.settings.currency})`}
-            className="h-9 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 tabular-nums text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none"
+            className="h-9 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 tabular-nums text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
           />
           <div className="flex gap-2">
             <select

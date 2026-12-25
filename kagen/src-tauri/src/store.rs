@@ -4,8 +4,8 @@ use kagen_core::model::{
 };
 use kagen_core::periods::{
     EntryPatch, OverridePatch, clear_entry_override, edit_entry_forward, edit_series_details,
-    ensure_period_record, nudge_period_start, period_by_id, set_entry_override, shift_period,
-    update_default_start_day,
+    ensure_period_record, next_series_version, nudge_period_start, period_by_id,
+    set_entry_override, shift_period, short_series_id, update_default_start_day,
 };
 use kagen_core::projections::{
     InsightsView, PeriodSummary, RadarView, compute_insights, compute_period_summary, compute_radar,
@@ -295,11 +295,29 @@ pub fn upsert_entry(app: AppHandle, mut entry: Entry) -> Result<KagenData, Strin
     let mut data = read_local(&app)?;
     let ts = now_ms();
     if entry.id.trim().is_empty() {
-        entry.id = Uuid::new_v4().to_string();
-    }
-    if entry.series_id.trim().is_empty() {
+        if entry.series_id.trim().is_empty() {
+            let base = loop {
+                let candidate = short_series_id(&Uuid::new_v4().to_string());
+                let exists = data
+                    .entries
+                    .iter()
+                    .any(|e| e.series_id == candidate || e.id == format!("{candidate}-1"));
+                if !exists {
+                    break candidate;
+                }
+            };
+            entry.series_id = base.clone();
+            entry.series_version = 1;
+            entry.id = format!("{base}-1");
+        } else {
+            let (ver, next_id) = next_series_version(&data, &entry.series_id);
+            entry.series_version = ver;
+            entry.id = next_id;
+        }
+    } else if entry.series_id.trim().is_empty() {
         entry.series_id = entry.id.clone();
     }
+    entry.series_version = entry.series_version.max(1);
     entry.updated_at = ts;
 
     if let Some(pos) = data.entries.iter().position(|e| e.id == entry.id) {
@@ -322,6 +340,32 @@ pub fn delete_entry(app: AppHandle, entry_id: String) -> Result<KagenData, Strin
             entity: TombstoneEntity::Entry,
             deleted_at: ts,
         });
+        write_local(&app, &data)?;
+    }
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn delete_series(app: AppHandle, series_id: String) -> Result<KagenData, String> {
+    let mut data = read_local(&app)?;
+    let ts = now_ms();
+    let mut removed_ids = Vec::new();
+    data.entries.retain(|entry| {
+        if entry.series_id == series_id {
+            removed_ids.push(entry.id.clone());
+            false
+        } else {
+            true
+        }
+    });
+    if !removed_ids.is_empty() {
+        for id in removed_ids {
+            data.tombstones.push(Tombstone {
+                id,
+                entity: TombstoneEntity::Entry,
+                deleted_at: ts,
+            });
+        }
         write_local(&app, &data)?;
     }
     Ok(data)
@@ -365,7 +409,7 @@ pub fn apply_edit_forward(
         &entry_id,
         &from_period_id,
         patch,
-        Uuid::new_v4().to_string(),
+        String::new(),
         now_ms(),
     )?;
     write_local(&app, &data)?;

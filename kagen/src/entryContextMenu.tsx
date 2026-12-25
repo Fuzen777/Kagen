@@ -1,0 +1,93 @@
+import type { ReactContextMenuEntry } from "@fuzen/ui/react";
+import { ArrowRight, Ban, Calendar, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import type { OccurrenceView } from "./types.ts";
+
+export interface EntryContextMenuHandlers {
+  onEdit: (occ: OccurrenceView) => void;
+  onEditThisPeriod: (occ: OccurrenceView) => void;
+  onEditForward: (occ: OccurrenceView) => void;
+  onToggleSkip: (occ: OccurrenceView, skipped: boolean) => void;
+  onResetOverride: (occ: OccurrenceView) => void;
+  onDelete: (occ: OccurrenceView) => void;
+}
+
+/**
+ * Builds the shared Kagen entry right-click menu (Menu Style A — Comfortable).
+ */
+export function buildEntryContextMenu(
+  occ: OccurrenceView,
+  handlers: EntryContextMenuHandlers,
+): ReactContextMenuEntry[] {
+  const isRecurring = occ.schedule === "recurring" || occ.schedule === "instalment";
+
+  if (!isRecurring) {
+    return [
+      {
+        id: "edit",
+        label: "Edit Entry…",
+        icon: <Pencil size={15} />,
+        onSelect: () => handlers.onEdit(occ),
+      },
+      { type: "separator", id: "sep-del" },
+      {
+        id: "delete",
+        label: "Delete Entry",
+        icon: <Trash2 size={15} />,
+        danger: true,
+        onSelect: () => handlers.onDelete(occ),
+      },
+    ];
+  }
+
+  const items: ReactContextMenuEntry[] = [
+    { type: "heading", id: "head-period", label: "This Period" },
+    {
+      id: "skip",
+      label: occ.skipped ? "Unskip This Period" : "Skip This Period",
+      icon: occ.skipped ? <RotateCcw size={15} /> : <Ban size={15} />,
+      onSelect: () => handlers.onToggleSkip(occ, !occ.skipped),
+    },
+    {
+      id: "edit-period",
+      label: "Edit This Period Only…",
+      icon: <Calendar size={15} />,
+      onSelect: () => handlers.onEditThisPeriod(occ),
+    },
+  ];
+
+  if (occ.overridden) {
+    items.push({
+      id: "reset-override",
+      label: "Reset Period Override",
+      icon: <RotateCcw size={15} />,
+      onSelect: () => handlers.onResetOverride(occ),
+    });
+  }
+
+  items.push(
+    { type: "separator", id: "sep-rule" },
+    { type: "heading", id: "head-rule", label: "Rule" },
+    {
+      id: "edit-forward",
+      label: "Edit From This Period Onward…",
+      icon: <ArrowRight size={15} />,
+      onSelect: () => handlers.onEditForward(occ),
+    },
+    {
+      id: "edit",
+      label: "Edit Entry…",
+      icon: <Pencil size={15} />,
+      onSelect: () => handlers.onEdit(occ),
+    },
+    { type: "separator", id: "sep-del" },
+    {
+      id: "delete",
+      label: "Delete Rule",
+      icon: <Trash2 size={15} />,
+      danger: true,
+      onSelect: () => handlers.onDelete(occ),
+    },
+  );
+
+  return items;
+}

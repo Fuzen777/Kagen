@@ -7,7 +7,9 @@
 - **Safe to Spend & As of Today**: Leads with Safe to Spend (full period including upcoming fixed bills) and shows As of Today secondary, color-coded against your allowed overdraft limit.
 - **Unified Entries**: `Expense` and `Income` across `One-Time`, `Recurring` (every N months, optional end date), and `Instalment` (fixed number of monthly payments).
 - **Per-Period Overrides & Skips**: Skip/pause or tweak a single period's amount, date, name, or category without changing past or future periods.
-- **Edit Forward**: Update a recurring entry from the selected period onward (ideal for rent, water, gas, or subscriptions whose prices change over time) while preserving exact historical amounts.
+- **Edit Forward & Rule History**: Update a recurring or instalment entry from the selected period onward while preserving exact historical amounts. Linked versions share a short prefix (`<base>-1`, `<base>-2`, …), keep instalment numbering continuous (e.g. `3/4`, `4/4`), and appear in a collapsible **Rule History** accordion inside Edit Entry with single-version or entire-series deletion.
+- **Hover- & Caret-Aware Amount Input**: Every money field supports `ArrowUp`/`ArrowDown` stepping (Unit `±1` / Decimal `±0.01`, `Shift ×10`, `Ctrl ×100`) and mouse-wheel stepping both when focused and when hovered, accepting `.` and `,` separators while keeping the cursor in the same zone.
+- **Custom Right-Click Entry Menus**: Replaces the default browser right-click menu (while preserving Cut/Copy/Paste in text inputs) with shared `@fuzen/ui` entry menus across **Entries** and **Overview › Radar** (*Skip/Unskip This Period*, *Edit This Period Only…*, *Edit From This Period Onward…*, *Reset Period Override*, and *Delete*).
 - **Templates**: Reusable entry presets selectable inside Quick-Add and managed from Settings.
 - **Custom Categories**: Add, edit, reorder, and archive categories using a curated monochrome Lucide icon picker.
 
@@ -20,5 +22,5 @@
 ## Sync & Data Safety
 
 - **Local-First Atomic Storage**: Writes `kagen-data.json` safely via temp file + rename.
-- **Google Drive Sync**: Two-way background merge via Google Drive `appDataFolder` (`kagen-data.json`, isolated from legacy `Budget App`), supporting Windows loopback OAuth and Android deep-link OAuth with silent token refresh.
+- **Google Drive Sync**: Two-way background merge via Google Drive `appDataFolder` (`kagen-data.json`, isolated from legacy `Budget App`), supporting Windows loopback OAuth and Android deep-link OAuth with silent token refresh. Clicking **Connect Drive** starts sign-in immediately without detouring through Settings.
 - **Manual Backup**: JSON export and validated import (with automatic pre-import backup snapshot) plus Reset Data confirmation.

@@ -292,6 +292,51 @@ pub fn clear_entry_override(data: &mut KagenData, entry_id: &str, period_id: &st
     }
 }
 
+/// Derives a compact 8-character lowercase hex base ID for a new entry series.
+pub fn short_series_id(seed_hex: &str) -> String {
+    let cleaned: String = seed_hex
+        .chars()
+        .filter(|c| *c != '-')
+        .map(|c| c.to_ascii_lowercase())
+        .take(8)
+        .collect();
+    if cleaned.is_empty() {
+        "entry001".to_string()
+    } else {
+        cleaned
+    }
+}
+
+/// Computes the next `(series_version, entry_id)` for `series_id`, checking both live entries
+/// and `Entry` tombstones so deleting a version never collides on a subsequent Edit Forward.
+pub fn next_series_version(data: &KagenData, series_id: &str) -> (u32, String) {
+    let prefix = format!("{series_id}-");
+    let mut max_ver = 0u32;
+
+    for entry in &data.entries {
+        if entry.series_id == series_id {
+            max_ver = max_ver.max(entry.series_version.max(1));
+        }
+        if let Some(rest) = entry.id.strip_prefix(&prefix)
+            && let Ok(n) = rest.parse::<u32>()
+        {
+            max_ver = max_ver.max(n);
+        }
+    }
+
+    for tomb in &data.tombstones {
+        if tomb.entity == TombstoneEntity::Entry
+            && let Some(rest) = tomb.id.strip_prefix(&prefix)
+            && let Ok(n) = rest.parse::<u32>()
+        {
+            max_ver = max_ver.max(n);
+        }
+    }
+
+    let next_ver = max_ver + 1;
+    (next_ver, format!("{series_id}-{next_ver}"))
+}
+
 /// **Edit Forward**: preserves historical amounts for all periods prior to `from_period_id`
 /// by ending the existing rule the day before `from_period`'s start and creating a linked
 /// successor rule sharing `series_id` starting in `from_period`.
@@ -351,7 +396,7 @@ pub fn edit_entry_forward(
             target.end_date = end_opt;
         }
         if let Some(total) = patch.total_months {
-            target.total_months = Some(total);
+            target.total_months = Some(total.saturating_sub(target.instalment_offset).max(1));
         }
         if let Some(d) = patch.date {
             target.date = d;
@@ -361,21 +406,36 @@ pub fn edit_entry_forward(
     }
 
     // Compute remaining instalments when splitting an instalment rule forward so we don't restart from 1.
-    let successor_total_months = if old_snapshot.schedule == EntrySchedule::Instalment {
-        let old_total = old_snapshot.total_months.unwrap_or(1).max(1);
-        let mut elapsed = 0u32;
-        for i in 0..old_total {
-            if old_anchor.add_months_clamped(i as i32) < from_start {
-                elapsed += 1;
-            }
-        }
-        match patch.total_months {
-            Some(requested) if requested != old_total => Some(requested.max(1)),
-            _ => Some(old_total.saturating_sub(elapsed).max(1)),
-        }
+    let (next_version, auto_id) = next_series_version(data, &old_snapshot.series_id);
+    let resolved_id = if new_entry_id.trim().is_empty() {
+        auto_id
     } else {
-        patch.total_months.or(old_snapshot.total_months)
+        new_entry_id
     };
+
+    let (successor_total_months, successor_offset) =
+        if old_snapshot.schedule == EntrySchedule::Instalment {
+            let old_local_total = old_snapshot.total_months.unwrap_or(1).max(1);
+            let old_series_total = old_snapshot.instalment_offset + old_local_total;
+            let mut elapsed = 0u32;
+            for i in 0..old_local_total {
+                if old_anchor.add_months_clamped(i as i32) < from_start {
+                    elapsed += 1;
+                }
+            }
+            let new_offset = old_snapshot.instalment_offset + elapsed;
+            let remaining = match patch.total_months {
+                Some(requested)
+                    if requested != old_series_total && requested != old_local_total =>
+                {
+                    requested.saturating_sub(new_offset).max(1)
+                }
+                _ => old_series_total.saturating_sub(new_offset).max(1),
+            };
+            (Some(remaining), new_offset)
+        } else {
+            (patch.total_months.or(old_snapshot.total_months), 0)
+        };
 
     // Cap the old rule cleanly at the day before `from_period` starts.
     data.entries[old_idx].end_date = Some(cutoff.format_iso());
@@ -383,8 +443,11 @@ pub fn edit_entry_forward(
 
     // Create the linked successor rule sharing `series_id`.
     let successor = Entry {
-        id: new_entry_id,
+        id: resolved_id,
         series_id: old_snapshot.series_id.clone(),
+        previous_entry_id: Some(old_snapshot.id.clone()),
+        series_version: next_version,
+        instalment_offset: successor_offset,
         kind: old_snapshot.kind,
         schedule: old_snapshot.schedule,
         name: patch.name.unwrap_or(old_snapshot.name),
@@ -482,7 +545,7 @@ pub fn expand_entry_occurrences<'a>(
                         entry,
                         date: ds,
                         period_id: p.id,
-                        instalment_index: Some(i + 1),
+                        instalment_index: Some(entry.instalment_offset + i + 1),
                     });
                 }
             }

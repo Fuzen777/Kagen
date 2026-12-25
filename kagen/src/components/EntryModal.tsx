@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { RotateCcw, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ChevronRight, RotateCcw, Trash2, X } from "lucide-react";
 import type {
   Category,
   Entry,
@@ -10,8 +10,9 @@ import type {
   OverridePatch,
   Template,
 } from "../types.ts";
-import { inputToMinor, minorToInput, todayIso } from "../format.ts";
+import { fmtMoney, inputToMinor, minorToInput, todayIso } from "../format.ts";
 import { CategoryIcon } from "../icons.tsx";
+import { AmountInput } from "./AmountInput.tsx";
 
 export type EditScope = "this_period" | "forward" | "all_details";
 
@@ -24,6 +25,10 @@ interface Props {
   templates: Template[];
   editingOccurrence: OccurrenceView | null;
   editingBaseEntry: Entry | null;
+  seriesEntries: Entry[];
+  initialScope?: EditScope;
+  focusAmount?: boolean;
+  initialConfirmDelete?: boolean;
   onClose: () => void;
   onCreate: (entry: Entry) => Promise<void>;
   onUpdateOneTime: (entry: Entry) => Promise<void>;
@@ -37,6 +42,8 @@ interface Props {
   onToggleSkip: (occurrence: OccurrenceView, skipped: boolean) => Promise<void>;
   onClearOverride: (occurrence: OccurrenceView) => Promise<void>;
   onDelete: (entryId: string) => Promise<void>;
+  onDeleteSeries: (seriesId: string) => Promise<void>;
+  onSelectHistoryVersion: (entry: Entry) => void;
 }
 
 export function EntryModal({
@@ -47,6 +54,10 @@ export function EntryModal({
   templates,
   editingOccurrence,
   editingBaseEntry,
+  seriesEntries,
+  initialScope,
+  focusAmount = false,
+  initialConfirmDelete = false,
   onClose,
   onCreate,
   onUpdateOneTime,
@@ -54,20 +65,26 @@ export function EntryModal({
   onToggleSkip,
   onClearOverride,
   onDelete,
+  onDeleteSeries,
+  onSelectHistoryVersion,
 }: Props) {
   const isEditing = editingOccurrence !== null;
   const isRecurring =
     editingOccurrence !== null &&
     (editingOccurrence.schedule === "recurring" ||
       editingOccurrence.schedule === "instalment");
+  const hasHistory = isEditing && seriesEntries.length > 1;
 
   const activeCategories = categories.filter((c) => !c.archived);
   const defaultCat = activeCategories[0]?.id ?? "other";
 
+  const initialSeriesTotalMonths =
+    (editingBaseEntry?.instalmentOffset ?? 0) + (editingBaseEntry?.totalMonths ?? 4);
+
   const [kind, setKind] = useState<EntryKind>(editingOccurrence?.kind ?? "expense");
   const [schedule, setSchedule] = useState<EntrySchedule>(editingOccurrence?.schedule ?? "one_time");
   const [scope, setScope] = useState<EditScope>(
-    editingOccurrence?.overridden ? "this_period" : "forward",
+    initialScope ?? (editingOccurrence?.overridden ? "this_period" : "forward"),
   );
   const [name, setName] = useState(editingOccurrence?.name ?? "");
   const [amount, setAmount] = useState(
@@ -79,10 +96,24 @@ export function EntryModal({
     String(editingBaseEntry?.frequencyMonths ?? 1),
   );
   const [endDate, setEndDate] = useState(editingBaseEntry?.endDate ?? "");
-  const [totalMonths, setTotalMonths] = useState(String(editingBaseEntry?.totalMonths ?? 4));
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [totalMonths, setTotalMonths] = useState(String(initialSeriesTotalMonths));
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(initialConfirmDelete);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const historyRows = useMemo(() => {
+    const asc = [...seriesEntries].sort(
+      (a, b) =>
+        (a.seriesVersion ?? 1) - (b.seriesVersion ?? 1) || a.date.localeCompare(b.date),
+    );
+    const enriched = asc.map((entry, idx) => {
+      const prev = idx > 0 ? asc[idx - 1] : null;
+      const deltaMinor = prev ? entry.amountMinor - prev.amountMinor : null;
+      return { entry, deltaMinor };
+    });
+    return enriched.reverse();
+  }, [seriesEntries]);
 
   useEffect(() => {
     if (!open) return;
@@ -237,7 +268,12 @@ export function EntryModal({
           {isRecurring && editingOccurrence && (
             <div className="space-y-2 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-medium text-[var(--kg-text-1)]">Apply Changes To</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-[var(--kg-text-1)]">Apply Changes To</span>
+                  <span className="kg-mono text-[11px] text-[var(--kg-text-3)]">
+                    {editingOccurrence.entryId}
+                  </span>
+                </div>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
@@ -310,6 +346,105 @@ export function EntryModal({
                   </label>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* Collapsible Rule History (Option A) */}
+          {hasHistory && editingOccurrence && (
+            <div className="overflow-hidden rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)]">
+              <button
+                type="button"
+                aria-expanded={historyOpen}
+                onClick={() => setHistoryOpen((v) => !v)}
+                className="kg-focus flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-left text-xs hover:bg-[var(--kg-control)]"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <ChevronRight
+                    size={14}
+                    className={`shrink-0 text-[var(--kg-text-2)] transition-transform duration-150 ${
+                      historyOpen ? "rotate-90" : ""
+                    }`}
+                  />
+                  <span className="font-medium text-[var(--kg-text-1)]">Rule History</span>
+                  <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-2)]">
+                    {seriesEntries.length} Versions
+                  </span>
+                  <span className="kg-mono truncate text-[var(--kg-text-3)]">
+                    {editingOccurrence.seriesId}
+                  </span>
+                </div>
+                <span className="shrink-0 text-[var(--kg-text-2)]">
+                  {historyOpen ? "Hide" : "Show"}
+                </span>
+              </button>
+
+              {historyOpen && (
+                <div className="space-y-1.5 border-t border-[var(--kg-border-soft)] p-2.5">
+                  {historyRows.map(({ entry, deltaMinor }) => {
+                    const isCurrent = entry.id === editingOccurrence.entryId;
+                    const deltaLabel =
+                      deltaMinor === null
+                        ? "Initial"
+                        : deltaMinor === 0
+                        ? "No change"
+                        : `${deltaMinor > 0 ? "+" : "−"}${fmtMoney(Math.abs(deltaMinor), currency)}`;
+                    const deltaColor =
+                      deltaMinor === null || deltaMinor === 0
+                        ? "var(--kg-text-3)"
+                        : entry.kind === "income"
+                        ? deltaMinor > 0
+                          ? "var(--kg-green)"
+                          : "var(--kg-red)"
+                        : deltaMinor > 0
+                        ? "var(--kg-red)"
+                        : "var(--kg-green)";
+
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        onClick={() => onSelectHistoryVersion(entry)}
+                        className={`kg-focus flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs ${
+                          isCurrent
+                            ? "border-[var(--kg-accent)] bg-[var(--kg-control)]"
+                            : "border-transparent bg-[var(--kg-surface)] hover:bg-[var(--kg-control)]"
+                        }`}
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-1.5">
+                            <span className="kg-mono font-medium text-[var(--kg-text-1)]">
+                              {entry.id}
+                            </span>
+                            {isCurrent && (
+                              <span
+                                className="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                                style={{
+                                  backgroundColor: "rgba(143, 107, 20, 0.25)",
+                                  color: "var(--kg-sig-text)",
+                                }}
+                              >
+                                Current
+                              </span>
+                            )}
+                          </div>
+                          <div className="tabular-nums text-[var(--kg-text-3)]">
+                            {entry.date} – {entry.endDate ?? "Present"}
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 text-right tabular-nums">
+                          <div className="font-semibold text-[var(--kg-text-1)]">
+                            {fmtMoney(entry.amountMinor, currency)}
+                          </div>
+                          <div className="text-[11px]" style={{ color: deltaColor }}>
+                            {deltaLabel}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
@@ -388,13 +523,12 @@ export function EntryModal({
                 <label htmlFor="entry-amount" className="block font-medium text-[var(--kg-text-2)]">
                   Amount ({currency})
                 </label>
-                <input
+                <AmountInput
                   id="entry-amount"
-                  type="number"
-                  step="0.01"
-                  min="0"
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
+                  onChange={setAmount}
+                  allowNegative={false}
+                  autoFocus={focusAmount}
                   placeholder="0.00"
                   className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm tabular-nums text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
                 />
@@ -503,17 +637,42 @@ export function EntryModal({
             <div>
               {isEditing && editingOccurrence && (
                 confirmDelete ? (
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await onDelete(editingOccurrence.entryId);
-                        onClose();
-                      }}
-                      className="kg-focus h-9 cursor-pointer rounded-lg bg-[#fb2c3633] px-3 font-medium text-[var(--kg-red)] hover:bg-[#fb2c364d]"
-                    >
-                      Confirm Delete
-                    </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {hasHistory ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await onDelete(editingOccurrence.entryId);
+                            onClose();
+                          }}
+                          className="kg-focus h-9 cursor-pointer rounded-lg bg-[#fb2c3633] px-3 font-medium text-[var(--kg-red)] hover:bg-[#fb2c364d]"
+                        >
+                          This Version
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await onDeleteSeries(editingOccurrence.seriesId);
+                            onClose();
+                          }}
+                          className="kg-focus h-9 cursor-pointer rounded-lg bg-[#fb2c3633] px-3 font-medium text-[var(--kg-red)] hover:bg-[#fb2c364d]"
+                        >
+                          Entire Series
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await onDelete(editingOccurrence.entryId);
+                          onClose();
+                        }}
+                        className="kg-focus h-9 cursor-pointer rounded-lg bg-[#fb2c3633] px-3 font-medium text-[var(--kg-red)] hover:bg-[#fb2c364d]"
+                      >
+                        Confirm Delete
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(false)}
@@ -529,7 +688,7 @@ export function EntryModal({
                     className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 font-medium text-[var(--kg-red)] hover:bg-[#fb2c3620]"
                   >
                     <Trash2 size={14} />
-                    <span>Delete Rule</span>
+                    <span>{hasHistory ? "Delete…" : isRecurring ? "Delete Rule" : "Delete Entry"}</span>
                   </button>
                 )
               )}

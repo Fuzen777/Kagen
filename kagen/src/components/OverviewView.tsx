@@ -1,8 +1,11 @@
 import { useState } from "react";
+import { useContextMenu } from "@fuzen/ui/react";
 import { AlertTriangle, Plus } from "lucide-react";
 import type { OccurrenceView, PeriodSummary, RadarView } from "../types.ts";
 import { balanceTone, fmtMoney, inputToMinor, minorToInput } from "../format.ts";
 import { CategoryIcon } from "../icons.tsx";
+import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
+import { AmountInput } from "./AmountInput.tsx";
 import { BalanceCurve } from "./BalanceCurve.tsx";
 
 interface Props {
@@ -14,6 +17,7 @@ interface Props {
   onDismissCheckin: () => void;
   onOpenAdd: () => void;
   onEditOccurrence: (occ: OccurrenceView) => void;
+  menuHandlers: EntryContextMenuHandlers;
 }
 
 type RadarSegment = "upcoming" | "renewals" | "instalments";
@@ -27,7 +31,9 @@ export function OverviewView({
   onDismissCheckin,
   onOpenAdd,
   onEditOccurrence,
+  menuHandlers,
 }: Props) {
+  const { openContextMenu } = useContextMenu();
   const [radarSeg, setRadarSeg] = useState<RadarSegment>("upcoming");
   const [editingStart, setEditingStart] = useState(false);
   const [startDraft, setStartDraft] = useState(minorToInput(summary.suggestedStartingBalanceMinor));
@@ -57,11 +63,11 @@ export function OverviewView({
             {editingStart ? (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[var(--kg-text-1)]">Starting Balance ({currency}):</span>
-                <input
-                  type="number"
-                  step="0.01"
+                <AmountInput
                   value={startDraft}
-                  onChange={(e) => setStartDraft(e.target.value)}
+                  onChange={setStartDraft}
+                  ariaLabel={`Starting Balance (${currency})`}
+                  allowNegative={true}
                   className="h-8 w-28 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-xs tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
                 />
               </div>
@@ -322,6 +328,7 @@ export function OverviewView({
                   <button
                     type="button"
                     onClick={() => onEditOccurrence(item)}
+                    onContextMenu={(ev) => openContextMenu(ev, buildEntryContextMenu(item, menuHandlers))}
                     className="kg-focus flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
                   >
                     <div className="min-w-0">

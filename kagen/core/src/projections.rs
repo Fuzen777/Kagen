@@ -17,6 +17,7 @@ pub enum PeriodStatus {
 pub struct OccurrenceView {
     pub entry_id: String,
     pub series_id: String,
+    pub series_version: u32,
     pub period_id: String,
     pub kind: EntryKind,
     pub schedule: EntrySchedule,
@@ -156,6 +157,7 @@ pub fn resolve_period_occurrences(
             rows.push(OccurrenceView {
                 entry_id: entry.id.clone(),
                 series_id: entry.series_id.clone(),
+                series_version: entry.series_version,
                 period_id: bounds.id.clone(),
                 kind: entry.kind,
                 schedule: entry.schedule,
@@ -173,7 +175,11 @@ pub fn resolve_period_occurrences(
                 base_date: entry.date.clone(),
                 frequency_months: entry.frequency_months,
                 instalment_index: raw.instalment_index,
-                total_months: entry.total_months,
+                total_months: if entry.schedule == EntrySchedule::Instalment {
+                    entry.total_months.map(|t| entry.instalment_offset + t)
+                } else {
+                    entry.total_months
+                },
                 skipped: ov.is_some_and(|o| o.skipped),
                 overridden: ov.is_some(),
                 has_end_date: entry.end_date.is_some(),
@@ -431,6 +437,7 @@ pub fn compute_radar(
                 renewals.push(OccurrenceView {
                     entry_id: entry.id.clone(),
                     series_id: entry.series_id.clone(),
+                    series_version: entry.series_version,
                     period_id: raw.period_id,
                     kind: entry.kind,
                     schedule: entry.schedule,
@@ -470,6 +477,7 @@ pub fn compute_radar(
                 ending_instalments.push(OccurrenceView {
                     entry_id: entry.id.clone(),
                     series_id: entry.series_id.clone(),
+                    series_version: entry.series_version,
                     period_id: next_occ.period_id.clone(),
                     kind: entry.kind,
                     schedule: entry.schedule,
@@ -480,7 +488,7 @@ pub fn compute_radar(
                     base_date: entry.date.clone(),
                     frequency_months: None,
                     instalment_index: next_occ.instalment_index,
-                    total_months: Some(total),
+                    total_months: Some(entry.instalment_offset + total),
                     skipped: false,
                     overridden: false,
                     projected: next_occ.date.as_str() > today_str,

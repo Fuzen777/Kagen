@@ -66,6 +66,12 @@ pub struct PeriodRecord {
 pub struct Entry {
     pub id: String,
     pub series_id: String,
+    #[serde(default)]
+    pub previous_entry_id: Option<String>,
+    #[serde(default = "default_series_version")]
+    pub series_version: u32,
+    #[serde(default)]
+    pub instalment_offset: u32,
     pub kind: EntryKind,
     pub schedule: EntrySchedule,
     pub name: String,
@@ -76,6 +82,10 @@ pub struct Entry {
     pub end_date: Option<String>,
     pub total_months: Option<u32>,
     pub updated_at: u64,
+}
+
+fn default_series_version() -> u32 {
+    1
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

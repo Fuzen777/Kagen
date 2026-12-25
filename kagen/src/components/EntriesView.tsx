@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
+import { useContextMenu } from "@fuzen/ui/react";
 import { ArrowUpDown, Layers, List, Plus, Search } from "lucide-react";
 import type { Category, OccurrenceView, PeriodSummary } from "../types.ts";
 import { fmtMoney } from "../format.ts";
 import { CategoryIcon } from "../icons.tsx";
+import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 
 interface Props {
   summary: PeriodSummary;
@@ -14,6 +16,7 @@ interface Props {
   onChangeSort: (next: string) => void;
   onOpenAdd: () => void;
   onEditOccurrence: (occ: OccurrenceView) => void;
+  menuHandlers: EntryContextMenuHandlers;
 }
 
 type FilterChip = "all" | "expense" | "income" | "recurring";
@@ -28,7 +31,9 @@ export function EntriesView({
   onChangeSort,
   onOpenAdd,
   onEditOccurrence,
+  menuHandlers,
 }: Props) {
+  const { openContextMenu } = useContextMenu();
   const [search, setSearch] = useState("");
   const [filterChip, setFilterChip] = useState<FilterChip>("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -79,6 +84,7 @@ export function EntriesView({
         key={`${e.entryId}-${e.periodId}-${e.date}`}
         type="button"
         onClick={() => onEditOccurrence(e)}
+        onContextMenu={(ev) => openContextMenu(ev, buildEntryContextMenu(e, menuHandlers))}
         className={`kg-focus flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 py-2.5 text-left text-xs transition hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)] ${
           e.skipped ? "opacity-60" : ""
         }`}

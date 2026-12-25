@@ -28,6 +28,9 @@ export interface PeriodRecord {
 export interface Entry {
   id: string;
   seriesId: string;
+  previousEntryId?: string | null;
+  seriesVersion?: number;
+  instalmentOffset?: number;
   kind: EntryKind;
   schedule: EntrySchedule;
   name: string;
@@ -105,6 +108,7 @@ export interface KagenData {
 export interface OccurrenceView {
   entryId: string;
   seriesId: string;
+  seriesVersion: number;
   periodId: string;
   kind: EntryKind;
   schedule: EntrySchedule;

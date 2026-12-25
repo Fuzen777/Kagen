@@ -101,6 +101,10 @@ export const kagenAdapter = {
     return invoke<KagenData>("delete_entry", { entryId });
   },
 
+  deleteSeries(seriesId: string): Promise<KagenData> {
+    return invoke<KagenData>("delete_series", { seriesId });
+  },
+
   applyEntryOverride(
     entryId: string,
     periodId: string,

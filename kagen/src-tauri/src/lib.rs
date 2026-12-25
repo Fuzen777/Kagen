@@ -43,6 +43,7 @@ pub fn run() {
             store::compute_insights_view,
             store::upsert_entry,
             store::delete_entry,
+            store::delete_series,
             store::apply_entry_override,
             store::remove_entry_override,
             store::apply_edit_forward,

@@ -34,8 +34,8 @@ mod integration_tests {
         Entry, EntryKind, EntrySchedule, KagenData, Tombstone, TombstoneEntity,
     };
     use crate::periods::{
-        EntryPatch, OverridePatch, edit_entry_forward, period_for_date, set_entry_override,
-        shift_period, update_default_start_day,
+        EntryPatch, OverridePatch, edit_entry_forward, next_series_version, period_for_date,
+        set_entry_override, shift_period, short_series_id, update_default_start_day,
     };
     use crate::projections::{compute_insights, compute_period_summary, compute_radar};
 
@@ -43,6 +43,9 @@ mod integration_tests {
         Entry {
             id: id.into(),
             series_id: format!("series-{id}"),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
             kind: EntryKind::Expense,
             schedule: EntrySchedule::Recurring,
             name: name.into(),
@@ -147,6 +150,9 @@ mod integration_tests {
         data.entries.push(Entry {
             id: "shop".into(),
             series_id: "shop".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
             kind: EntryKind::Expense,
             schedule: EntrySchedule::OneTime,
             name: "Lidl".into(),
@@ -177,6 +183,9 @@ mod integration_tests {
         data.entries.push(Entry {
             id: "sal".into(),
             series_id: "sal".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
             kind: EntryKind::Income,
             schedule: EntrySchedule::Recurring,
             name: "Salary".into(),
@@ -193,6 +202,9 @@ mod integration_tests {
         data.entries.push(Entry {
             id: "wash".into(),
             series_id: "wash".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
             kind: EntryKind::Expense,
             schedule: EntrySchedule::Instalment,
             name: "Washing Machine".into(),
@@ -265,6 +277,9 @@ mod integration_tests {
         data.entries.push(Entry {
             id: "wash".into(),
             series_id: "series-wash".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
             kind: EntryKind::Expense,
             schedule: EntrySchedule::Instalment,
             name: "Washing Machine".into(),
@@ -307,5 +322,114 @@ mod integration_tests {
         assert_eq!(mar.total_planned_expenses_minor, 10_000);
         assert_eq!(apr.total_planned_expenses_minor, 10_000);
         assert_eq!(may.total_planned_expenses_minor, 0);
+        assert_eq!(successor.instalment_offset, 2);
+        assert_eq!(successor.previous_entry_id.as_deref(), Some("wash"));
+        assert_eq!(successor.series_version, 2);
+        assert_eq!(mar.entries[0].instalment_index, Some(3));
+        assert_eq!(mar.entries[0].total_months, Some(4));
+        assert_eq!(apr.entries[0].instalment_index, Some(4));
+        assert_eq!(apr.entries[0].total_months, Some(4));
+    }
+
+    #[test]
+    fn edit_forward_generates_shared_prefix_versions_and_avoids_tombstone_collisions() {
+        let base = short_series_id("A8F2C10E-9999-4444-8888-000000000000");
+        assert_eq!(base, "a8f2c10e");
+
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 1;
+        data.entries.push(Entry {
+            id: format!("{base}-1"),
+            series_id: base.clone(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::Recurring,
+            name: "Rent".into(),
+            category_id: "housing".into(),
+            amount_minor: 85_000,
+            date: "2026-01-05".into(),
+            frequency_months: Some(1),
+            end_date: None,
+            total_months: None,
+            updated_at: 100,
+        });
+
+        let v2 = edit_entry_forward(
+            &mut data,
+            "a8f2c10e-1",
+            "2026-02-01",
+            EntryPatch {
+                name: None,
+                category_id: None,
+                amount_minor: Some(89_000),
+                date: None,
+                frequency_months: None,
+                end_date: None,
+                total_months: None,
+            },
+            String::new(),
+            200,
+        )
+        .unwrap();
+        assert_eq!(v2.id, "a8f2c10e-2");
+        assert_eq!(v2.previous_entry_id.as_deref(), Some("a8f2c10e-1"));
+        assert_eq!(v2.series_version, 2);
+
+        // Remove v2 with a tombstone and verify next split becomes -3 (no collision).
+        data.entries.retain(|e| e.id != "a8f2c10e-2");
+        data.tombstones.push(Tombstone {
+            id: "a8f2c10e-2".into(),
+            entity: TombstoneEntity::Entry,
+            deleted_at: 250,
+        });
+        assert_eq!(
+            next_series_version(&data, &base),
+            (3, "a8f2c10e-3".to_string())
+        );
+
+        let v3 = edit_entry_forward(
+            &mut data,
+            "a8f2c10e-1",
+            "2026-03-01",
+            EntryPatch {
+                name: None,
+                category_id: None,
+                amount_minor: Some(92_000),
+                date: None,
+                frequency_months: None,
+                end_date: None,
+                total_months: None,
+            },
+            String::new(),
+            300,
+        )
+        .unwrap();
+        assert_eq!(v3.id, "a8f2c10e-3");
+        assert_eq!(v3.series_version, 3);
+        assert_eq!(v3.previous_entry_id.as_deref(), Some("a8f2c10e-1"));
+    }
+
+    #[test]
+    fn legacy_entry_json_defaults_series_link_fields() {
+        let legacy = r#"{
+            "id": "legacy-id",
+            "seriesId": "legacy-series",
+            "kind": "expense",
+            "schedule": "recurring",
+            "name": "Internet",
+            "categoryId": "utilities",
+            "amountMinor": 3500,
+            "date": "2026-01-10",
+            "frequencyMonths": 1,
+            "endDate": null,
+            "totalMonths": null,
+            "updatedAt": 100
+        }"#;
+        let parsed: Entry = serde_json::from_str(legacy).unwrap();
+        assert_eq!(parsed.previous_entry_id, None);
+        assert_eq!(parsed.series_version, 1);
+        assert_eq!(parsed.instalment_offset, 0);
     }
 }

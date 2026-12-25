@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { attachTooltipHost } from "@fuzen/ui/core";
+import { ContextMenuProvider } from "@fuzen/ui/react";
 import { TitleBar } from "@fuzen/ui/tauri/react";
 import {
   Cloud,
@@ -14,6 +15,7 @@ import { todayIso } from "./format.ts";
 import type {
   Category,
   DashboardPayload,
+  Entry,
   EntryPatch,
   InsightsView as InsightsData,
   KagenData,
@@ -24,6 +26,7 @@ import type {
   Template,
   UiStatePatch,
 } from "./types.ts";
+import type { EntryContextMenuHandlers } from "./entryContextMenu.tsx";
 import { ToastProvider, useToast } from "./components/Toast.tsx";
 import { PeriodBar } from "./components/PeriodBar.tsx";
 import { OverviewView } from "./components/OverviewView.tsx";
@@ -44,9 +47,13 @@ function KagenAppInner() {
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
   const [insights, setInsights] = useState<InsightsData | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [connectingDrive, setConnectingDrive] = useState(false);
   const [lastSyncedAtMs, setLastSyncedAtMs] = useState<number | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingOcc, setEditingOcc] = useState<OccurrenceView | null>(null);
+  const [modalInitialScope, setModalInitialScope] = useState<EditScope | undefined>(undefined);
+  const [modalFocusAmount, setModalFocusAmount] = useState(false);
+  const [modalInitialConfirmDelete, setModalInitialConfirmDelete] = useState(false);
   const [nudgeOpen, setNudgeOpen] = useState(false);
   const [nudgeDraft, setNudgeDraft] = useState("");
 
@@ -217,13 +224,135 @@ function KagenAppInner() {
 
   const openAdd = () => {
     setEditingOcc(null);
+    setModalInitialScope(undefined);
+    setModalFocusAmount(false);
+    setModalInitialConfirmDelete(false);
     setModalOpen(true);
   };
 
-  const openEdit = (occ: OccurrenceView) => {
-    setEditingOcc(occ);
-    setModalOpen(true);
-  };
+  const openEdit = useCallback(
+    (
+      occ: OccurrenceView,
+      opts?: { scope?: EditScope; focusAmount?: boolean; confirmDelete?: boolean },
+    ) => {
+      setEditingOcc(occ);
+      setModalInitialScope(opts?.scope);
+      setModalFocusAmount(opts?.focusAmount ?? false);
+      setModalInitialConfirmDelete(opts?.confirmDelete ?? false);
+      setModalOpen(true);
+    },
+    [],
+  );
+
+  const handleSignIn = useCallback(async () => {
+    if (!runtime || connectingDrive) return;
+    setConnectingDrive(true);
+    try {
+      const res = await kagenAdapter.signIn(runtime.platform);
+      if (res !== "pending_android") {
+        setRuntime(res);
+        notify({
+          tone: "success",
+          title: "Signed In With Google",
+          message: res.user_email ?? undefined,
+        });
+        void runSync(true);
+      } else {
+        notify({
+          tone: "info",
+          title: "Waiting for Browser Sign-In",
+          message: "Finish signing in with Google to link Drive.",
+        });
+      }
+    } catch (err) {
+      notify({
+        tone: "error",
+        title: "Google Sign-In Failed",
+        message: String(err),
+        ttlMs: null,
+      });
+    } finally {
+      setConnectingDrive(false);
+    }
+  }, [runtime, connectingDrive, notify, runSync]);
+
+  const handleToggleSkip = useCallback(
+    async (occ: OccurrenceView, skipped: boolean) => {
+      const next = await kagenAdapter.applyEntryOverride(occ.entryId, occ.periodId, {
+        skipped,
+      });
+      await commitData(next);
+      notify({
+        tone: "info",
+        title: skipped ? "Skipped For This Period" : "Restored For This Period",
+      });
+    },
+    [commitData, notify],
+  );
+
+  const handleResetOverride = useCallback(
+    async (occ: OccurrenceView) => {
+      const next = await kagenAdapter.removeEntryOverride(occ.entryId, occ.periodId);
+      await commitData(next);
+      notify({ tone: "info", title: "Override Cleared" });
+    },
+    [commitData, notify],
+  );
+
+  const menuHandlers = useMemo<EntryContextMenuHandlers>(
+    () => ({
+      onEdit: (occ) => openEdit(occ),
+      onEditThisPeriod: (occ) => openEdit(occ, { scope: "this_period", focusAmount: true }),
+      onEditForward: (occ) => openEdit(occ, { scope: "forward", focusAmount: true }),
+      onToggleSkip: (occ, skipped) => void handleToggleSkip(occ, skipped),
+      onResetOverride: (occ) => void handleResetOverride(occ),
+      onDelete: (occ) => openEdit(occ, { confirmDelete: true }),
+    }),
+    [openEdit, handleToggleSkip, handleResetOverride],
+  );
+
+  const handleSelectHistoryVersion = useCallback(
+    async (entry: Entry) => {
+      if (!data) return;
+      const today = todayIso();
+      const dash = await kagenAdapter.computeDashboard(data, entry.date, today);
+      setDashboard(dash);
+      setPeriodId(dash.summary.periodId);
+      const found = dash.summary.entries.find((item) => item.entryId === entry.id);
+      if (found) {
+        openEdit(found, { scope: "forward" });
+      } else {
+        openEdit(
+          {
+            entryId: entry.id,
+            seriesId: entry.seriesId,
+            seriesVersion: entry.seriesVersion ?? 1,
+            periodId: dash.summary.periodId,
+            kind: entry.kind,
+            schedule: entry.schedule,
+            name: entry.name,
+            categoryId: entry.categoryId,
+            amountMinor: entry.amountMinor,
+            date: entry.date,
+            baseDate: entry.date,
+            frequencyMonths: entry.frequencyMonths,
+            instalmentIndex:
+              entry.schedule === "instalment" ? (entry.instalmentOffset ?? 0) + 1 : null,
+            totalMonths:
+              entry.schedule === "instalment" && entry.totalMonths !== null
+                ? (entry.instalmentOffset ?? 0) + entry.totalMonths
+                : entry.totalMonths,
+            skipped: false,
+            overridden: false,
+            projected: entry.date > today,
+            hasEndDate: entry.endDate !== null,
+          },
+          { scope: "forward" },
+        );
+      }
+    },
+    [data, openEdit],
+  );
 
   const handleApplyScopeEdit = async (
     scope: EditScope,
@@ -280,6 +409,10 @@ function KagenAppInner() {
   const editingBaseEntry = editingOcc
     ? data?.entries.find((e) => e.id === editingOcc.entryId) ?? null
     : null;
+  const editingSeriesEntries =
+    editingOcc && data
+      ? data.entries.filter((e) => e.seriesId === editingOcc.seriesId)
+      : [];
 
   const mainContent =
     !data || !runtime || !dashboard ? (
@@ -306,7 +439,8 @@ function KagenAppInner() {
           await commitData(next);
         }}
         onOpenAdd={openAdd}
-        onEditOccurrence={openEdit}
+        onEditOccurrence={(occ) => openEdit(occ)}
+        menuHandlers={menuHandlers}
       />
     ) : view === "entries" ? (
       <EntriesView
@@ -324,7 +458,8 @@ function KagenAppInner() {
           await commitData(next);
         }}
         onOpenAdd={openAdd}
-        onEditOccurrence={openEdit}
+        onEditOccurrence={(occ) => openEdit(occ)}
+        menuHandlers={menuHandlers}
       />
     ) : view === "insights" ? (
       <InsightsView
@@ -341,6 +476,7 @@ function KagenAppInner() {
         data={data}
         runtime={runtime}
         syncing={syncing}
+        connectingDrive={connectingDrive}
         lastSyncedAtMs={lastSyncedAtMs}
         onUpdateStartDay={async (day) => {
           try {
@@ -385,33 +521,7 @@ function KagenAppInner() {
           const next = await kagenAdapter.deleteTemplate(id);
           await commitData(next);
         }}
-        onSignIn={async () => {
-          try {
-            const res = await kagenAdapter.signIn(runtime.platform);
-            if (res !== "pending_android") {
-              setRuntime(res);
-              notify({
-                tone: "success",
-                title: "Signed In With Google",
-                message: res.user_email ?? undefined,
-              });
-              void runSync(true);
-            } else {
-              notify({
-                tone: "info",
-                title: "Waiting for Browser Sign-In",
-                message: "Finish signing in with Google to link Drive.",
-              });
-            }
-          } catch (err) {
-            notify({
-              tone: "error",
-              title: "Google Sign-In Failed",
-              message: String(err),
-              ttlMs: null,
-            });
-          }
-        }}
+        onSignIn={handleSignIn}
         onSignOut={async () => {
           try {
             const updated = await kagenAdapter.clearLocalSession();
@@ -472,15 +582,24 @@ function KagenAppInner() {
             <span className="text-sm font-semibold">Kagen</span>
           </div>
           <div className="flex items-center gap-1">
-            {runtime?.signed_in && (
+            {runtime && (
               <button
                 type="button"
-                onClick={() => void runSync(false)}
-                data-tooltip="Sync With Google Drive"
-                aria-label="Sync With Google Drive"
-                className="kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-[var(--kg-green)]"
+                disabled={connectingDrive}
+                onClick={() => (runtime.signed_in ? void runSync(false) : void handleSignIn())}
+                data-tooltip={
+                  connectingDrive
+                    ? "Connecting to Google Drive…"
+                    : runtime.signed_in
+                    ? "Sync With Google Drive"
+                    : "Connect Google Drive"
+                }
+                aria-label={runtime.signed_in ? "Sync With Google Drive" : "Connect Google Drive"}
+                className={`kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg disabled:opacity-50 ${
+                  runtime.signed_in ? "text-[var(--kg-green)]" : "text-[var(--kg-text-2)]"
+                }`}
               >
-                <Cloud size={17} className={syncing ? "animate-pulse" : ""} />
+                <Cloud size={17} className={syncing || connectingDrive ? "animate-pulse" : ""} />
               </button>
             )}
             <button
@@ -543,17 +662,24 @@ function KagenAppInner() {
           <div className="space-y-1 border-t border-[var(--kg-border)] pt-3 text-xs">
             <button
               type="button"
-              onClick={() => (runtime?.signed_in ? void runSync(false) : setView("settings"))}
-              className="kg-focus flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+              disabled={connectingDrive}
+              onClick={() => (runtime?.signed_in ? void runSync(false) : void handleSignIn())}
+              className="kg-focus flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)] disabled:opacity-60"
             >
               <Cloud
                 size={14}
                 className={
-                  runtime?.signed_in ? "text-[var(--kg-green)]" : "text-[var(--kg-text-3)]"
+                  connectingDrive || syncing
+                    ? "animate-pulse text-[var(--kg-sig-text)]"
+                    : runtime?.signed_in
+                    ? "text-[var(--kg-green)]"
+                    : "text-[var(--kg-text-3)]"
                 }
               />
               <span className="truncate">
-                {syncing
+                {connectingDrive
+                  ? "Connecting…"
+                  : syncing
                   ? "Syncing…"
                   : runtime?.signed_in
                   ? "Drive Synced"
@@ -691,7 +817,11 @@ function KagenAppInner() {
       {/* Quick-Add / Edit Entry Modal */}
       {data && dashboard && modalOpen && (
         <EntryModal
-          key={editingOcc ? `${editingOcc.entryId}-${editingOcc.periodId}-${editingOcc.date}` : "new"}
+          key={
+            editingOcc
+              ? `${editingOcc.entryId}-${editingOcc.periodId}-${editingOcc.date}-${modalInitialScope ?? "auto"}-${modalInitialConfirmDelete ? "del" : "edit"}`
+              : "new"
+          }
           open={modalOpen}
           currency={data.settings.currency}
           activePeriodId={dashboard.summary.periodId}
@@ -700,6 +830,10 @@ function KagenAppInner() {
           templates={data.templates}
           editingOccurrence={editingOcc}
           editingBaseEntry={editingBaseEntry}
+          seriesEntries={editingSeriesEntries}
+          initialScope={modalInitialScope}
+          focusAmount={modalFocusAmount}
+          initialConfirmDelete={modalInitialConfirmDelete}
           onClose={() => setModalOpen(false)}
           onCreate={async (entry) => {
             const next = await kagenAdapter.upsertEntry(entry);
@@ -712,26 +846,19 @@ function KagenAppInner() {
             notify({ tone: "success", title: "Entry Updated", message: entry.name });
           }}
           onApplyScopeEdit={handleApplyScopeEdit}
-          onToggleSkip={async (occ, skipped) => {
-            const next = await kagenAdapter.applyEntryOverride(occ.entryId, occ.periodId, {
-              skipped,
-            });
-            await commitData(next);
-            notify({
-              tone: "info",
-              title: skipped ? "Skipped For This Period" : "Restored For This Period",
-            });
-          }}
-          onClearOverride={async (occ) => {
-            const next = await kagenAdapter.removeEntryOverride(occ.entryId, occ.periodId);
-            await commitData(next);
-            notify({ tone: "info", title: "Override Cleared" });
-          }}
+          onToggleSkip={handleToggleSkip}
+          onClearOverride={handleResetOverride}
           onDelete={async (entryId) => {
             const next = await kagenAdapter.deleteEntry(entryId);
             await commitData(next);
             notify({ tone: "info", title: "Entry Deleted" });
           }}
+          onDeleteSeries={async (seriesId) => {
+            const next = await kagenAdapter.deleteSeries(seriesId);
+            await commitData(next);
+            notify({ tone: "info", title: "Entire Series Deleted" });
+          }}
+          onSelectHistoryVersion={(entry) => void handleSelectHistoryVersion(entry)}
         />
       )}
     </div>
@@ -757,7 +884,14 @@ export default function App() {
 
   return (
     <ToastProvider>
-      <KagenAppInner />
+      <ContextMenuProvider
+        density="comfortable"
+        suppressNativeMenu
+        allowEditableNativeMenu
+        allowDevShiftClick={import.meta.env.DEV}
+      >
+        <KagenAppInner />
+      </ContextMenuProvider>
     </ToastProvider>
   );
 }
