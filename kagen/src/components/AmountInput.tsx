@@ -18,6 +18,7 @@ export interface AmountInputProps {
   allowNegative?: boolean;
   wholeUnitsOnly?: boolean;
   autoFocus?: boolean;
+  inputRef?: React.RefObject<HTMLInputElement | null>;
   className?: string;
 }
 
@@ -59,9 +60,11 @@ export function AmountInput({
   allowNegative = false,
   wholeUnitsOnly = false,
   autoFocus = false,
+  inputRef: externalRef,
   className = "",
 }: AmountInputProps) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const internalRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = externalRef ?? internalRef;
   const valueRef = useRef(value);
   const onChangeRef = useRef(onChange);
   const allowNegativeRef = useRef(allowNegative);
@@ -88,7 +91,7 @@ export function AmountInput({
       const pos = sep === -1 ? el.value.length : sep;
       el.setSelectionRange(pos, pos);
     }
-  }, [autoFocus]);
+  }, [autoFocus, inputRef]);
 
   // Attach non-passive wheel listener so scrolling over the input steps the amount
   // whether focused or just hovered, without scrolling the parent modal/page.
@@ -132,7 +135,7 @@ export function AmountInput({
     return () => {
       el.removeEventListener("wheel", handleWheel);
     };
-  }, []);
+  }, [inputRef]);
 
   const mathEval = evaluateAmountExpression(value, { wholeUnitsOnly });
 

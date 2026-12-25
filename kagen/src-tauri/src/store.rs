@@ -653,7 +653,11 @@ pub fn upsert_template(
         if template.id.trim().is_empty() {
             template.id = Uuid::new_v4().to_string();
         }
+        template.label = normalize_optional_text(template.label);
+        template.name = template.name.trim().to_string();
         template.subtitle = normalize_optional_text(template.subtitle);
+        template.category_id = template.category_id.trim().to_string();
+        template.amount_minor = template.amount_minor.filter(|&v| v > 0);
         template.updated_at = ts;
         if let Some(pos) = data.templates.iter().position(|t| t.id == template.id) {
             data.templates[pos] = template;

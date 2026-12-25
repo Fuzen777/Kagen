@@ -48,6 +48,7 @@ import type {
 import type { ResolvedTheme, ThemePreference } from "../theme.ts";
 import { evaluateAmountExpression } from "../amountMath.ts";
 import { exactMoneyTooltip, fmtMoney, inputToMinor, minorToInput } from "../format.ts";
+import { isTemplateValid, templateDisplayLabel } from "../templateHelpers.ts";
 import {
   CATEGORY_COLOR_PRESETS,
   CATEGORY_ICON_OPTIONS,
@@ -314,11 +315,12 @@ export function SettingsView({
   const [editingCatDraft, setEditingCatDraft] = useState("");
 
   // Template creation draft
+  const [newTplLabel, setNewTplLabel] = useState("");
   const [newTplName, setNewTplName] = useState("");
   const [newTplAmount, setNewTplAmount] = useState("");
   const [newTplKind, setNewTplKind] = useState<EntryKind>("expense");
   const [newTplSched, setNewTplSched] = useState<EntrySchedule>("one_time");
-  const [newTplCat, setNewTplCat] = useState(data.categories[0]?.id ?? "other");
+  const [newTplCat, setNewTplCat] = useState("");
   const [newTplTotalMonths, setNewTplTotalMonths] = useState("");
   const [newTplFreqMonths, setNewTplFreqMonths] = useState("");
 
@@ -840,9 +842,16 @@ export function SettingsView({
         <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
           <input
             type="text"
+            value={newTplLabel}
+            onChange={(e) => setNewTplLabel(e.target.value)}
+            placeholder="Label (Optional, e.g. PayPal 4x)"
+            className="h-9 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none sm:col-span-2"
+          />
+          <input
+            type="text"
             value={newTplName}
             onChange={(e) => setNewTplName(e.target.value)}
-            placeholder="Template Name (e.g. Lidl Shop)"
+            placeholder="Title (Optional, e.g. Lidl)"
             className="h-9 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none"
           />
           <AmountInput
@@ -852,7 +861,7 @@ export function SettingsView({
             allowNegative={false}
             wholeUnitsOnly={wholeUnitsOnly}
             ariaLabel={`Template Amount (${data.settings.currency})`}
-            placeholder={`Amount (${data.settings.currency})`}
+            placeholder={`Amount (Optional, ${data.settings.currency})`}
             className="h-9 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 tabular-nums text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
           />
           <div className="flex gap-2">
@@ -880,6 +889,7 @@ export function SettingsView({
               onChange={(e) => setNewTplCat(e.target.value)}
               className="h-9 flex-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-[var(--kg-text-1)] outline-none"
             >
+              <option value="">No Preset Category</option>
               {data.categories
                 .filter((c) => !c.archived)
                 .map((c) => (
@@ -891,32 +901,43 @@ export function SettingsView({
             <button
               type="button"
               onClick={() => {
+                const label = newTplLabel.trim() || null;
                 const name = newTplName.trim();
                 const evalRes = evaluateAmountExpression(newTplAmount, { wholeUnitsOnly });
                 if (newTplAmount.trim() && !evalRes.ok) return;
-                const amountMinor = evalRes.ok && evalRes.minor !== null ? evalRes.minor : 0;
-                if (!name || amountMinor <= 0) return;
+                const amountMinor =
+                  newTplAmount.trim() && evalRes.ok && evalRes.minor !== null && evalRes.minor > 0
+                    ? evalRes.minor
+                    : null;
                 const parsedTotal = Number(newTplTotalMonths);
                 const parsedFreq = Number(newTplFreqMonths);
-                void onUpsertTemplate({
+                const frequencyMonths =
+                  newTplSched === "recurring" && Number.isFinite(parsedFreq) && parsedFreq >= 1
+                    ? Math.min(24, Math.floor(parsedFreq))
+                    : null;
+                const totalMonths =
+                  newTplSched === "instalment" && Number.isFinite(parsedTotal) && parsedTotal >= 2
+                    ? Math.min(60, Math.floor(parsedTotal))
+                    : null;
+                const draft: Template = {
                   id: "",
+                  label,
                   kind: newTplKind,
                   schedule: newTplSched,
                   name,
+                  subtitle: null,
                   categoryId: newTplCat,
                   amountMinor,
-                  frequencyMonths:
-                    newTplSched === "recurring" && Number.isFinite(parsedFreq) && parsedFreq >= 1
-                      ? Math.min(24, Math.floor(parsedFreq))
-                      : null,
-                  totalMonths:
-                    newTplSched === "instalment" && Number.isFinite(parsedTotal) && parsedTotal >= 2
-                      ? Math.min(60, Math.floor(parsedTotal))
-                      : null,
+                  frequencyMonths,
+                  totalMonths,
                   updatedAt: Date.now(),
-                });
+                };
+                if (!isTemplateValid(draft)) return;
+                void onUpsertTemplate(draft);
+                setNewTplLabel("");
                 setNewTplName("");
                 setNewTplAmount("");
+                setNewTplCat("");
                 setNewTplTotalMonths("");
                 setNewTplFreqMonths("");
               }}
@@ -974,7 +995,9 @@ export function SettingsView({
               <li key={tpl.id} className="flex items-center justify-between gap-2 py-2">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="truncate font-medium text-[var(--kg-text-1)]">{tpl.name}</span>
+                    <span className="truncate font-medium text-[var(--kg-text-1)]">
+                      {templateDisplayLabel(tpl, data.categories)}
+                    </span>
                     {tpl.schedule === "instalment" && tpl.totalMonths && (
                       <span
                         className="rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums"
@@ -993,9 +1016,13 @@ export function SettingsView({
                     )}
                   </div>
                   <div className="text-[var(--kg-text-3)] tabular-nums">
-                    <span data-tooltip={exactMoneyTooltip(tpl.amountMinor, data.settings.currency, wholeUnitsOnly)}>
-                      {fmtMoney(tpl.amountMinor, data.settings.currency, wholeUnitsOnly)}
-                    </span>{" "}
+                    {tpl.amountMinor !== null && tpl.amountMinor > 0 ? (
+                      <span data-tooltip={exactMoneyTooltip(tpl.amountMinor, data.settings.currency, wholeUnitsOnly)}>
+                        {fmtMoney(tpl.amountMinor, data.settings.currency, wholeUnitsOnly)}
+                      </span>
+                    ) : (
+                      <span>Amount blank</span>
+                    )}{" "}
                     · {tpl.kind} · {tpl.schedule.replace("_", "-")}
                   </div>
                 </div>

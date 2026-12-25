@@ -72,12 +72,13 @@ export interface Category {
 
 export interface Template {
   id: string;
+  label?: string | null;
   kind: EntryKind;
   schedule: EntrySchedule;
   name: string;
   subtitle?: string | null;
   categoryId: string;
-  amountMinor: number;
+  amountMinor: number | null;
   frequencyMonths: number | null;
   totalMonths: number | null;
   updatedAt: number;

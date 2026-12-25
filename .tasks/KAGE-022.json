@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-022",
+  "aliases": [],
+  "title": "Allow Empty Template Fields and Auto-Focus First Missing Field",
+  "description": "## Current\n\n## Proposed\n\nEspecially sum. When using a template, auto-focus the first empty field ; if only sum is missing, this allows for a very quick add.\n",
+  "type": "improvement",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 18000.0,
+  "parent": null,
+  "blocked_by": [],
+  "related": [
+    "KAGE-019",
+    "KAGE-021",
+    "KAGE-023"
+  ],
+  "comments": [
+    {
+      "id": "28cb20c3-d1be-478d-963d-5052a9b4591c",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25)\n\n1. **Optional Template Label for Blank Titles**: Add an optional `label?: string | null` (`#[serde(default)]`) field to `Template` so presets like `PayPal 4x` can keep **Entry Title** and **Amount** blank (falling back to **Title** when Label is empty).\n2. **Optional Amount & Backward Compatibility**: Change `Template.amount_minor` to `Option<i64>` (`#[serde(default)]`, backward-compatible across Drive sync; blank never prefills `\"0.00\"`). Allow optional/blank Title, Subtitle, Amount, Category, Frequency, and Instalments.\n3. **Auto-Focus Order**: Applying a template leaves blank fields untouched/empty and auto-focuses the **first empty required field** in order: **Title → Amount → Instalments/Frequency** (deliberately skipping optional **Subtitle** so a template missing only Amount jumps straight to Amount).\n\n**Current state**: `Template` in `core/src/model.rs` requires non-optional `amount_minor: i64` and `SettingsView.tsx` requires both non-empty Name and `amountMinor > 0`. `EntryModal.tsx` overwrites every field on template selection without shifting focus.\n\n**Assumed, not discussed**: Existing synced JSON templates with numeric `amountMinor` deserialize cleanly as `Some(amountMinor)`. Cross-linked with `KAGE-019`, `KAGE-021`, and `KAGE-023` via `related`.\n\n**Effort (`s`)**: Update `Template` schema (`amount_minor: Option<i64>`, `label: Option<String>`) in `kagen-core` & `src/types.ts` with serde tests, relax template form validation, and add missing-field auto-focus logic in `EntryModal.tsx`.",
+      "created_at": "2026-12-25T19:18:13Z",
+      "updated_at": "2026-12-25T19:18:13Z"
+    },
+    {
+      "id": "2fab6c02-299b-4fb0-b8dc-0cc3d43b5f4a",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-25)\n\n- **Changes**:\n  - Updated `Template` in `kagen/core/src/model.rs` with optional `label`, defaultable blank `name` / `category_id`, and `amount_minor: Option<i64>` via `deserialize_optional_amount_minor` (legacy integer values load cleanly, `0` and `null` normalize to `None`). Updated sort key in `merge.rs`, normalization in `store.rs`, and added Rust test `template_empty_fields_and_legacy_amount_roundtrip`.\n  - Added pure helper `kagen/src/templateHelpers.ts` (`templateDisplayLabel`, `isTemplateValid`, `determineTemplateFocusTarget`) and 3 Vitest tests in `kagen/src/templateHelpers.test.ts`.\n  - Added optional `inputRef` prop to `AmountInput.tsx`. Updated `EntryModal.tsx` to leave blank template fields empty (never prefilling `0.00`), keep current category when template category is unset, and auto-focus the first missing required field (`Title → Amount → Instalments/Frequency`, skipping optional `Subtitle`).\n  - Updated `SettingsView.tsx`'s template form & list to support optional label, blank title/amount/category, and relaxed validation. Updated `FEATURES.md` and bumped version to `0.0.22`.\n- **Verification**: `cargo fmt --all`, `Scripts\\Check.cmd` (clippy, 35/35 Rust tests, `tsc -b`, `eslint --max-warnings 0`, 27/27 Vitest tests), and `npm run build` all passed.",
+      "created_at": "2026-12-25T19:59:12Z",
+      "updated_at": "2026-12-25T19:59:12Z"
+    }
+  ],
+  "effort": "s",
+  "template": "improvement",
+  "review_since": "2026-12-25T19:59:11Z",
+  "changelog_entry": "**Flexible Templates & Smart Auto-Focus** - Templates can now have an optional display label and leave fields like amount, title, or category blank; selecting a template automatically focuses the first missing required field (skipping optional subtitle) for fast entry.",
+  "changelog_icon": "sparkles",
+  "created_at": "2026-12-25T13:21:28Z",
+  "updated_at": "2026-12-25T19:59:12Z",
+  "closed_at": null
+}

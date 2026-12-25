@@ -13,6 +13,7 @@ import type {
 import { evaluateAmountExpression } from "../amountMath.ts";
 import { exactMoneyTooltip, fmtMoney, minorToInput, todayIso } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
+import { determineTemplateFocusTarget, templateDisplayLabel } from "../templateHelpers.ts";
 import {
   applyLeadingSignShortcut,
   resolveFallbackExpenseCategoryId,
@@ -111,6 +112,9 @@ export function EntryModal({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
+  const totalMonthsRef = useRef<HTMLInputElement | null>(null);
+  const frequencyMonthsRef = useRef<HTMLInputElement | null>(null);
   const incomeCatId = resolveIncomeCategoryId(categories);
   const lastExpenseCatRef = useRef<string>(
     editingOccurrence?.kind === "expense" && editingOccurrence.categoryId !== incomeCatId
@@ -155,13 +159,28 @@ export function EntryModal({
     setSchedule(tpl.schedule);
     setName(tpl.name);
     setSubtitle(tpl.subtitle ?? "");
-    setCategoryId(tpl.categoryId);
-    setAmount(minorToInput(tpl.amountMinor, wholeUnitsOnly));
+    if (tpl.categoryId && activeCategories.some((c) => c.id === tpl.categoryId)) {
+      setCategoryId(tpl.categoryId);
+    }
+    setAmount(
+      tpl.amountMinor !== null && tpl.amountMinor > 0
+        ? minorToInput(tpl.amountMinor, wholeUnitsOnly)
+        : "",
+    );
     if (tpl.schedule === "recurring") {
       setFrequencyMonths(tpl.frequencyMonths ? String(tpl.frequencyMonths) : "");
     }
     if (tpl.schedule === "instalment") {
       setTotalMonths(tpl.totalMonths ? String(tpl.totalMonths) : "");
+    }
+    const target = determineTemplateFocusTarget(tpl);
+    if (target) {
+      window.requestAnimationFrame(() => {
+        if (target === "title") nameInputRef.current?.focus();
+        else if (target === "amount") amountInputRef.current?.focus();
+        else if (target === "instalments") totalMonthsRef.current?.focus();
+        else if (target === "frequency") frequencyMonthsRef.current?.focus();
+      });
     }
   };
 
@@ -315,7 +334,10 @@ export function EntryModal({
                 <option value="">Start Blank…</option>
                 {templates.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.name} ({fmtMoney(t.amountMinor, currency, wholeUnitsOnly)})
+                    {templateDisplayLabel(t, categories)}
+                    {t.amountMinor !== null && t.amountMinor > 0
+                      ? ` (${fmtMoney(t.amountMinor, currency, wholeUnitsOnly)})`
+                      : ""}
                     {t.schedule === "instalment" && t.totalMonths
                       ? ` · ${t.totalMonths}×`
                       : t.schedule === "recurring" && t.frequencyMonths && t.frequencyMonths > 1
@@ -622,6 +644,7 @@ export function EntryModal({
                 </div>
                 <AmountInput
                   id="entry-amount"
+                  inputRef={amountInputRef}
                   value={amount}
                   currency={currency}
                   onChange={(raw) => {
@@ -669,6 +692,7 @@ export function EntryModal({
                   Every N Months
                 </label>
                 <input
+                  ref={frequencyMonthsRef}
                   id="entry-freq"
                   type="number"
                   min={1}
@@ -699,6 +723,7 @@ export function EntryModal({
                 Number of Instalments
               </label>
               <input
+                ref={totalMonthsRef}
                 id="entry-total-months"
                 type="number"
                 min={2}

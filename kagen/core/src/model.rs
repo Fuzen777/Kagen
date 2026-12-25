@@ -139,17 +139,34 @@ pub struct Category {
     pub updated_at: u64,
 }
 
+fn deserialize_optional_amount_minor<'de, D>(deserializer: D) -> Result<Option<i64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let opt = Option::<i64>::deserialize(deserializer)?;
+    Ok(opt.filter(|&v| v > 0))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Template {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     pub kind: EntryKind,
     pub schedule: EntrySchedule,
+    #[serde(default)]
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtitle: Option<String>,
+    #[serde(default)]
     pub category_id: String,
-    pub amount_minor: i64,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_optional_amount_minor",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub amount_minor: Option<i64>,
     pub frequency_months: Option<u32>,
     pub total_months: Option<u32>,
     pub updated_at: u64,

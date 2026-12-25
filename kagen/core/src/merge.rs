@@ -383,7 +383,19 @@ pub fn merge_data(local: &KagenData, remote: &KagenData, now_ms: u64) -> KagenDa
         |t| &t.id,
         |t| t.updated_at,
     );
-    templates.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.id.cmp(&b.id)));
+    templates.sort_by(|a, b| {
+        let ka = a
+            .label
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&a.name);
+        let kb = b
+            .label
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&b.name);
+        ka.cmp(kb).then_with(|| a.id.cmp(&b.id))
+    });
 
     let mut tombstones: Vec<Tombstone> = tomb_map
         .into_values()

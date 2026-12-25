@@ -492,12 +492,13 @@ mod integration_tests {
             .push(make_recurring("rent-1", "Rent", 85_000, "2026-01-05", 1));
         old.templates.push(Template {
             id: "tpl-1".into(),
+            label: None,
             kind: EntryKind::Expense,
             schedule: EntrySchedule::OneTime,
             name: "Coffee".into(),
             subtitle: None,
             category_id: "dining".into(),
-            amount_minor: 450,
+            amount_minor: Some(450),
             frequency_months: None,
             total_months: None,
             updated_at: 400,
@@ -946,36 +947,39 @@ mod integration_tests {
         let mut local = KagenData::empty();
         local.templates.push(Template {
             id: "tpl-inst-6".into(),
+            label: None,
             kind: EntryKind::Expense,
             schedule: EntrySchedule::Instalment,
             name: "Laptop Split".into(),
             subtitle: None,
             category_id: "other".into(),
-            amount_minor: 20_000,
+            amount_minor: Some(20_000),
             frequency_months: None,
             total_months: Some(6),
             updated_at: 200,
         });
         local.templates.push(Template {
             id: "tpl-inst-none".into(),
+            label: None,
             kind: EntryKind::Expense,
             schedule: EntrySchedule::Instalment,
             name: "PayPal Split".into(),
             subtitle: None,
             category_id: "other".into(),
-            amount_minor: 5_000,
+            amount_minor: Some(5_000),
             frequency_months: None,
             total_months: None,
             updated_at: 200,
         });
         local.templates.push(Template {
             id: "tpl-rec-3".into(),
+            label: None,
             kind: EntryKind::Expense,
             schedule: EntrySchedule::Recurring,
             name: "Car Insurance".into(),
             subtitle: None,
             category_id: "transport".into(),
-            amount_minor: 14_200,
+            amount_minor: Some(14_200),
             frequency_months: Some(3),
             total_months: None,
             updated_at: 200,
@@ -1087,5 +1091,54 @@ mod integration_tests {
         assert_eq!(jan2.entries[0].subtitle.as_deref(), Some("Pro"));
         assert_eq!(feb2.entries[0].name, "Google AI");
         assert_eq!(feb2.entries[0].subtitle.as_deref(), Some("Ultra"));
+    }
+
+    #[test]
+    fn template_empty_fields_and_legacy_amount_roundtrip() {
+        let legacy_json = r#"{
+            "id": "legacy-tpl",
+            "kind": "expense",
+            "schedule": "one_time",
+            "name": "Lidl",
+            "categoryId": "groceries",
+            "amountMinor": 4500,
+            "frequencyMonths": null,
+            "totalMonths": null,
+            "updatedAt": 100
+        }"#;
+        let legacy: Template = serde_json::from_str(legacy_json).unwrap();
+        assert_eq!(legacy.label, None);
+        assert_eq!(legacy.amount_minor, Some(4500));
+
+        let blank_json = r#"{
+            "id": "blank-tpl",
+            "label": "PayPal 4x",
+            "kind": "expense",
+            "schedule": "instalment",
+            "amountMinor": null,
+            "frequencyMonths": null,
+            "totalMonths": 4,
+            "updatedAt": 200
+        }"#;
+        let blank: Template = serde_json::from_str(blank_json).unwrap();
+        assert_eq!(blank.label.as_deref(), Some("PayPal 4x"));
+        assert_eq!(blank.name, "");
+        assert_eq!(blank.category_id, "");
+        assert_eq!(blank.amount_minor, None);
+        assert_eq!(blank.total_months, Some(4));
+
+        let zero_json = r#"{
+            "id": "zero-tpl",
+            "kind": "expense",
+            "schedule": "one_time",
+            "name": "Zero",
+            "categoryId": "other",
+            "amountMinor": 0,
+            "frequencyMonths": null,
+            "totalMonths": null,
+            "updatedAt": 300
+        }"#;
+        let zero: Template = serde_json::from_str(zero_json).unwrap();
+        assert_eq!(zero.amount_minor, None);
     }
 }
