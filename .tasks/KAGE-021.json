@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-021",
+  "aliases": [],
+  "title": "Dedicated Templates Tab in Sidebar",
+  "description": "## Goal\n\n## Behavior\n\nNear the bottom of the sidebar\n\n## Out of Scope\n",
+  "type": "feature",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 17000.0,
+  "parent": null,
+  "blocked_by": [],
+  "related": [
+    "KAGE-022",
+    "KAGE-023"
+  ],
+  "comments": [
+    {
+      "id": "07e0f0e1-1041-40a7-b486-ca82f2050d3a",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25)\n\n1. **Navigation Placement (Desktop + Mobile Option A)**: Place **Templates** near the bottom of the Desktop sidebar right above **Drive Sync** & **Settings**. Remove the old **Entry Templates** section from `SettingsView.tsx`. On Mobile, add a Templates icon in the top header beside Sync & Settings (keeping the bottom nav bar at 4 spacious slots).\n2. **Full Hub Capabilities**: Inside the Templates Tab, support Create, Edit, Delete, and one-click **Use** (opens **Add Entry** prefilled with the template and auto-focused on the first missing required field per `KAGE-022`).\n\n**Current state**: Templates currently live at the bottom of `SettingsView.tsx` (create + delete only, no edit, no one-click Use). `App.tsx` manages the `ViewId` (`overview | entries | insights | settings`), Desktop sidebar, and Mobile header/bottom nav.\n\n**Assumed, not discussed**: Extract a shared Template editor component reused across the Templates Tab (and any future \"Save as Template\" flow such as `KAGE-017`). Cross-linked with `KAGE-022` and `KAGE-023` via `related`.\n\n**Effort (`m`)**: Add `TemplatesView.tsx` + shared Template editor, wire `templates` view ID into `App.tsx` (Desktop sidebar + Mobile header icon), remove the legacy section from `SettingsView.tsx`, and connect one-click Use into `EntryModal.tsx`.",
+      "created_at": "2026-12-25T19:18:12Z",
+      "updated_at": "2026-12-25T19:18:12Z"
+    },
+    {
+      "id": "dec6e7a3-b6e2-49d9-8c8c-bf760bf9d189",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-25)\n\n- **Changes**:\n  - Created reusable `kagen/src/components/TemplateEditorModal.tsx` supporting optional **Template Label**, Type, Schedule, optional Title/Subtitle/Amount (with inline math), conditional optional Default Instalments / Every N Months, optional Category picker with Clear, validation via `isTemplateValid`, and inline Delete confirmation.\n  - Created `kagen/src/components/TemplatesView.tsx` with search (when >5 templates), empty state, metadata/badge cards, Create, Edit, Delete (inline confirm), and one-click **Use**.\n  - Added `initialTemplate` prop to `EntryModal.tsx` so clicking **Use** opens **Add Entry** prefilled and auto-focused on the first missing required field (`KAGE-022`).\n  - Wired `\"templates\"` view into `App.tsx`: Desktop sidebar item near the bottom above **Drive Sync** & **Settings** (with count badge), plus Mobile Option A icon button in the compact top header beside Sync & Settings. Removed legacy **Entry Templates** section and unused props from `SettingsView.tsx`.\n  - Updated `FEATURES.md` and bumped version to `0.0.23`.\n- **Verification**: `cargo fmt --all`, `Scripts\\Check.cmd` (clippy, 35/35 Rust tests, `tsc -b`, `eslint --max-warnings 0`, 27/27 Vitest tests), and `npm run build` all passed.",
+      "created_at": "2026-12-25T20:01:59Z",
+      "updated_at": "2026-12-25T20:01:59Z"
+    }
+  ],
+  "effort": "m",
+  "template": "feature",
+  "review_since": "2026-12-25T20:01:59Z",
+  "changelog_entry": "**Dedicated Templates Tab** - Manage templates from their own Templates view near the bottom of the desktop sidebar (and top header on mobile) with Create, Edit, Delete, and one-click Use actions.",
+  "changelog_icon": "layout-template",
+  "created_at": "2026-12-25T13:19:59Z",
+  "updated_at": "2026-12-25T20:01:59Z",
+  "closed_at": null
+}

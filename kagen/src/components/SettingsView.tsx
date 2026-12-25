@@ -31,24 +31,19 @@ import {
   Plus,
   RefreshCw,
   Sun,
-  Trash2,
   Upload,
   X,
 } from "lucide-react";
 import type {
   Category,
-  EntryKind,
-  EntrySchedule,
   KagenData,
   SettingsPatch,
   SpikeInfo,
   StartDayScope,
-  Template,
 } from "../types.ts";
 import type { ResolvedTheme, ThemePreference } from "../theme.ts";
 import { evaluateAmountExpression } from "../amountMath.ts";
 import { exactMoneyTooltip, fmtMoney, inputToMinor, minorToInput } from "../format.ts";
-import { isTemplateValid, templateDisplayLabel } from "../templateHelpers.ts";
 import {
   CATEGORY_COLOR_PRESETS,
   CATEGORY_ICON_OPTIONS,
@@ -71,8 +66,6 @@ interface Props {
   onUpdateSettings: (patch: SettingsPatch) => Promise<void>;
   onUpsertCategory: (cat: Category) => Promise<void>;
   onReorderCategories: (ids: string[]) => Promise<void>;
-  onUpsertTemplate: (tpl: Template) => Promise<void>;
-  onDeleteTemplate: (id: string) => Promise<void>;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onSyncNow: () => Promise<void>;
@@ -274,8 +267,6 @@ export function SettingsView({
   onUpdateSettings,
   onUpsertCategory,
   onReorderCategories,
-  onUpsertTemplate,
-  onDeleteTemplate,
   onSignIn,
   onSignOut,
   onSyncNow,
@@ -313,16 +304,6 @@ export function SettingsView({
   } | null>(null);
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [editingCatDraft, setEditingCatDraft] = useState("");
-
-  // Template creation draft
-  const [newTplLabel, setNewTplLabel] = useState("");
-  const [newTplName, setNewTplName] = useState("");
-  const [newTplAmount, setNewTplAmount] = useState("");
-  const [newTplKind, setNewTplKind] = useState<EntryKind>("expense");
-  const [newTplSched, setNewTplSched] = useState<EntrySchedule>("one_time");
-  const [newTplCat, setNewTplCat] = useState("");
-  const [newTplTotalMonths, setNewTplTotalMonths] = useState("");
-  const [newTplFreqMonths, setNewTplFreqMonths] = useState("");
 
   const [confirmReset, setConfirmReset] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -833,211 +814,6 @@ export function SettingsView({
               setColorPickerState(null);
             }}
           />
-        )}
-      </section>
-
-      {/* Templates Manager */}
-      <section className="space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4">
-        <h2 className="text-sm font-semibold">Entry Templates</h2>
-        <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
-          <input
-            type="text"
-            value={newTplLabel}
-            onChange={(e) => setNewTplLabel(e.target.value)}
-            placeholder="Label (Optional, e.g. PayPal 4x)"
-            className="h-9 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none sm:col-span-2"
-          />
-          <input
-            type="text"
-            value={newTplName}
-            onChange={(e) => setNewTplName(e.target.value)}
-            placeholder="Title (Optional, e.g. Lidl)"
-            className="h-9 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none"
-          />
-          <AmountInput
-            value={newTplAmount}
-            onChange={setNewTplAmount}
-            currency={data.settings.currency}
-            allowNegative={false}
-            wholeUnitsOnly={wholeUnitsOnly}
-            ariaLabel={`Template Amount (${data.settings.currency})`}
-            placeholder={`Amount (Optional, ${data.settings.currency})`}
-            className="h-9 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 tabular-nums text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
-          />
-          <div className="flex gap-2">
-            <select
-              value={newTplKind}
-              onChange={(e) => setNewTplKind(e.target.value as EntryKind)}
-              className="h-9 flex-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-[var(--kg-text-1)] outline-none"
-            >
-              <option value="expense">Expense</option>
-              <option value="income">Income</option>
-            </select>
-            <select
-              value={newTplSched}
-              onChange={(e) => setNewTplSched(e.target.value as EntrySchedule)}
-              className="h-9 flex-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-[var(--kg-text-1)] outline-none"
-            >
-              <option value="one_time">One-Time</option>
-              <option value="recurring">Recurring</option>
-              <option value="instalment">Instalment</option>
-            </select>
-          </div>
-          <div className="flex gap-2">
-            <select
-              value={newTplCat}
-              onChange={(e) => setNewTplCat(e.target.value)}
-              className="h-9 flex-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-[var(--kg-text-1)] outline-none"
-            >
-              <option value="">No Preset Category</option>
-              {data.categories
-                .filter((c) => !c.archived)
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => {
-                const label = newTplLabel.trim() || null;
-                const name = newTplName.trim();
-                const evalRes = evaluateAmountExpression(newTplAmount, { wholeUnitsOnly });
-                if (newTplAmount.trim() && !evalRes.ok) return;
-                const amountMinor =
-                  newTplAmount.trim() && evalRes.ok && evalRes.minor !== null && evalRes.minor > 0
-                    ? evalRes.minor
-                    : null;
-                const parsedTotal = Number(newTplTotalMonths);
-                const parsedFreq = Number(newTplFreqMonths);
-                const frequencyMonths =
-                  newTplSched === "recurring" && Number.isFinite(parsedFreq) && parsedFreq >= 1
-                    ? Math.min(24, Math.floor(parsedFreq))
-                    : null;
-                const totalMonths =
-                  newTplSched === "instalment" && Number.isFinite(parsedTotal) && parsedTotal >= 2
-                    ? Math.min(60, Math.floor(parsedTotal))
-                    : null;
-                const draft: Template = {
-                  id: "",
-                  label,
-                  kind: newTplKind,
-                  schedule: newTplSched,
-                  name,
-                  subtitle: null,
-                  categoryId: newTplCat,
-                  amountMinor,
-                  frequencyMonths,
-                  totalMonths,
-                  updatedAt: Date.now(),
-                };
-                if (!isTemplateValid(draft)) return;
-                void onUpsertTemplate(draft);
-                setNewTplLabel("");
-                setNewTplName("");
-                setNewTplAmount("");
-                setNewTplCat("");
-                setNewTplTotalMonths("");
-                setNewTplFreqMonths("");
-              }}
-              className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 font-medium text-[var(--kg-text-1)] hover:border-[var(--kg-accent)]"
-            >
-              <Plus size={14} />
-              <span>Add</span>
-            </button>
-          </div>
-          {newTplSched === "instalment" && (
-            <div className="space-y-1 sm:col-span-2">
-              <label htmlFor="tpl-total-months" className="block text-[var(--kg-text-2)]">
-                Default Instalments (Optional)
-              </label>
-              <input
-                id="tpl-total-months"
-                type="number"
-                min={2}
-                max={60}
-                value={newTplTotalMonths}
-                onChange={(e) => setNewTplTotalMonths(e.target.value)}
-                aria-label="Default Instalments (Optional)"
-                placeholder="Default Instalments (Optional, e.g. 4)"
-                className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 tabular-nums text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)] sm:max-w-[260px]"
-              />
-            </div>
-          )}
-          {newTplSched === "recurring" && (
-            <div className="space-y-1 sm:col-span-2">
-              <label htmlFor="tpl-freq-months" className="block text-[var(--kg-text-2)]">
-                Every N Months (Optional)
-              </label>
-              <input
-                id="tpl-freq-months"
-                type="number"
-                min={1}
-                max={24}
-                value={newTplFreqMonths}
-                onChange={(e) => setNewTplFreqMonths(e.target.value)}
-                aria-label="Every N Months (Optional)"
-                placeholder="Every N Months (Optional, e.g. 1)"
-                className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 tabular-nums text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)] sm:max-w-[260px]"
-              />
-            </div>
-          )}
-        </div>
-
-        {data.templates.length === 0 ? (
-          <p className="text-xs text-[var(--kg-text-3)]">
-            No templates yet. Add reusable presets to fill Quick-Add faster.
-          </p>
-        ) : (
-          <ul className="divide-y divide-[var(--kg-border-soft)] text-xs">
-            {data.templates.map((tpl) => (
-              <li key={tpl.id} className="flex items-center justify-between gap-2 py-2">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="truncate font-medium text-[var(--kg-text-1)]">
-                      {templateDisplayLabel(tpl, data.categories)}
-                    </span>
-                    {tpl.schedule === "instalment" && tpl.totalMonths && (
-                      <span
-                        className="rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums"
-                        style={{
-                          backgroundColor: "var(--kg-sig-soft)",
-                          color: "var(--kg-sig-text)",
-                        }}
-                      >
-                        {tpl.totalMonths}×
-                      </span>
-                    )}
-                    {tpl.schedule === "recurring" && tpl.frequencyMonths && (
-                      <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-2)]">
-                        Every {tpl.frequencyMonths} mo
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[var(--kg-text-3)] tabular-nums">
-                    {tpl.amountMinor !== null && tpl.amountMinor > 0 ? (
-                      <span data-tooltip={exactMoneyTooltip(tpl.amountMinor, data.settings.currency, wholeUnitsOnly)}>
-                        {fmtMoney(tpl.amountMinor, data.settings.currency, wholeUnitsOnly)}
-                      </span>
-                    ) : (
-                      <span>Amount blank</span>
-                    )}{" "}
-                    · {tpl.kind} · {tpl.schedule.replace("_", "-")}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  data-tooltip="Delete Template"
-                  aria-label="Delete Template"
-                  onClick={() => void onDeleteTemplate(tpl.id)}
-                  className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--kg-red)] hover:bg-[var(--kg-red-soft)]"
-                >
-                  <Trash2 size={14} />
-                </button>
-              </li>
-            ))}
-          </ul>
         )}
       </section>
 

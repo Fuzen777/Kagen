@@ -5,6 +5,7 @@ import { TitleBar } from "@fuzen/ui/tauri/react";
 import {
   Cloud,
   LayoutGrid,
+  LayoutTemplate,
   LineChart,
   List,
   Plus,
@@ -46,8 +47,10 @@ import { InsightsView } from "./components/InsightsView.tsx";
 import { EntryModal } from "./components/EntryModal.tsx";
 import type { EditScope } from "./components/EntryModal.tsx";
 import { SettingsView } from "./components/SettingsView.tsx";
+import { TemplatesView } from "./components/TemplatesView.tsx";
+import { TemplateEditorModal } from "./components/TemplateEditorModal.tsx";
 
-type ViewId = "overview" | "entries" | "insights" | "settings";
+type ViewId = "overview" | "entries" | "insights" | "templates" | "settings";
 
 function KagenAppInner() {
   const { notify } = useToast();
@@ -65,6 +68,10 @@ function KagenAppInner() {
   const [modalInitialScope, setModalInitialScope] = useState<EditScope | undefined>(undefined);
   const [modalFocusAmount, setModalFocusAmount] = useState(false);
   const [modalInitialConfirmDelete, setModalInitialConfirmDelete] = useState(false);
+  const [modalInitialTemplate, setModalInitialTemplate] = useState<Template | null>(null);
+  const [tplModalOpen, setTplModalOpen] = useState(false);
+  const [tplModalMode, setTplModalMode] = useState<"create" | "edit">("create");
+  const [tplModalDraft, setTplModalDraft] = useState<Partial<Template> | null>(null);
   const [nudgeOpen, setNudgeOpen] = useState(false);
   const [nudgeDraft, setNudgeDraft] = useState("");
   const [nudgeMode, setNudgeMode] = useState<NudgePeriodMode>("shift_full_period");
@@ -326,11 +333,21 @@ function KagenAppInner() {
 
   const openAdd = () => {
     setEditingOcc(null);
+    setModalInitialTemplate(null);
     setModalInitialScope(undefined);
     setModalFocusAmount(false);
     setModalInitialConfirmDelete(false);
     setModalOpen(true);
   };
+
+  const openUseTemplate = useCallback((tpl: Template) => {
+    setEditingOcc(null);
+    setModalInitialTemplate(tpl);
+    setModalInitialScope(undefined);
+    setModalFocusAmount(false);
+    setModalInitialConfirmDelete(false);
+    setModalOpen(true);
+  }, []);
 
   const openEdit = useCallback(
     (
@@ -338,6 +355,7 @@ function KagenAppInner() {
       opts?: { scope?: EditScope; focusAmount?: boolean; confirmDelete?: boolean },
     ) => {
       setEditingOcc(occ);
+      setModalInitialTemplate(null);
       setModalInitialScope(opts?.scope);
       setModalFocusAmount(opts?.focusAmount ?? false);
       setModalInitialConfirmDelete(opts?.confirmDelete ?? false);
@@ -608,6 +626,29 @@ function KagenAppInner() {
           await commitData(next);
         }}
       />
+    ) : view === "templates" ? (
+      <TemplatesView
+        templates={data.templates}
+        categories={data.categories}
+        currency={data.settings.currency}
+        wholeUnitsOnly={data.settings.wholeUnitsOnly}
+        onCreate={() => {
+          setTplModalMode("create");
+          setTplModalDraft(null);
+          setTplModalOpen(true);
+        }}
+        onEdit={(tpl) => {
+          setTplModalMode("edit");
+          setTplModalDraft(tpl);
+          setTplModalOpen(true);
+        }}
+        onDelete={async (id) => {
+          const next = await kagenAdapter.deleteTemplate(id);
+          await commitData(next);
+          notify({ tone: "info", title: "Template Deleted" });
+        }}
+        onUse={openUseTemplate}
+      />
     ) : (
       <SettingsView
         key={`${data.settings.defaultStartDay}|${data.settings.currency}|${data.settings.allowedOverdraftMinor}|${data.settings.renewalsCount}|${data.settings.renewalsMinFrequency}|${data.settings.wholeUnitsOnly}`}
@@ -651,15 +692,6 @@ function KagenAppInner() {
         }}
         onReorderCategories={async (ids) => {
           const next = await kagenAdapter.reorderCategories(ids);
-          await commitData(next);
-        }}
-        onUpsertTemplate={async (tpl: Template) => {
-          const next = await kagenAdapter.upsertTemplate(tpl);
-          await commitData(next);
-          notify({ tone: "success", title: "Template Saved" });
-        }}
-        onDeleteTemplate={async (id) => {
-          const next = await kagenAdapter.deleteTemplate(id);
           await commitData(next);
         }}
         onSignIn={handleSignIn}
@@ -745,6 +777,20 @@ function KagenAppInner() {
             )}
             <button
               type="button"
+              onClick={() => setView("templates")}
+              data-tooltip="Templates"
+              aria-label="Templates"
+              aria-current={view === "templates" ? "page" : undefined}
+              className={`kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg ${
+                view === "templates"
+                  ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
+                  : "text-[var(--kg-text-2)]"
+              }`}
+            >
+              <LayoutTemplate size={17} />
+            </button>
+            <button
+              type="button"
               onClick={() => setView("settings")}
               data-tooltip="Settings"
               aria-label="Settings"
@@ -801,6 +847,30 @@ function KagenAppInner() {
           </div>
 
           <div className="space-y-1 border-t border-[var(--kg-border)] pt-3 text-xs">
+            <button
+              type="button"
+              aria-current={view === "templates" ? "page" : undefined}
+              onClick={() => setView("templates")}
+              className={`kg-focus relative flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 ${
+                view === "templates"
+                  ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
+                  : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+              }`}
+            >
+              {view === "templates" && (
+                <span className="absolute top-1.5 bottom-1.5 left-0 w-[2px] rounded-full bg-[var(--kg-accent)]" />
+              )}
+              <span className="flex items-center gap-2">
+                <LayoutTemplate size={14} />
+                <span>Templates</span>
+              </span>
+              {data && data.templates.length > 0 && (
+                <span className="rounded bg-[var(--kg-page)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-3)]">
+                  {data.templates.length}
+                </span>
+              )}
+            </button>
+
             <button
               type="button"
               disabled={connectingDrive}
@@ -996,7 +1066,9 @@ function KagenAppInner() {
           key={
             editingOcc
               ? `${editingOcc.entryId}-${editingOcc.periodId}-${editingOcc.date}-${modalInitialScope ?? "auto"}-${modalInitialConfirmDelete ? "del" : "edit"}`
-              : "new"
+              : modalInitialTemplate
+                ? `new-tpl-${modalInitialTemplate.id}`
+                : "new"
           }
           open={modalOpen}
           currency={data.settings.currency}
@@ -1008,6 +1080,7 @@ function KagenAppInner() {
           editingOccurrence={editingOcc}
           editingBaseEntry={editingBaseEntry}
           seriesEntries={editingSeriesEntries}
+          initialTemplate={modalInitialTemplate}
           initialScope={modalInitialScope}
           focusAmount={modalFocusAmount}
           initialConfirmDelete={modalInitialConfirmDelete}
@@ -1044,6 +1117,30 @@ function KagenAppInner() {
             notify({ tone: "info", title: "Entire Series Deleted" });
           }}
           onSelectHistoryVersion={(entry) => void handleSelectHistoryVersion(entry)}
+        />
+      )}
+
+      {/* Template Create / Edit Modal */}
+      {data && tplModalOpen && (
+        <TemplateEditorModal
+          key={`${tplModalMode}-${tplModalDraft?.id ?? "new"}`}
+          open={tplModalOpen}
+          mode={tplModalMode}
+          initialTemplate={tplModalDraft}
+          currency={data.settings.currency}
+          wholeUnitsOnly={data.settings.wholeUnitsOnly}
+          categories={data.categories}
+          onClose={() => setTplModalOpen(false)}
+          onSave={async (tpl: Template) => {
+            const next = await kagenAdapter.upsertTemplate(tpl);
+            await commitData(next);
+            notify({ tone: "success", title: "Template Saved" });
+          }}
+          onDelete={async (id) => {
+            const next = await kagenAdapter.deleteTemplate(id);
+            await commitData(next);
+            notify({ tone: "info", title: "Template Deleted" });
+          }}
         />
       )}
     </div>

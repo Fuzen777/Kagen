@@ -34,6 +34,7 @@ interface Props {
   editingOccurrence: OccurrenceView | null;
   editingBaseEntry: Entry | null;
   seriesEntries: Entry[];
+  initialTemplate?: Template | null;
   initialScope?: EditScope;
   focusAmount?: boolean;
   initialConfirmDelete?: boolean;
@@ -64,6 +65,7 @@ export function EntryModal({
   editingOccurrence,
   editingBaseEntry,
   seriesEntries,
+  initialTemplate = null,
   initialScope,
   focusAmount = false,
   initialConfirmDelete = false,
@@ -90,23 +92,57 @@ export function EntryModal({
   const initialSeriesTotalMonths =
     (editingBaseEntry?.instalmentOffset ?? 0) + (editingBaseEntry?.totalMonths ?? 4);
 
-  const [kind, setKind] = useState<EntryKind>(editingOccurrence?.kind ?? "expense");
-  const [schedule, setSchedule] = useState<EntrySchedule>(editingOccurrence?.schedule ?? "one_time");
+  const initialValidTplCategory =
+    initialTemplate?.categoryId &&
+    activeCategories.some((c) => c.id === initialTemplate.categoryId)
+      ? initialTemplate.categoryId
+      : defaultCat;
+
+  const [kind, setKind] = useState<EntryKind>(
+    editingOccurrence?.kind ?? initialTemplate?.kind ?? "expense",
+  );
+  const [schedule, setSchedule] = useState<EntrySchedule>(
+    editingOccurrence?.schedule ?? initialTemplate?.schedule ?? "one_time",
+  );
   const [scope, setScope] = useState<EditScope>(
     initialScope ?? (editingOccurrence?.overridden ? "this_period" : "forward"),
   );
-  const [name, setName] = useState(editingOccurrence?.name ?? "");
-  const [subtitle, setSubtitle] = useState(editingOccurrence?.subtitle ?? "");
+  const [name, setName] = useState(editingOccurrence?.name ?? initialTemplate?.name ?? "");
+  const [subtitle, setSubtitle] = useState(
+    editingOccurrence?.subtitle ?? initialTemplate?.subtitle ?? "",
+  );
   const [amount, setAmount] = useState(
-    editingOccurrence ? minorToInput(editingOccurrence.amountMinor, wholeUnitsOnly) : "",
+    editingOccurrence
+      ? minorToInput(editingOccurrence.amountMinor, wholeUnitsOnly)
+      : initialTemplate?.amountMinor !== undefined &&
+          initialTemplate?.amountMinor !== null &&
+          initialTemplate.amountMinor > 0
+        ? minorToInput(initialTemplate.amountMinor, wholeUnitsOnly)
+        : "",
   );
   const [date, setDate] = useState(editingOccurrence?.date ?? todayIso());
-  const [categoryId, setCategoryId] = useState(editingOccurrence?.categoryId ?? defaultCat);
+  const [categoryId, setCategoryId] = useState(
+    editingOccurrence?.categoryId ?? initialValidTplCategory,
+  );
   const [frequencyMonths, setFrequencyMonths] = useState(
-    String(editingBaseEntry?.frequencyMonths ?? 1),
+    editingBaseEntry?.frequencyMonths
+      ? String(editingBaseEntry.frequencyMonths)
+      : initialTemplate?.schedule === "recurring"
+        ? initialTemplate.frequencyMonths
+          ? String(initialTemplate.frequencyMonths)
+          : ""
+        : "1",
   );
   const [endDate, setEndDate] = useState(editingBaseEntry?.endDate ?? "");
-  const [totalMonths, setTotalMonths] = useState(String(initialSeriesTotalMonths));
+  const [totalMonths, setTotalMonths] = useState(
+    editingBaseEntry
+      ? String(initialSeriesTotalMonths)
+      : initialTemplate?.schedule === "instalment"
+        ? initialTemplate.totalMonths
+          ? String(initialTemplate.totalMonths)
+          : ""
+        : String(initialSeriesTotalMonths),
+  );
   const [historyOpen, setHistoryOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(initialConfirmDelete);
   const [error, setError] = useState<string | null>(null);
@@ -123,10 +159,19 @@ export function EntryModal({
   );
 
   useEffect(() => {
-    if (open && !isEditing && !focusAmount) {
-      nameInputRef.current?.focus();
+    if (!open || isEditing || focusAmount) return;
+    if (initialTemplate) {
+      const target = determineTemplateFocusTarget(initialTemplate);
+      window.requestAnimationFrame(() => {
+        if (target === "title") nameInputRef.current?.focus();
+        else if (target === "amount") amountInputRef.current?.focus();
+        else if (target === "instalments") totalMonthsRef.current?.focus();
+        else if (target === "frequency") frequencyMonthsRef.current?.focus();
+      });
+      return;
     }
-  }, [open, isEditing, focusAmount]);
+    nameInputRef.current?.focus();
+  }, [open, isEditing, focusAmount, initialTemplate]);
 
   const historyRows = useMemo(() => {
     const asc = [...seriesEntries].sort(
@@ -327,7 +372,7 @@ export function EntryModal({
               </label>
               <select
                 id="kagen-tpl"
-                defaultValue=""
+                defaultValue={initialTemplate?.id ?? ""}
                 onChange={(e) => applyTemplate(e.target.value)}
                 className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
               >
