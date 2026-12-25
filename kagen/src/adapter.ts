@@ -8,9 +8,11 @@ import type {
   EntryPatch,
   InsightsView,
   KagenData,
+  NudgePeriodMode,
   OverridePatch,
   SettingsPatch,
   SpikeInfo,
+  StartDayScope,
   SyncResult,
   Template,
   UiStatePatch,
@@ -132,12 +134,20 @@ export const kagenAdapter = {
     return invoke<KagenData>("apply_series_details", { seriesId, name, categoryId });
   },
 
-  applyDefaultStartDay(todayStr: string, newStartDay: number): Promise<KagenData> {
-    return invoke<KagenData>("apply_default_start_day", { todayStr, newStartDay });
+  applyDefaultStartDay(
+    todayStr: string,
+    newStartDay: number,
+    scope: StartDayScope = "current_and_future",
+  ): Promise<KagenData> {
+    return invoke<KagenData>("apply_default_start_day", { todayStr, newStartDay, scope });
   },
 
-  applyNudgePeriodStart(periodId: string, newStartStr: string): Promise<KagenData> {
-    return invoke<KagenData>("apply_nudge_period_start", { periodId, newStartStr });
+  applyNudgePeriodStart(
+    periodId: string,
+    newStartStr: string,
+    mode: NudgePeriodMode = "shift_full_period",
+  ): Promise<KagenData> {
+    return invoke<KagenData>("apply_nudge_period_start", { periodId, newStartStr, mode });
   },
 
   applyPeriodStartingBalance(

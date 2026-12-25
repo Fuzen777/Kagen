@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-013",
+  "aliases": [],
+  "title": "Paycheck Period Bounds (N to Next Month N-1) & Start-Day Modes",
+  "description": "## Goal\n\nSo if my period start the 5th of the month, it should show until the fourth of the following month, not up to the 31th of the current month.\n\n## Behavior\n\n## Out of Scope\n",
+  "type": "feature",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 9000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "9d893d69-2b7b-4da6-974c-98b3a3adf5e6",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25)\n\n1. **Default Paycheck Start Day Scope Modes**: In **Settings → Paycheck Periods & Budget**, support three scope modes when applying a new `Default Paycheck Start Day` (defaulting to **Current & Future**):\n   - **Current & Future** *(default)*: Immediately updates the current and all future periods to `N → next month (N - 1)` (clamped for day 1 / month-end), freezing only strictly past periods that already contain entries, and repairing/realigning any stuck current-period record while preserving starting-balance overrides.\n   - **All Periods (Retcon Past)**: Recomputes all periods cleanly to `N → next month (N - 1)` (clearing old frozen period bounds, migrating stored starting-balance overrides onto the matching new period, and tombstoning removed old `PeriodRecord` IDs for Drive sync).\n   - **Next Period Onward (Freeze Current)**: Keeps the current period frozen as-is and applies `N → next month (N - 1)` starting from the next period without creating broken stub ranges.\n2. **Adjust Start… Modes (`nudge_period_start`)**: Support two edit types (defaulting to **Shift Full Period**):\n   - **Shift Full Period (`N → next month N - 1`)** *(default)*: Moves `rec.start` to `new_start` AND recalculates `rec.end` to `next month (new_start.day - 1)` (unless the following period is explicitly locked), keeping adjacent periods contiguous.\n   - **One-Off Start Only**: Shifts only this period's `start` date (and adjusts the preceding period's `end` to `new_start - 1`) while keeping this period's existing `end` date intact for early/late one-off paychecks.\n\n**Current state**: `kagen/core/src/periods.rs` (`default_period_for_date`, lines 52–68) already calculates `N → next month (N - 1)`, but `update_default_start_day` (lines 209–226) freezes the current period at the old bounds before changing `default_start_day`, and `nudge_period_start` (lines 166–194) moves `rec.start` without updating `rec.end` — leaving periods trapped at the 31st.\n\n**Assumed, not discussed**: Re-applying the same `default_start_day` value in Settings still runs the selected scope mode so users can repair an already-stuck `Dec 5 – Dec 31` period without changing the day twice; month-end / day-1 clamping uses `clamped_date` + `prev_day()` consistently.\n\n**Effort (`m`)**: Update `update_default_start_day` & `nudge_period_start` in `core/src/periods.rs`, extend Tauri commands & `adapter.ts`, add scope/mode controls in `SettingsView` and the `Adjust Start…` modal in `App.tsx`, and add thorough Rust period-boundary tests.",
+      "created_at": "2026-12-25T12:56:33Z",
+      "updated_at": "2026-12-25T12:56:33Z"
+    },
+    {
+      "id": "b7e48721-dc4d-425c-bb5f-5476a4048426",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-25)\n\n- **Changes**:\n  - Added `period_end_for_start`, `StartDayScope` (`CurrentAndFuture`, `AllPeriods`, `NextPeriodOnward`), `NudgePeriodMode` (`ShiftFullPeriod`, `OneOffStartOnly`), `nudge_period_start_with_mode`, and `update_default_start_day_with_scope` in `kagen/core/src/periods.rs` (keeping `nudge_period_start` and `update_default_start_day` delegating to the defaults).\n  - Removed the early-return when `default_start_day == new_start_day` so users can re-apply the current day to repair an already-stuck `Dec 5 – Dec 31` period record while preserving starting-balance overrides.\n  - Handled override migration and `TombstoneEntity::Period` tombstoning for Drive sync across `CurrentAndFuture` and `AllPeriods`, clipping old records only when pre-cutoff entries exist, and freezing current/occupied periods cleanly for `NextPeriodOnward`.\n  - Updated `apply_default_start_day` and `apply_nudge_period_start` in `kagen/src-tauri/src/store.rs`, mirrored types in `kagen/src/types.ts`, and updated `kagen/src/adapter.ts`.\n  - Added the scope selector and dynamic helper text in `SettingsView.tsx` (**Default Paycheck Start Day**) and a 2-way mode toggle (`Shift Full Period` / `One-Off Start Only`) in the inline `Adjust Start…` bar in `App.tsx`, jumping projections to `nudgeDraft` after apply.\n  - Added 4 Rust tests covering stuck-period repair + migration, `AllPeriods` retcon, `NextPeriodOnward` freeze, and `ShiftFullPeriod` vs `OneOffStartOnly` nudges. Updated `FEATURES.md` and bumped version to `0.0.16`.\n- **Verification**: `cargo fmt --all && Scripts\\Check.cmd && npm run build` passed (32/32 Rust tests, 12/12 Vitest tests, `tsc -b`, `eslint --max-warnings 0`, clippy, `vite build` 592ms).\n- **Decided autonomously**: Used each stored record's midpoint date when mapping old periods to new `N → next month (N - 1)` targets during override migration; navigated the view to `nudgeDraft` after applying `Adjust Start…`.",
+      "created_at": "2026-12-25T13:30:56Z",
+      "updated_at": "2026-12-25T13:30:56Z"
+    }
+  ],
+  "effort": "m",
+  "template": "feature",
+  "review_since": "2026-12-25T13:30:56Z",
+  "changelog_entry": "**Paycheck Period Bounds & Start-Day Modes** - Periods now span day N to next month (N − 1) without getting trapped at month-end. Settings adds three start-day scope modes (Current & Future, All Periods, Next Period Onward) and repairs stuck bounds even when re-applying the same day; Adjust Start adds Shift Full Period and One-Off Start Only modes.",
+  "changelog_icon": "clock",
+  "created_at": "2026-12-25T12:51:05Z",
+  "updated_at": "2026-12-25T13:30:56Z",
+  "closed_at": null
+}

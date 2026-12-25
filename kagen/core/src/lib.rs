@@ -35,9 +35,10 @@ mod integration_tests {
         Entry, EntryKind, EntrySchedule, KagenData, Template, Tombstone, TombstoneEntity,
     };
     use crate::periods::{
-        EntryPatch, OverridePatch, edit_entry_forward, expand_entry_occurrences,
-        next_series_version, period_for_date, set_entry_override, shift_period, short_series_id,
-        update_default_start_day,
+        EntryPatch, NudgePeriodMode, OverridePatch, StartDayScope, edit_entry_forward,
+        expand_entry_occurrences, next_series_version, nudge_period_start_with_mode,
+        period_for_date, set_entry_override, shift_period, short_series_id,
+        update_default_start_day, update_default_start_day_with_scope,
     };
     use crate::projections::{compute_insights, compute_period_summary, compute_radar};
 
@@ -766,5 +767,159 @@ mod integration_tests {
         assert!(!feb_auto.starting_balance_overridden);
         assert_eq!(feb_auto.starting_balance_adjustment_minor, 0);
         assert_eq!(feb_auto.starting_balance_minor, 50_000);
+    }
+
+    #[test]
+    fn start_day_current_and_future_repairs_stuck_period_and_spans_next_month() {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 5;
+        // Simulate a stuck period left at Dec 5 – Dec 31 by the old bug, with a manual override.
+        data.periods.push(crate::model::PeriodRecord {
+            id: "2026-12-05".into(),
+            start: "2026-12-05".into(),
+            end: "2026-12-31".into(),
+            starting_balance_minor: Some(75_000),
+            starting_balance_confirmed: true,
+            updated_at: 100,
+        });
+
+        // Re-applying the SAME day (5) must still repair the stuck record to Dec 5 – Jan 4.
+        update_default_start_day_with_scope(
+            &mut data,
+            "2026-12-20",
+            5,
+            StartDayScope::CurrentAndFuture,
+            200,
+        )
+        .unwrap();
+
+        let cur = period_for_date("2026-12-20", &data).unwrap();
+        assert_eq!(cur.start, "2026-12-05");
+        assert_eq!(cur.end, "2027-01-04");
+        let rec = data.periods.iter().find(|p| p.id == "2026-12-05").unwrap();
+        assert_eq!(rec.starting_balance_minor, Some(75_000));
+        assert!(rec.starting_balance_confirmed);
+
+        // Changing day 1 -> 5 with no pre-entry keeps current period cleanly Dec 5 – Jan 4.
+        let mut fresh = KagenData::empty();
+        fresh.settings.default_start_day = 1;
+        fresh.periods.push(crate::model::PeriodRecord {
+            id: "2026-12-01".into(),
+            start: "2026-12-01".into(),
+            end: "2026-12-31".into(),
+            starting_balance_minor: Some(40_000),
+            starting_balance_confirmed: true,
+            updated_at: 100,
+        });
+        update_default_start_day_with_scope(
+            &mut fresh,
+            "2026-12-20",
+            5,
+            StartDayScope::CurrentAndFuture,
+            300,
+        )
+        .unwrap();
+        let cur2 = period_for_date("2026-12-20", &fresh).unwrap();
+        assert_eq!(cur2.start, "2026-12-05");
+        assert_eq!(cur2.end, "2027-01-04");
+        let migrated = fresh.periods.iter().find(|p| p.id == "2026-12-05").unwrap();
+        assert_eq!(migrated.starting_balance_minor, Some(40_000));
+        assert!(
+            fresh
+                .tombstones
+                .iter()
+                .any(|t| t.entity == TombstoneEntity::Period && t.id == "2026-12-01")
+        );
+    }
+
+    #[test]
+    fn start_day_all_periods_retcons_past_and_migrates_overrides() {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 1;
+        data.periods.push(crate::model::PeriodRecord {
+            id: "2026-11-01".into(),
+            start: "2026-11-01".into(),
+            end: "2026-11-30".into(),
+            starting_balance_minor: Some(120_000),
+            starting_balance_confirmed: true,
+            updated_at: 100,
+        });
+
+        update_default_start_day_with_scope(
+            &mut data,
+            "2026-12-20",
+            5,
+            StartDayScope::AllPeriods,
+            250,
+        )
+        .unwrap();
+
+        let nov = period_for_date("2026-11-20", &data).unwrap();
+        assert_eq!(nov.start, "2026-11-05");
+        assert_eq!(nov.end, "2026-12-04");
+        let migrated = data.periods.iter().find(|p| p.id == "2026-11-05").unwrap();
+        assert_eq!(migrated.starting_balance_minor, Some(120_000));
+        assert!(
+            data.tombstones
+                .iter()
+                .any(|t| t.entity == TombstoneEntity::Period && t.id == "2026-11-01")
+        );
+    }
+
+    #[test]
+    fn start_day_next_period_onward_freezes_current_period() {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 1;
+
+        update_default_start_day_with_scope(
+            &mut data,
+            "2026-12-20",
+            5,
+            StartDayScope::NextPeriodOnward,
+            250,
+        )
+        .unwrap();
+
+        let cur = period_for_date("2026-12-20", &data).unwrap();
+        assert_eq!(cur.start, "2026-12-01");
+        assert_eq!(cur.end, "2026-12-31");
+        assert!(cur.stored);
+
+        let after_next = period_for_date("2027-01-10", &data).unwrap();
+        assert_eq!(after_next.start, "2027-01-05");
+        assert_eq!(after_next.end, "2027-02-04");
+    }
+
+    #[test]
+    fn nudge_period_start_modes_shift_full_vs_one_off() {
+        let mut shift_data = KagenData::empty();
+        shift_data.settings.default_start_day = 1;
+        let shifted = nudge_period_start_with_mode(
+            &mut shift_data,
+            "2026-12-01",
+            "2026-12-05",
+            NudgePeriodMode::ShiftFullPeriod,
+            200,
+        )
+        .unwrap();
+        assert_eq!(shifted.start, "2026-12-05");
+        assert_eq!(shifted.end, "2027-01-04");
+        let prev = period_for_date("2026-11-20", &shift_data).unwrap();
+        assert_eq!(prev.end, "2026-12-04");
+
+        let mut one_off_data = KagenData::empty();
+        one_off_data.settings.default_start_day = 1;
+        let one_off = nudge_period_start_with_mode(
+            &mut one_off_data,
+            "2026-12-01",
+            "2026-12-05",
+            NudgePeriodMode::OneOffStartOnly,
+            200,
+        )
+        .unwrap();
+        assert_eq!(one_off.start, "2026-12-05");
+        assert_eq!(one_off.end, "2026-12-31");
+        let prev_one_off = period_for_date("2026-11-20", &one_off_data).unwrap();
+        assert_eq!(prev_one_off.end, "2026-12-04");
     }
 }

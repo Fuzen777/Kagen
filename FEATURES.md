@@ -2,7 +2,7 @@
 
 ## Core Budgeting
 
-- **Paycheck Periods**: Default start day with stored period history so changing your payday later never corrupts past periods, plus optional per-period start-date nudges.
+- **Paycheck Periods**: Periods span `N → next month (N − 1)` (e.g., Dec 5 – Jan 4). In **Settings**, apply a `Default Paycheck Start Day` with three scope modes (**Current & Future**, **All Periods**, or **Next Period Onward**), including repairing already-stuck bounds. **Adjust Start…** supports **Shift Full Period** (`N → next month N − 1`) and **One-Off Start Only** (keeps the existing end date for early/late paychecks).
 - **Starting Balance Check-In & Manual Adjustment**: Defaults to the prior period's ending balance with a confirm/adjust banner at the start of a new period. Click **Start** on any period (past, current, or future) to set a manual starting balance or **Reset to Auto**. When an override differs from the carried-over balance, **Entries** logs a clickable **Balance Adjustment** event row (excluded from income/expense totals and Insights) and the Overview balance curve renders a dashed amber gap and pre-first-entry segment explaining the untracked jump.
 - **Safe to Spend & As of Today**: Leads with Safe to Spend (full period including upcoming fixed bills) and shows As of Today secondary, color-coded against your allowed overdraft limit.
 - **Unified Entries**: `Expense` and `Income` across `One-Time`, `Recurring` (every N months, optional end date), and `Instalment` (fixed number of monthly payments). Existing one-time entries can be converted in place into recurring or instalment schedules (or switched between Expense and Income) directly from Edit Entry.

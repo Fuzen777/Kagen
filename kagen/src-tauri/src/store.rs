@@ -4,9 +4,10 @@ use kagen_core::merge::{
 };
 use kagen_core::model::{Category, Entry, KagenData, Template, TombstoneEntity};
 use kagen_core::periods::{
-    EntryPatch, OverridePatch, clear_entry_override, edit_entry_forward, edit_series_details,
-    ensure_period_record, next_series_version, nudge_period_start, period_by_id,
-    set_entry_override, shift_period, short_series_id, update_default_start_day,
+    EntryPatch, NudgePeriodMode, OverridePatch, StartDayScope, clear_entry_override,
+    edit_entry_forward, edit_series_details, ensure_period_record, next_series_version,
+    nudge_period_start_with_mode, period_by_id, set_entry_override, shift_period, short_series_id,
+    update_default_start_day_with_scope,
 };
 use kagen_core::projections::{
     InsightsView, PeriodSummary, RadarView, compute_insights, compute_period_summary, compute_radar,
@@ -536,9 +537,16 @@ pub fn apply_default_start_day(
     store: State<'_, StoreState>,
     today_str: String,
     new_start_day: u8,
+    scope: Option<StartDayScope>,
 ) -> Result<KagenData, String> {
     let (data, _, ()) = store.mutate_local(&app, |data, ts| {
-        update_default_start_day(data, &today_str, new_start_day, ts)?;
+        update_default_start_day_with_scope(
+            data,
+            &today_str,
+            new_start_day,
+            scope.unwrap_or_default(),
+            ts,
+        )?;
         Ok((true, ()))
     })?;
     Ok(data)
@@ -550,9 +558,16 @@ pub fn apply_nudge_period_start(
     store: State<'_, StoreState>,
     period_id: String,
     new_start_str: String,
+    mode: Option<NudgePeriodMode>,
 ) -> Result<KagenData, String> {
     let (data, _, ()) = store.mutate_local(&app, |data, ts| {
-        nudge_period_start(data, &period_id, &new_start_str, ts)?;
+        nudge_period_start_with_mode(
+            data,
+            &period_id,
+            &new_start_str,
+            mode.unwrap_or_default(),
+            ts,
+        )?;
         Ok((true, ()))
     })?;
     Ok(data)

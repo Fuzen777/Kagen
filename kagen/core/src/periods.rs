@@ -14,6 +14,30 @@ pub struct PeriodBounds {
     pub stored: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StartDayScope {
+    #[default]
+    CurrentAndFuture,
+    AllPeriods,
+    NextPeriodOnward,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NudgePeriodMode {
+    #[default]
+    ShiftFullPeriod,
+    OneOffStartOnly,
+}
+
+/// Computes the inclusive period end date for a period starting on `start` (`N → next month N - 1`).
+pub fn period_end_for_start(start: LocalDate) -> LocalDate {
+    let next_month = start.add_months_clamped(1);
+    let next_start = clamped_date(next_month.year, next_month.month, start.day);
+    next_start.prev_day()
+}
+
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     T: Deserialize<'de>,
@@ -169,25 +193,61 @@ pub fn ensure_period_record<'a>(
 }
 
 /// Nudges one period's start date safely and keeps its predecessor's end aligned.
-pub fn nudge_period_start(
+///
+/// - `ShiftFullPeriod`: moves `start` to `new_start` AND recalculates `end` to `next month (day - 1)`
+///   (clamped against any stored following period).
+/// - `OneOffStartOnly`: moves only `start` (and shifts the predecessor's `end`) while preserving
+///   this period's existing `end`.
+pub fn nudge_period_start_with_mode(
     data: &mut KagenData,
     period_id: &str,
     new_start_str: &str,
+    mode: NudgePeriodMode,
     now_ms: u64,
 ) -> Result<PeriodRecord, String> {
     let new_start = LocalDate::parse(new_start_str)?;
     let bounds = period_by_id(period_id, data)?;
-    let end = LocalDate::parse(&bounds.end)?;
-    if new_start > end {
-        return Err("Period start date cannot be after its end date".to_string());
-    }
+    let old_start = LocalDate::parse(&bounds.start)?;
+    let old_end = LocalDate::parse(&bounds.end)?;
 
     let prev_bounds = shift_period(period_id, -1, data).ok();
-    if let Some(prev) = prev_bounds {
+    if let Some(ref prev) = prev_bounds {
         let prev_start = LocalDate::parse(&prev.start)?;
         if new_start <= prev_start {
             return Err("Period start date must be after the previous period's start".to_string());
         }
+    }
+
+    let new_end = match mode {
+        NudgePeriodMode::OneOffStartOnly => {
+            if new_start > old_end {
+                return Err("Period start date cannot be after its end date".to_string());
+            }
+            old_end
+        }
+        NudgePeriodMode::ShiftFullPeriod => {
+            let mut desired_end = period_end_for_start(new_start);
+            let prev_id = prev_bounds.as_ref().map(|p| p.id.as_str());
+            let next_locked_start = data
+                .periods
+                .iter()
+                .filter(|p| p.id != bounds.id && prev_id != Some(p.id.as_str()))
+                .filter_map(|p| LocalDate::parse(&p.start).ok())
+                .filter(|s| *s > old_start)
+                .min();
+            if let Some(next_start) = next_locked_start {
+                desired_end = desired_end.min(next_start.prev_day());
+            }
+            if new_start > desired_end {
+                return Err(
+                    "Period start date collides with the following locked period".to_string(),
+                );
+            }
+            desired_end
+        }
+    };
+
+    if let Some(prev) = prev_bounds {
         let prev_rec = ensure_period_record(data, &prev.id, now_ms)?;
         prev_rec.end = new_start.prev_day().format_iso();
         prev_rec.updated_at = now_ms;
@@ -195,42 +255,247 @@ pub fn nudge_period_start(
 
     let rec = ensure_period_record(data, &bounds.id, now_ms)?;
     rec.start = new_start.format_iso();
+    rec.end = new_end.format_iso();
     rec.updated_at = now_ms;
     Ok(rec.clone())
 }
 
-/// Freezes the current period boundaries before changing `default_start_day` so past periods stay safe.
+/// Default `nudge_period_start` using `ShiftFullPeriod`.
+pub fn nudge_period_start(
+    data: &mut KagenData,
+    period_id: &str,
+    new_start_str: &str,
+    now_ms: u64,
+) -> Result<PeriodRecord, String> {
+    nudge_period_start_with_mode(
+        data,
+        period_id,
+        new_start_str,
+        NudgePeriodMode::ShiftFullPeriod,
+        now_ms,
+    )
+}
+
+fn period_midpoint(rec: &PeriodRecord) -> Option<LocalDate> {
+    let start = LocalDate::parse(&rec.start).ok()?;
+    let end = LocalDate::parse(&rec.end).ok()?;
+    let half = start.days_until(end).max(0) / 2;
+    Some(start.add_days(half))
+}
+
+fn upsert_migrated_record(
+    data: &mut KagenData,
+    target: &PeriodBounds,
+    starting_balance_minor: Option<i64>,
+    starting_balance_confirmed: bool,
+    now_ms: u64,
+) {
+    if starting_balance_minor.is_none() && !starting_balance_confirmed {
+        return;
+    }
+    if let Some(existing) = data.periods.iter_mut().find(|p| p.id == target.id) {
+        existing.start = target.start.clone();
+        existing.end = target.end.clone();
+        if starting_balance_minor.is_some() {
+            existing.starting_balance_minor = starting_balance_minor;
+        }
+        existing.starting_balance_confirmed |= starting_balance_confirmed;
+        existing.updated_at = now_ms;
+    } else {
+        data.periods.push(PeriodRecord {
+            id: target.id.clone(),
+            start: target.start.clone(),
+            end: target.end.clone(),
+            starting_balance_minor,
+            starting_balance_confirmed,
+            updated_at: now_ms,
+        });
+    }
+}
+
+/// Updates `default_start_day` using the chosen scope mode.
+/// Intentionally does not early-return when `default_start_day == new_start_day` so users can
+/// re-apply to repair an already-stuck current period record.
+pub fn update_default_start_day_with_scope(
+    data: &mut KagenData,
+    today_str: &str,
+    new_start_day: u8,
+    scope: StartDayScope,
+    now_ms: u64,
+) -> Result<(), String> {
+    if !(1..=28).contains(&new_start_day) {
+        return Err("Default start day must be between 1 and 28".to_string());
+    }
+    let today = LocalDate::parse(today_str)?;
+    let new_current = default_period_for_date(today, new_start_day);
+
+    match scope {
+        StartDayScope::AllPeriods => {
+            let old_records = std::mem::take(&mut data.periods);
+            let mut tombstones_to_add = Vec::new();
+            let mut migrated = Vec::new();
+
+            for rec in old_records {
+                let anchor = period_midpoint(&rec)
+                    .or_else(|| LocalDate::parse(&rec.start).ok())
+                    .unwrap_or(today);
+                let target = default_period_for_date(anchor, new_start_day);
+                if rec.id != target.id {
+                    tombstones_to_add.push(rec.id);
+                }
+                if rec.starting_balance_minor.is_some() || rec.starting_balance_confirmed {
+                    migrated.push((
+                        target,
+                        rec.starting_balance_minor,
+                        rec.starting_balance_confirmed,
+                        rec.updated_at,
+                    ));
+                }
+            }
+
+            // Apply older records first so the newest override wins if two map to the same target.
+            migrated.sort_by_key(|m| m.3);
+            for (target, start_bal, confirmed, _) in migrated {
+                upsert_migrated_record(data, &target, start_bal, confirmed, now_ms);
+            }
+            for id in tombstones_to_add {
+                record_tombstone(data, TombstoneEntity::Period, id, now_ms);
+            }
+
+            data.settings.default_start_day = new_start_day;
+            data.settings_timestamps
+                .insert("defaultStartDay".to_string(), now_ms);
+        }
+        StartDayScope::NextPeriodOnward => {
+            let current = period_for_date(today_str, data)?;
+            let mut to_freeze: Vec<String> = vec![current.id];
+            for entry in &data.entries {
+                if let Ok(p) = period_for_date(&entry.date, data)
+                    && !to_freeze.contains(&p.id)
+                {
+                    to_freeze.push(p.id);
+                }
+            }
+            for pid in to_freeze {
+                let _ = ensure_period_record(data, &pid, now_ms)?;
+            }
+
+            data.settings.default_start_day = new_start_day;
+            data.settings_timestamps
+                .insert("defaultStartDay".to_string(), now_ms);
+        }
+        StartDayScope::CurrentAndFuture => {
+            // Freeze strictly past periods that already contain entries.
+            let mut past_to_freeze: Vec<String> = Vec::new();
+            for entry in &data.entries {
+                if let Ok(p) = period_for_date(&entry.date, data)
+                    && p.end.as_str() < new_current.start.as_str()
+                    && !past_to_freeze.contains(&p.id)
+                {
+                    past_to_freeze.push(p.id);
+                }
+            }
+            for pid in past_to_freeze {
+                let _ = ensure_period_record(data, &pid, now_ms)?;
+            }
+
+            // Realign or remove stored records affecting the current or future periods while
+            // preserving any starting-balance override/confirmation.
+            let old_records = std::mem::take(&mut data.periods);
+            let mut tombstones_to_add = Vec::new();
+            let mut carried_to_current: Option<(Option<i64>, bool)> = None;
+
+            for mut rec in old_records {
+                if rec.end.as_str() < new_current.start.as_str() {
+                    data.periods.push(rec);
+                    continue;
+                }
+
+                if rec.id == new_current.id {
+                    // Repair stuck current-period record bounds in place.
+                    rec.start = new_current.start.clone();
+                    rec.end = new_current.end.clone();
+                    rec.updated_at = now_ms;
+                    if rec.starting_balance_minor.is_some() || rec.starting_balance_confirmed {
+                        data.periods.push(rec);
+                    } else {
+                        tombstones_to_add.push(rec.id);
+                    }
+                    continue;
+                }
+
+                // Old record spans across `new_current.start`: keep a clipped stub only if it has
+                // entries before `new_current.start`; otherwise migrate override to `new_current`.
+                if rec.start.as_str() < new_current.start.as_str() {
+                    let has_pre_entry = data.entries.iter().any(|e| {
+                        e.date.as_str() >= rec.start.as_str()
+                            && e.date.as_str() < new_current.start.as_str()
+                    });
+                    if has_pre_entry {
+                        if let Ok(new_start_date) = LocalDate::parse(&new_current.start) {
+                            rec.end = new_start_date.prev_day().format_iso();
+                            rec.updated_at = now_ms;
+                            data.periods.push(rec);
+                        }
+                    } else {
+                        if rec.starting_balance_minor.is_some() || rec.starting_balance_confirmed {
+                            carried_to_current =
+                                Some((rec.starting_balance_minor, rec.starting_balance_confirmed));
+                        }
+                        tombstones_to_add.push(rec.id);
+                    }
+                    continue;
+                }
+
+                // Future stored record: drop redundant bounds, migrating overrides onto new target.
+                let anchor = period_midpoint(&rec)
+                    .or_else(|| LocalDate::parse(&rec.start).ok())
+                    .unwrap_or(today);
+                let target = default_period_for_date(anchor, new_start_day);
+                if rec.id != target.id {
+                    tombstones_to_add.push(rec.id);
+                }
+                if rec.starting_balance_minor.is_some() || rec.starting_balance_confirmed {
+                    upsert_migrated_record(
+                        data,
+                        &target,
+                        rec.starting_balance_minor,
+                        rec.starting_balance_confirmed,
+                        now_ms,
+                    );
+                }
+            }
+
+            if let Some((start_bal, confirmed)) = carried_to_current {
+                upsert_migrated_record(data, &new_current, start_bal, confirmed, now_ms);
+            }
+            for id in tombstones_to_add {
+                record_tombstone(data, TombstoneEntity::Period, id, now_ms);
+            }
+
+            data.settings.default_start_day = new_start_day;
+            data.settings_timestamps
+                .insert("defaultStartDay".to_string(), now_ms);
+        }
+    }
+
+    Ok(())
+}
+
+/// Default `update_default_start_day` using `CurrentAndFuture`.
 pub fn update_default_start_day(
     data: &mut KagenData,
     today_str: &str,
     new_start_day: u8,
     now_ms: u64,
 ) -> Result<(), String> {
-    if !(1..=28).contains(&new_start_day) {
-        return Err("Default start day must be between 1 and 28".to_string());
-    }
-    if data.settings.default_start_day == new_start_day {
-        return Ok(());
-    }
-
-    // Freeze the currently active period and any period that already contains entries.
-    let current = period_for_date(today_str, data)?;
-    let mut to_freeze: Vec<String> = vec![current.id];
-    for entry in &data.entries {
-        if let Ok(p) = period_for_date(&entry.date, data)
-            && !to_freeze.contains(&p.id)
-        {
-            to_freeze.push(p.id);
-        }
-    }
-    for pid in to_freeze {
-        let _ = ensure_period_record(data, &pid, now_ms)?;
-    }
-
-    data.settings.default_start_day = new_start_day;
-    data.settings_timestamps
-        .insert("defaultStartDay".to_string(), now_ms);
-    Ok(())
+    update_default_start_day_with_scope(
+        data,
+        today_str,
+        new_start_day,
+        StartDayScope::CurrentAndFuture,
+        now_ms,
+    )
 }
 
 /// Applies a per-period override or skip without touching past or future periods.

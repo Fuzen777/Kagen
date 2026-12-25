@@ -42,6 +42,7 @@ import type {
   KagenData,
   SettingsPatch,
   SpikeInfo,
+  StartDayScope,
   Template,
 } from "../types.ts";
 import type { ResolvedTheme, ThemePreference } from "../theme.ts";
@@ -64,7 +65,7 @@ interface Props {
   syncing: boolean;
   connectingDrive: boolean;
   lastSyncedAtMs: number | null;
-  onUpdateStartDay: (day: number) => Promise<void>;
+  onUpdateStartDay: (day: number, scope: StartDayScope) => Promise<void>;
   onUpdateSettings: (patch: SettingsPatch) => Promise<void>;
   onUpsertCategory: (cat: Category) => Promise<void>;
   onReorderCategories: (ids: string[]) => Promise<void>;
@@ -282,6 +283,7 @@ export function SettingsView({
 }: Props) {
   const wholeUnitsOnly = data.settings.wholeUnitsOnly;
   const [startDay, setStartDay] = useState(String(data.settings.defaultStartDay));
+  const [startDayScope, setStartDayScope] = useState<StartDayScope>("current_and_future");
   const [currency, setCurrency] = useState(data.settings.currency);
   const [overdraft, setOverdraft] = useState(
     minorToInput(Math.abs(data.settings.allowedOverdraftMinor), wholeUnitsOnly),
@@ -436,11 +438,11 @@ export function SettingsView({
       <section className="space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4">
         <h2 className="text-sm font-semibold">Paycheck Periods &amp; Budget</h2>
         <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <label htmlFor="s-start-day" className="block font-medium text-[var(--kg-text-2)]">
               Default Paycheck Start Day (1–28)
             </label>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <input
                 id="s-start-day"
                 type="number"
@@ -448,18 +450,38 @@ export function SettingsView({
                 max={28}
                 value={startDay}
                 onChange={(e) => setStartDay(e.target.value)}
-                className="h-9 w-24 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+                className="h-9 w-20 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
               />
+              <select
+                aria-label="Start Day Scope"
+                value={startDayScope}
+                onChange={(e) => setStartDayScope(e.target.value as StartDayScope)}
+                className="h-9 min-w-[170px] flex-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-xs text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+              >
+                <option value="current_and_future">Current &amp; Future (Recommended)</option>
+                <option value="all_periods">All Periods (Retcon Past)</option>
+                <option value="next_period_onward">Next Period Onward (Freeze Current)</option>
+              </select>
               <button
                 type="button"
-                onClick={() => void onUpdateStartDay(Math.min(28, Math.max(1, Number(startDay) || 1)))}
+                onClick={() =>
+                  void onUpdateStartDay(
+                    Math.min(28, Math.max(1, Number(startDay) || 1)),
+                    startDayScope,
+                  )
+                }
                 className="kg-focus h-9 cursor-pointer rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 font-medium text-[var(--kg-text-1)] hover:border-[var(--kg-accent)]"
               >
-                Apply Safely
+                Apply
               </button>
             </div>
             <p className="text-[var(--kg-text-3)]">
-              Past periods with entries stay frozen when you change this day.
+              Periods run from day N to next month (N − 1).{" "}
+              {startDayScope === "current_and_future"
+                ? "Updates current and future periods (and repairs stuck bounds) while keeping past periods with entries frozen."
+                : startDayScope === "all_periods"
+                ? "Recomputes all past, current, and future periods to day N and migrates starting-balance overrides."
+                : "Keeps the current period frozen and applies day N starting next period."}
             </p>
           </div>
 

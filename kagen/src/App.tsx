@@ -28,10 +28,12 @@ import type {
   EntryPatch,
   InsightsView as InsightsData,
   KagenData,
+  NudgePeriodMode,
   OccurrenceView,
   OverridePatch,
   SettingsPatch,
   SpikeInfo,
+  StartDayScope,
   Template,
   UiStatePatch,
 } from "./types.ts";
@@ -65,6 +67,7 @@ function KagenAppInner() {
   const [modalInitialConfirmDelete, setModalInitialConfirmDelete] = useState(false);
   const [nudgeOpen, setNudgeOpen] = useState(false);
   const [nudgeDraft, setNudgeDraft] = useState("");
+  const [nudgeMode, setNudgeMode] = useState<NudgePeriodMode>("shift_full_period");
   const [themePref, setThemePref] = useState<ThemePreference>(readThemePreference);
   const [systemDark, setSystemDark] = useState<boolean>(getSystemDark);
   const resolvedTheme = resolveTheme(themePref, systemDark);
@@ -615,9 +618,9 @@ function KagenAppInner() {
         syncing={syncing}
         connectingDrive={connectingDrive}
         lastSyncedAtMs={lastSyncedAtMs}
-        onUpdateStartDay={async (day) => {
+        onUpdateStartDay={async (day, scope: StartDayScope) => {
           try {
-            const next = await kagenAdapter.applyDefaultStartDay(todayIso(), day);
+            const next = await kagenAdapter.applyDefaultStartDay(todayIso(), day, scope);
             await commitData(next, todayIso());
             notify({ tone: "success", title: "Paycheck Start Day Updated" });
           } catch (err) {
@@ -876,40 +879,75 @@ function KagenAppInner() {
             )}
 
             {nudgeOpen && dashboard && (view === "overview" || view === "entries") && (
-              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 py-2.5 text-xs">
-                <span className="text-[var(--kg-text-2)]">New Start Date:</span>
-                <input
-                  type="date"
-                  value={nudgeDraft}
-                  onChange={(e) => setNudgeDraft(e.target.value)}
-                  className="h-8 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 tabular-nums text-[var(--kg-text-1)] outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      const next = await kagenAdapter.applyNudgePeriodStart(
-                        dashboard.summary.periodId,
-                        nudgeDraft,
-                      );
-                      setNudgeOpen(false);
-                      await commitData(next);
-                      notify({ tone: "success", title: "Period Start Adjusted" });
-                    } catch (err) {
-                      notify({ tone: "error", title: "Could Not Adjust Start", message: String(err) });
-                    }
-                  }}
-                  className="kg-focus h-8 cursor-pointer rounded-md bg-[var(--kg-sig-fill)] px-3 font-medium text-white"
-                >
-                  Apply
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNudgeOpen(false)}
-                  className="kg-focus h-8 cursor-pointer rounded-md px-2 text-[var(--kg-text-3)] hover:text-[var(--kg-text-1)]"
-                >
-                  Cancel
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[var(--kg-text-2)]">New Start Date:</span>
+                  <input
+                    type="date"
+                    value={nudgeDraft}
+                    onChange={(e) => setNudgeDraft(e.target.value)}
+                    className="h-8 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 tabular-nums text-[var(--kg-text-1)] outline-none"
+                  />
+                  <div
+                    role="group"
+                    aria-label="Adjust Start Mode"
+                    className="inline-flex gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-0.5"
+                  >
+                    {(
+                      [
+                        { id: "shift_full_period", label: "Shift Full Period" },
+                        { id: "one_off_start_only", label: "One-Off Start Only" },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={nudgeMode === opt.id}
+                        onClick={() => setNudgeMode(opt.id)}
+                        className={`kg-focus h-7 cursor-pointer rounded-md px-2 text-[11px] font-medium ${
+                          nudgeMode === opt.id
+                            ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
+                            : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const next = await kagenAdapter.applyNudgePeriodStart(
+                          dashboard.summary.periodId,
+                          nudgeDraft,
+                          nudgeMode,
+                        );
+                        setNudgeOpen(false);
+                        await commitData(next, nudgeDraft);
+                        notify({ tone: "success", title: "Period Start Adjusted" });
+                      } catch (err) {
+                        notify({
+                          tone: "error",
+                          title: "Could Not Adjust Start",
+                          message: String(err),
+                        });
+                      }
+                    }}
+                    className="kg-focus h-8 cursor-pointer rounded-md bg-[var(--kg-sig-fill)] px-3 font-medium text-white"
+                  >
+                    Apply
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNudgeOpen(false)}
+                    className="kg-focus h-8 cursor-pointer rounded-md px-2 text-[var(--kg-text-3)] hover:text-[var(--kg-text-1)]"
+                  >
+                    Cancel
+                  </button>
+                </div>
               </div>
             )}
 

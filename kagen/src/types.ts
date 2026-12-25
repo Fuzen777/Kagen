@@ -1,6 +1,8 @@
 export type EntryKind = "expense" | "income";
 export type EntrySchedule = "one_time" | "recurring" | "instalment";
 export type PeriodStatus = "past" | "current" | "future";
+export type StartDayScope = "current_and_future" | "all_periods" | "next_period_onward";
+export type NudgePeriodMode = "shift_full_period" | "one_off_start_only";
 export type TombstoneEntity =
   | "entry"
   | "period_override"
