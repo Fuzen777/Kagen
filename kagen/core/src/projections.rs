@@ -1,5 +1,7 @@
 use crate::date::LocalDate;
-use crate::model::{Category, EntryKind, EntrySchedule, KagenData, PeriodOverride};
+use crate::model::{
+    Category, EntryKind, EntrySchedule, KagenData, PeriodOverride, resolve_category_color,
+};
 use crate::periods::{
     PeriodBounds, expand_entry_occurrences, period_by_id, period_for_date, shift_period,
 };
@@ -52,6 +54,7 @@ pub struct CategoryBreakdownItem {
     pub category_id: String,
     pub name: String,
     pub icon: String,
+    pub color: Option<String>,
     pub amount_minor: i64,
     pub share_pct: f64,
     pub delta_pct: Option<f64>,
@@ -369,6 +372,7 @@ pub fn compute_period_summary(
                 icon: meta
                     .map(|c| c.icon.clone())
                     .unwrap_or_else(|| "sparkles".to_string()),
+                color: meta.and_then(resolve_category_color),
                 category_id: cat_id,
                 amount_minor,
                 share_pct,

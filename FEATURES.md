@@ -12,7 +12,7 @@
 - **Whole Units Only Toggle**: Optional synced **Settings** toggle that hides decimals across all views (rounded to the nearest whole unit, with hover tooltips showing exact cents) and keeps amount inputs on whole numbers while keeping stored cents and math exact underneath.
 - **Custom Right-Click Entry Menus**: Replaces the default browser right-click menu (while preserving Cut/Copy/Paste in text inputs) with shared `@fuzen/ui` entry menus across **Entries** and **Overview › Radar** (*Skip/Unskip This Period*, *Edit This Period Only…*, *Edit From This Period Onward…*, *Reset Period Override*, and *Delete*).
 - **Templates**: Reusable entry presets selectable inside Quick-Add and managed from Settings.
-- **Custom Categories**: Add, inline-rename, drag-and-drop reorder (mouse, touch, and keyboard), and archive categories using a searchable visual icon picker (`48` curated monochrome Lucide icons via shared `@fuzen/ui`).
+- **Custom Categories**: Add, inline-rename, drag-and-drop reorder (mouse, touch, and keyboard), and archive categories using a searchable visual icon picker (`48` curated Lucide icons via shared `@fuzen/ui`) and a shared `@fuzen/ui` color picker (curated defaults for built-in categories, custom hex/RGB/HSL, and **No Color** monochrome option). Colors apply to category icons and Overview breakdown bars while keeping row labels and amounts neutral.
 
 ## Views & Insights
 

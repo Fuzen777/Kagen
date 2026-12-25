@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import type { IconPickerOption } from "@fuzen/ui/core";
+import type { ColorPreset, IconPickerOption } from "@fuzen/ui/core";
 import {
   Baby,
   Banknote,
@@ -170,15 +170,67 @@ export const CATEGORY_ICON_OPTIONS: readonly IconPickerOption[] = [
   { id: "sparkles", label: "Other", group: "Tech & Misc", keywords: ["misc", "general", "default", "extra"] },
 ];
 
+export const DEFAULT_CATEGORY_COLORS: Readonly<Record<string, string>> = {
+  income: "#22c55e",
+  housing: "#60a5fa",
+  utilities: "#eab308",
+  subscriptions: "#a78bfa",
+  groceries: "#4ade80",
+  transport: "#38bdf8",
+  dining: "#fb923c",
+  health: "#f43f5e",
+  games: "#c084fc",
+  clothing: "#f472b6",
+  gifts: "#fb7185",
+  other: "#14b8a6",
+};
+
+export const CATEGORY_COLOR_PRESETS: readonly ColorPreset[] = [
+  { hex: "#22c55e", label: "Green" },
+  { hex: "#4ade80", label: "Mint" },
+  { hex: "#84cc16", label: "Lime" },
+  { hex: "#14b8a6", label: "Teal" },
+  { hex: "#38bdf8", label: "Sky" },
+  { hex: "#60a5fa", label: "Blue" },
+  { hex: "#818cf8", label: "Indigo" },
+  { hex: "#a78bfa", label: "Violet" },
+  { hex: "#c084fc", label: "Purple" },
+  { hex: "#f472b6", label: "Pink" },
+  { hex: "#fb7185", label: "Coral" },
+  { hex: "#f43f5e", label: "Rose" },
+  { hex: "#fb923c", label: "Orange" },
+  { hex: "#eab308", label: "Amber" },
+];
+
+export function resolveCategoryColor(
+  cat?: { id: string; color?: string | null } | null,
+): string | null {
+  if (!cat) return null;
+  if (cat.color === "") return null;
+  if (typeof cat.color === "string" && cat.color.trim().length > 0) {
+    return cat.color.trim();
+  }
+  return DEFAULT_CATEGORY_COLORS[cat.id] ?? null;
+}
+
 export function CategoryIcon({
   name,
   size = 16,
+  color,
   className = "",
 }: {
   name: string;
   size?: number;
+  color?: string | null;
   className?: string;
 }) {
   const Icon = CATEGORY_ICONS[name] ?? Sparkles;
-  return <Icon size={size} strokeWidth={1.85} className={className} />;
+  return (
+    <Icon
+      size={size}
+      strokeWidth={1.85}
+      className={className}
+      style={color ? { color } : undefined}
+    />
+  );
 }

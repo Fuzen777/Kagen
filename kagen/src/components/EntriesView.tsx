@@ -3,7 +3,7 @@ import { useContextMenu } from "@fuzen/ui/react";
 import { ArrowUpDown, Layers, List, Plus, Search } from "lucide-react";
 import type { Category, OccurrenceView, PeriodSummary } from "../types.ts";
 import { exactMoneyTooltip, fmtMoney } from "../format.ts";
-import { CategoryIcon } from "../icons.tsx";
+import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 
 interface Props {
@@ -93,7 +93,11 @@ export function EntriesView({
       >
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--kg-control)] text-[var(--kg-text-2)]">
-            <CategoryIcon name={cat?.icon ?? "sparkles"} size={15} />
+            <CategoryIcon
+              name={cat?.icon ?? "sparkles"}
+              color={resolveCategoryColor(cat)}
+              size={15}
+            />
           </span>
           <div className="min-w-0 space-y-0.5">
             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -287,7 +291,12 @@ export function EntriesView({
             return (
               <div key={catId} className="space-y-2">
                 <div className="flex items-center gap-2 text-xs">
-                  <CategoryIcon name={cat?.icon ?? "sparkles"} size={14} className="text-[var(--kg-text-2)]" />
+                  <CategoryIcon
+                    name={cat?.icon ?? "sparkles"}
+                    color={resolveCategoryColor(cat)}
+                    size={14}
+                    className="text-[var(--kg-text-2)]"
+                  />
                   <span className="font-medium text-[var(--kg-text-2)]">
                     {cat?.name ?? catId}
                   </span>

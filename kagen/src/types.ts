@@ -60,6 +60,7 @@ export interface Category {
   id: string;
   name: string;
   icon: string;
+  color?: string | null;
   sortOrder: number;
   archived: boolean;
   updatedAt: number;
@@ -138,6 +139,7 @@ export interface CategoryBreakdownItem {
   categoryId: string;
   name: string;
   icon: string;
+  color: string | null;
   amountMinor: number;
   sharePct: number;
   deltaPct: number | null;

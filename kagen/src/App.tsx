@@ -501,6 +501,7 @@ function KagenAppInner() {
         key={dashboard.summary.periodId}
         summary={dashboard.summary}
         radar={dashboard.radar}
+        categories={data.categories}
         currency={data.settings.currency}
         wholeUnitsOnly={data.settings.wholeUnitsOnly}
         checkinDismissed={data.uiState.balancePromptDismissedPeriod === dashboard.summary.periodId}

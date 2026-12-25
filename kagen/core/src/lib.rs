@@ -617,4 +617,87 @@ mod integration_tests {
         assert!(merged.settings.whole_units_only);
         assert_eq!(merged.settings_timestamps.get("wholeUnitsOnly"), Some(&200));
     }
+
+    #[test]
+    fn category_color_defaults_clearing_and_summary_propagation() {
+        let legacy_cat = r#"{
+            "id": "groceries",
+            "name": "Groceries",
+            "icon": "shopping-cart",
+            "sortOrder": 4,
+            "archived": false,
+            "updatedAt": 100
+        }"#;
+        let parsed: crate::model::Category = serde_json::from_str(legacy_cat).unwrap();
+        assert_eq!(parsed.color, None);
+        assert_eq!(
+            crate::model::resolve_category_color(&parsed).as_deref(),
+            Some("#4ade80")
+        );
+
+        let mut local = KagenData::empty();
+        if let Some(cat) = local.categories.iter_mut().find(|c| c.id == "groceries") {
+            cat.color = Some(String::new());
+            cat.updated_at = 500;
+        }
+        let remote = KagenData::empty();
+        let merged = merge_data(&local, &remote, 600);
+        let merged_cat = merged
+            .categories
+            .iter()
+            .find(|c| c.id == "groceries")
+            .unwrap();
+        assert_eq!(merged_cat.color.as_deref(), Some(""));
+        assert_eq!(crate::model::resolve_category_color(merged_cat), None);
+
+        let mut summary_data = merged;
+        summary_data.entries.push(Entry {
+            id: "shop-1".into(),
+            series_id: "shop".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::OneTime,
+            name: "Lidl".into(),
+            category_id: "groceries".into(),
+            amount_minor: 4_500,
+            date: "2026-03-10".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            updated_at: 700,
+        });
+        summary_data.entries.push(Entry {
+            id: "rent-1".into(),
+            series_id: "rent".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::OneTime,
+            name: "Rent".into(),
+            category_id: "housing".into(),
+            amount_minor: 80_000,
+            date: "2026-03-05".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            updated_at: 700,
+        });
+
+        let summary = compute_period_summary(&summary_data, "2026-03-01", "2026-03-15").unwrap();
+        let housing = summary
+            .categories
+            .iter()
+            .find(|c| c.category_id == "housing")
+            .unwrap();
+        let groceries = summary
+            .categories
+            .iter()
+            .find(|c| c.category_id == "groceries")
+            .unwrap();
+        assert_eq!(housing.color.as_deref(), Some("#60a5fa"));
+        assert_eq!(groceries.color, None);
+    }
 }

@@ -117,6 +117,8 @@ pub struct Category {
     pub id: String,
     pub name: String,
     pub icon: String,
+    #[serde(default)]
+    pub color: Option<String>,
     pub sort_order: u32,
     pub archived: bool,
     pub updated_at: u64,
@@ -223,6 +225,42 @@ impl KagenData {
     }
 }
 
+pub fn default_category_color(id: &str) -> Option<&'static str> {
+    match id {
+        "income" => Some("#22c55e"),
+        "housing" => Some("#60a5fa"),
+        "utilities" => Some("#eab308"),
+        "subscriptions" => Some("#a78bfa"),
+        "groceries" => Some("#4ade80"),
+        "transport" => Some("#38bdf8"),
+        "dining" => Some("#fb923c"),
+        "health" => Some("#f43f5e"),
+        "games" => Some("#c084fc"),
+        "clothing" => Some("#f472b6"),
+        "gifts" => Some("#fb7185"),
+        "other" => Some("#14b8a6"),
+        _ => None,
+    }
+}
+
+/// Resolves a category's effective hex color:
+/// - `Some("")` means the user explicitly cleared color (monochrome `None`).
+/// - `Some("#rrggbb")` uses the custom color.
+/// - `None` (legacy JSON) falls back to the built-in seed default for that ID.
+pub fn resolve_category_color(cat: &Category) -> Option<String> {
+    match cat.color.as_deref() {
+        Some(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            }
+        }
+        None => default_category_color(&cat.id).map(str::to_string),
+    }
+}
+
 pub fn default_categories(updated_at: u64) -> Vec<Category> {
     let seed: &[(&str, &str, &str)] = &[
         ("income", "Income", "wallet"),
@@ -244,6 +282,7 @@ pub fn default_categories(updated_at: u64) -> Vec<Category> {
             id: (*id).to_string(),
             name: (*name).to_string(),
             icon: (*icon).to_string(),
+            color: default_category_color(id).map(str::to_string),
             sort_order: i as u32,
             archived: false,
             updated_at,

@@ -17,7 +17,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { IconPickerPopover } from "@fuzen/ui/react";
+import { ColorPickerPopover, IconPickerPopover } from "@fuzen/ui/react";
 import {
   Archive,
   ArchiveRestore,
@@ -42,7 +42,13 @@ import type {
   Template,
 } from "../types.ts";
 import { exactMoneyTooltip, fmtMoney, inputToMinor, minorToInput } from "../format.ts";
-import { CATEGORY_ICON_OPTIONS, CategoryIcon } from "../icons.tsx";
+import {
+  CATEGORY_COLOR_PRESETS,
+  CATEGORY_ICON_OPTIONS,
+  CategoryIcon,
+  DEFAULT_CATEGORY_COLORS,
+  resolveCategoryColor,
+} from "../icons.tsx";
 import { AmountInput } from "./AmountInput.tsx";
 
 interface Props {
@@ -67,6 +73,7 @@ interface Props {
 
 interface SortableCategoryRowProps {
   cat: Category;
+  displayColor: string | null;
   isEditing: boolean;
   editDraft: string;
   onStartEdit: (cat: Category) => void;
@@ -74,11 +81,36 @@ interface SortableCategoryRowProps {
   onSaveEdit: (cat: Category) => void;
   onCancelEdit: () => void;
   onOpenIconPicker: (cat: Category, anchor: HTMLElement) => void;
+  onOpenColorPicker: (cat: Category, anchor: HTMLElement) => void;
   onToggleArchive: (cat: Category) => void;
+}
+
+function ColorSwatchDot({ color, size = 14 }: { color: string | null; size?: number }) {
+  if (!color) {
+    return (
+      <span
+        aria-hidden="true"
+        className="relative inline-block rounded-full border border-[var(--kg-border)] bg-[var(--kg-surface)]"
+        style={{ width: size, height: size }}
+      >
+        <span
+          className="absolute top-1/2 left-1/2 block h-[1.5px] w-3 -translate-x-1/2 -translate-y-1/2 -rotate-45 rounded-full bg-[var(--kg-text-3)]"
+        />
+      </span>
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block rounded-full border border-[var(--kg-border)]"
+      style={{ width: size, height: size, backgroundColor: color }}
+    />
+  );
 }
 
 function SortableCategoryRow({
   cat,
+  displayColor,
   isEditing,
   editDraft,
   onStartEdit,
@@ -86,6 +118,7 @@ function SortableCategoryRow({
   onSaveEdit,
   onCancelEdit,
   onOpenIconPicker,
+  onOpenColorPicker,
   onToggleArchive,
 }: SortableCategoryRowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -124,7 +157,17 @@ function SortableCategoryRow({
           onClick={(e) => onOpenIconPicker(cat, e.currentTarget)}
           className="kg-focus flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
         >
-          <CategoryIcon name={cat.icon} size={15} />
+          <CategoryIcon name={cat.icon} size={15} color={displayColor} />
+        </button>
+
+        <button
+          type="button"
+          data-tooltip="Change Color"
+          aria-label={`Change Color for ${cat.name}`}
+          onClick={(e) => onOpenColorPicker(cat, e.currentTarget)}
+          className="kg-focus flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] hover:border-[var(--kg-accent)]"
+        >
+          <ColorSwatchDot color={displayColor} />
         </button>
 
         {isEditing ? (
@@ -241,9 +284,18 @@ export function SettingsView({
   // Category creation & editing state
   const [newCatName, setNewCatName] = useState("");
   const [newCatIcon, setNewCatIcon] = useState("sparkles");
+  const [newCatColor, setNewCatColor] = useState("");
   const [iconPickerState, setIconPickerState] = useState<{
     target: "new" | string;
     anchor: HTMLElement;
+  } | null>(null);
+  const [colorPickerState, setColorPickerState] = useState<{
+    target: "new" | string;
+    anchor: HTMLElement;
+  } | null>(null);
+  const [previewColor, setPreviewColor] = useState<{
+    target: "new" | string;
+    hex: string;
   } | null>(null);
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [editingCatDraft, setEditingCatDraft] = useState("");
@@ -281,11 +333,13 @@ export function SettingsView({
       id: "",
       name: trimmed,
       icon: newCatIcon,
+      color: newCatColor,
       sortOrder: data.categories.length,
       archived: false,
       updatedAt: Date.now(),
     });
     setNewCatName("");
+    setNewCatColor("");
   };
 
   const saveCategoryRename = (cat: Category) => {
@@ -300,6 +354,25 @@ export function SettingsView({
     iconPickerState && iconPickerState.target !== "new"
       ? data.categories.find((c) => c.id === iconPickerState.target) ?? null
       : null;
+
+  const activeColorCategory =
+    colorPickerState && colorPickerState.target !== "new"
+      ? data.categories.find((c) => c.id === colorPickerState.target) ?? null
+      : null;
+
+  const newCatDisplayColor =
+    previewColor?.target === "new" ? previewColor.hex : newCatColor || null;
+  const activeColorCurrent = colorPickerState
+    ? colorPickerState.target === "new"
+      ? newCatDisplayColor
+      : previewColor?.target === colorPickerState.target
+      ? previewColor.hex
+      : resolveCategoryColor(activeColorCategory)
+    : null;
+  const activeColorDefault =
+    colorPickerState && colorPickerState.target !== "new" && activeColorCategory
+      ? DEFAULT_CATEGORY_COLORS[activeColorCategory.id]
+      : undefined;
 
   return (
     <div className="space-y-4 pb-6">
@@ -524,13 +597,32 @@ export function SettingsView({
             aria-expanded={iconPickerState?.target === "new"}
             onClick={(e) => {
               const btn = e.currentTarget;
+              setColorPickerState(null);
+              setPreviewColor(null);
               setIconPickerState((prev) =>
                 prev?.target === "new" ? null : { target: "new", anchor: btn },
               );
             }}
             className="kg-focus flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-1)] hover:border-[var(--kg-accent)]"
           >
-            <CategoryIcon name={newCatIcon} size={16} />
+            <CategoryIcon name={newCatIcon} size={16} color={newCatDisplayColor} />
+          </button>
+          <button
+            type="button"
+            data-tooltip="Choose Color"
+            aria-label="Choose Category Color"
+            aria-expanded={colorPickerState?.target === "new"}
+            onClick={(e) => {
+              const btn = e.currentTarget;
+              setIconPickerState(null);
+              setPreviewColor(null);
+              setColorPickerState((prev) =>
+                prev?.target === "new" ? null : { target: "new", anchor: btn },
+              );
+            }}
+            className="kg-focus flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] hover:border-[var(--kg-accent)]"
+          >
+            <ColorSwatchDot color={newCatDisplayColor} size={15} />
           </button>
           <input
             type="text"
@@ -565,29 +657,45 @@ export function SettingsView({
             strategy={verticalListSortingStrategy}
           >
             <ul className="divide-y divide-[var(--kg-border-soft)] text-xs">
-              {data.categories.map((cat) => (
-                <SortableCategoryRow
-                  key={cat.id}
-                  cat={cat}
-                  isEditing={editingCatId === cat.id}
-                  editDraft={editingCatDraft}
-                  onStartEdit={(target) => {
-                    setEditingCatId(target.id);
-                    setEditingCatDraft(target.name);
-                  }}
-                  onChangeDraft={setEditingCatDraft}
-                  onSaveEdit={saveCategoryRename}
-                  onCancelEdit={() => setEditingCatId(null)}
-                  onOpenIconPicker={(target, anchor) => {
-                    setIconPickerState((prev) =>
-                      prev?.target === target.id ? null : { target: target.id, anchor },
-                    );
-                  }}
-                  onToggleArchive={(target) =>
-                    void onUpsertCategory({ ...target, archived: !target.archived })
-                  }
-                />
-              ))}
+              {data.categories.map((cat) => {
+                const displayColor =
+                  previewColor?.target === cat.id
+                    ? previewColor.hex
+                    : resolveCategoryColor(cat);
+                return (
+                  <SortableCategoryRow
+                    key={cat.id}
+                    cat={cat}
+                    displayColor={displayColor}
+                    isEditing={editingCatId === cat.id}
+                    editDraft={editingCatDraft}
+                    onStartEdit={(target) => {
+                      setEditingCatId(target.id);
+                      setEditingCatDraft(target.name);
+                    }}
+                    onChangeDraft={setEditingCatDraft}
+                    onSaveEdit={saveCategoryRename}
+                    onCancelEdit={() => setEditingCatId(null)}
+                    onOpenIconPicker={(target, anchor) => {
+                      setColorPickerState(null);
+                      setPreviewColor(null);
+                      setIconPickerState((prev) =>
+                        prev?.target === target.id ? null : { target: target.id, anchor },
+                      );
+                    }}
+                    onOpenColorPicker={(target, anchor) => {
+                      setIconPickerState(null);
+                      setPreviewColor(null);
+                      setColorPickerState((prev) =>
+                        prev?.target === target.id ? null : { target: target.id, anchor },
+                      );
+                    }}
+                    onToggleArchive={(target) =>
+                      void onUpsertCategory({ ...target, archived: !target.archived })
+                    }
+                  />
+                );
+              })}
             </ul>
           </SortableContext>
         </DndContext>
@@ -606,6 +714,38 @@ export function SettingsView({
               }
             }}
             onClose={() => setIconPickerState(null)}
+          />
+        )}
+
+        {colorPickerState && (
+          <ColorPickerPopover
+            anchor={colorPickerState.anchor}
+            value={activeColorCurrent ?? "#8f6b14"}
+            presets={CATEGORY_COLOR_PRESETS}
+            allowClear
+            isCleared={!activeColorCurrent}
+            resetValue={activeColorDefault}
+            onPreview={(hex) => setPreviewColor({ target: colorPickerState.target, hex })}
+            onCommit={(hex) => {
+              setPreviewColor(null);
+              if (colorPickerState.target === "new") {
+                setNewCatColor(hex);
+              } else if (activeColorCategory) {
+                void onUpsertCategory({ ...activeColorCategory, color: hex });
+              }
+            }}
+            onClear={() => {
+              setPreviewColor(null);
+              if (colorPickerState.target === "new") {
+                setNewCatColor("");
+              } else if (activeColorCategory) {
+                void onUpsertCategory({ ...activeColorCategory, color: "" });
+              }
+            }}
+            onClose={() => {
+              setPreviewColor(null);
+              setColorPickerState(null);
+            }}
           />
         )}
       </section>

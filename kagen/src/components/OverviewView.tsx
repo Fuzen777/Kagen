@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useContextMenu } from "@fuzen/ui/react";
 import { AlertTriangle, Plus } from "lucide-react";
-import type { OccurrenceView, PeriodSummary, RadarView } from "../types.ts";
+import type { Category, OccurrenceView, PeriodSummary, RadarView } from "../types.ts";
 import { balanceTone, exactMoneyTooltip, fmtMoney, inputToMinor, minorToInput } from "../format.ts";
-import { CategoryIcon } from "../icons.tsx";
+import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 import { AmountInput } from "./AmountInput.tsx";
 import { BalanceCurve } from "./BalanceCurve.tsx";
@@ -11,6 +11,7 @@ import { BalanceCurve } from "./BalanceCurve.tsx";
 interface Props {
   summary: PeriodSummary;
   radar: RadarView;
+  categories: Category[];
   currency: string;
   wholeUnitsOnly?: boolean;
   checkinDismissed: boolean;
@@ -26,6 +27,7 @@ type RadarSegment = "upcoming" | "renewals" | "instalments";
 export function OverviewView({
   summary,
   radar,
+  categories,
   currency,
   wholeUnitsOnly = false,
   checkinDismissed,
@@ -40,6 +42,10 @@ export function OverviewView({
   const [editingStart, setEditingStart] = useState(false);
   const [startDraft, setStartDraft] = useState(
     minorToInput(summary.suggestedStartingBalanceMinor, wholeUnitsOnly),
+  );
+  const catMap = useMemo(
+    () => Object.fromEntries(categories.map((c) => [c.id, c])),
+    [categories],
   );
 
   const tone = balanceTone(summary.safeToSpendMinor, summary.overdraftLimitMinor);
@@ -275,6 +281,7 @@ export function OverviewView({
                         <CategoryIcon
                           name={cat.icon}
                           size={15}
+                          color={cat.color}
                           className="shrink-0 text-[var(--kg-text-2)]"
                         />
                         <span
@@ -299,8 +306,11 @@ export function OverviewView({
                     </div>
                     <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--kg-border)]">
                       <div
-                        className="h-full rounded-full bg-[var(--kg-accent)]"
-                        style={{ width: `${barWidth}%` }}
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${barWidth}%`,
+                          backgroundColor: cat.color ?? "var(--kg-accent)",
+                        }}
                       />
                     </div>
                   </div>
@@ -349,42 +359,53 @@ export function OverviewView({
             </p>
           ) : (
             <ul className="space-y-2">
-              {radarItems.map((item) => (
-                <li key={`${item.entryId}-${item.date}`}>
-                  <button
-                    type="button"
-                    onClick={() => onEditOccurrence(item)}
-                    onContextMenu={(ev) => openContextMenu(ev, buildEntryContextMenu(item, menuHandlers))}
-                    className="kg-focus flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate font-medium text-[var(--kg-text-1)]">
-                        {item.name}
-                      </div>
-                      <div className="text-[var(--kg-text-3)] tabular-nums">
-                        {item.date}
-                        {radarSeg === "renewals" && item.frequencyMonths
-                          ? ` · Every ${item.frequencyMonths} mo`
-                          : ""}
-                        {radarSeg === "instalments" && item.instalmentIndex && item.totalMonths
-                          ? ` · ${item.instalmentIndex}/${item.totalMonths}`
-                          : ""}
-                      </div>
-                    </div>
-                    <span
-                      className={`shrink-0 font-semibold tabular-nums ${
-                        item.kind === "income"
-                          ? "text-[var(--kg-green)]"
-                          : "text-[var(--kg-text-1)]"
-                      }`}
-                      data-tooltip={exactMoneyTooltip(item.amountMinor, currency, wholeUnitsOnly)}
+              {radarItems.map((item) => {
+                const cat = catMap[item.categoryId];
+                return (
+                  <li key={`${item.entryId}-${item.date}`}>
+                    <button
+                      type="button"
+                      onClick={() => onEditOccurrence(item)}
+                      onContextMenu={(ev) => openContextMenu(ev, buildEntryContextMenu(item, menuHandlers))}
+                      className="kg-focus flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
                     >
-                      {item.kind === "income" ? "+" : "−"}
-                      {fmtMoney(item.amountMinor, currency, wholeUnitsOnly)}
-                    </span>
-                  </button>
-                </li>
-              ))}
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <CategoryIcon
+                          name={cat?.icon ?? "sparkles"}
+                          color={resolveCategoryColor(cat)}
+                          size={15}
+                          className="shrink-0 text-[var(--kg-text-2)]"
+                        />
+                        <div className="min-w-0">
+                          <div className="truncate font-medium text-[var(--kg-text-1)]">
+                            {item.name}
+                          </div>
+                          <div className="text-[var(--kg-text-3)] tabular-nums">
+                            {item.date}
+                            {radarSeg === "renewals" && item.frequencyMonths
+                              ? ` · Every ${item.frequencyMonths} mo`
+                              : ""}
+                            {radarSeg === "instalments" && item.instalmentIndex && item.totalMonths
+                              ? ` · ${item.instalmentIndex}/${item.totalMonths}`
+                              : ""}
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 font-semibold tabular-nums ${
+                          item.kind === "income"
+                            ? "text-[var(--kg-green)]"
+                            : "text-[var(--kg-text-1)]"
+                        }`}
+                        data-tooltip={exactMoneyTooltip(item.amountMinor, currency, wholeUnitsOnly)}
+                      >
+                        {item.kind === "income" ? "+" : "−"}
+                        {fmtMoney(item.amountMinor, currency, wholeUnitsOnly)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>

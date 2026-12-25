@@ -11,7 +11,7 @@ import type {
   Template,
 } from "../types.ts";
 import { exactMoneyTooltip, fmtMoney, inputToMinor, minorToInput, todayIso } from "../format.ts";
-import { CategoryIcon } from "../icons.tsx";
+import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { AmountInput } from "./AmountInput.tsx";
 
 export type EditScope = "this_period" | "forward" | "all_details";
@@ -631,7 +631,7 @@ export function EntryModal({
                       : "border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
                   }`}
                 >
-                  <CategoryIcon name={cat.icon} size={16} />
+                  <CategoryIcon name={cat.icon} color={resolveCategoryColor(cat)} size={16} />
                 </button>
               ))}
             </div>
