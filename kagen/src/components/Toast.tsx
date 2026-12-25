@@ -53,15 +53,15 @@ const TONE_META: Record<
   warning: {
     icon: AlertTriangle,
     color: "var(--kg-amber)",
-    bg: "rgba(255, 185, 0, 0.08)",
-    border: "rgba(255, 185, 0, 0.35)",
+    bg: "var(--kg-amber-soft)",
+    border: "var(--kg-amber-border)",
     role: "status",
   },
   error: {
     icon: XCircle,
     color: "var(--kg-red)",
-    bg: "rgba(255, 100, 103, 0.1)",
-    border: "rgba(255, 100, 103, 0.4)",
+    bg: "var(--kg-red-soft)",
+    border: "var(--kg-red-border)",
     role: "alert",
   },
 };

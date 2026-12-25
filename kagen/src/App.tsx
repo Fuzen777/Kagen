@@ -12,6 +12,15 @@ import {
 } from "lucide-react";
 import { isTauriRuntime, kagenAdapter } from "./adapter.ts";
 import { todayIso } from "./format.ts";
+import {
+  applyTheme,
+  getSystemDark,
+  readThemePreference,
+  resolveTheme,
+  saveThemePreference,
+  watchSystemTheme,
+  type ThemePreference,
+} from "./theme.ts";
 import type {
   Category,
   DashboardPayload,
@@ -56,6 +65,19 @@ function KagenAppInner() {
   const [modalInitialConfirmDelete, setModalInitialConfirmDelete] = useState(false);
   const [nudgeOpen, setNudgeOpen] = useState(false);
   const [nudgeDraft, setNudgeDraft] = useState("");
+  const [themePref, setThemePref] = useState<ThemePreference>(readThemePreference);
+  const [systemDark, setSystemDark] = useState<boolean>(getSystemDark);
+  const resolvedTheme = resolveTheme(themePref, systemDark);
+
+  useEffect(() => {
+    saveThemePreference(themePref);
+    applyTheme(themePref);
+    if (themePref !== "auto") return;
+    return watchSystemTheme((dark) => {
+      setSystemDark(dark);
+      applyTheme("auto");
+    });
+  }, [themePref]);
 
   const isIdleRef = useRef(false);
   const idleTimerRef = useRef<number | null>(null);
@@ -560,6 +582,9 @@ function KagenAppInner() {
         key={`${data.settings.defaultStartDay}|${data.settings.currency}|${data.settings.allowedOverdraftMinor}|${data.settings.renewalsCount}|${data.settings.renewalsMinFrequency}|${data.settings.wholeUnitsOnly}`}
         data={data}
         runtime={runtime}
+        themePref={themePref}
+        resolvedTheme={resolvedTheme}
+        onChangeTheme={setThemePref}
         syncing={syncing}
         connectingDrive={connectingDrive}
         lastSyncedAtMs={lastSyncedAtMs}

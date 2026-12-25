@@ -2,30 +2,38 @@
 @import "@fuzen/ui/styles.css";
 
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
 
-  /* Kagen Design System (zero-chroma dark ladder + Gold signature) */
-  --kg-page: #111111;
-  --kg-surface: #171717;
-  --kg-control: #262626;
-  --kg-control-hover: #303030;
-  --kg-active: #404040;
-  --kg-border: #404040;
-  --kg-border-soft: #2a2a2a;
-  --kg-accent: #a1a1a1;
-  --kg-text-1: #f5f5f5;
-  --kg-text-2: #a1a1a1;
-  --kg-text-3: #737373;
+  /* Kagen Design System (zero-chroma light/dark ladder + Gold signature) */
+  --kg-page: light-dark(#f3f3f3, #111111);
+  --kg-surface: light-dark(#ffffff, #171717);
+  --kg-control: light-dark(#ebebeb, #262626);
+  --kg-control-hover: light-dark(#e0e0e0, #303030);
+  --kg-active: light-dark(#d4d4d4, #404040);
+  --kg-border: light-dark(#d4d4d4, #404040);
+  --kg-border-soft: light-dark(#e5e5e5, #2a2a2a);
+  --kg-accent: light-dark(#575757, #a1a1a1);
+  --kg-text-1: light-dark(#1b1b1b, #f5f5f5);
+  --kg-text-2: light-dark(#525252, #a1a1a1);
+  --kg-text-3: light-dark(#737373, #737373);
 
   --kg-sig-fill: #8f6b14;
-  --kg-sig-fill-hover: #a67c18;
-  --kg-sig-text: #e0bf62;
+  --kg-sig-fill-hover: light-dark(#7a5b10, #a67c18);
+  --kg-sig-text: light-dark(#8f6b14, #e0bf62);
+  --kg-sig-soft: light-dark(rgb(143 107 20 / 0.14), rgb(143 107 20 / 0.25));
 
-  --kg-green: #05df72;
-  --kg-amber: #ffb900;
-  --kg-red: #ff6467;
+  --kg-green: light-dark(#0f7b0f, #05df72);
+  --kg-green-soft: light-dark(rgb(15 123 15 / 0.12), rgb(5 223 114 / 0.14));
+  --kg-amber: light-dark(#9a5b00, #ffb900);
+  --kg-amber-soft: light-dark(rgb(154 91 0 / 0.12), rgb(255 185 0 / 0.14));
+  --kg-amber-border: light-dark(rgb(154 91 0 / 0.3), rgb(255 185 0 / 0.35));
+  --kg-red: light-dark(#b3261e, #ff6467);
+  --kg-red-soft: light-dark(rgb(179 38 30 / 0.12), rgb(251 44 54 / 0.18));
+  --kg-red-hover: light-dark(rgb(179 38 30 / 0.22), rgb(251 44 54 / 0.3));
+  --kg-red-border: light-dark(rgb(179 38 30 / 0.3), rgb(255 100 103 / 0.35));
+  --kg-scrim: light-dark(rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.6));
 
-  /* Map @fuzen/ui tokens to Kagen's Gold dark palette */
+  /* Map @fuzen/ui tokens to Kagen's Gold palette */
   --fui-page: var(--kg-page);
   --fui-surface: var(--kg-surface);
   --fui-control: var(--kg-control);
@@ -44,6 +52,15 @@
   --fui-error: var(--kg-red);
   --fui-warning: var(--kg-amber);
   --fui-success: var(--kg-green);
+  --fui-scrim: var(--kg-scrim);
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
 }
 
 * {

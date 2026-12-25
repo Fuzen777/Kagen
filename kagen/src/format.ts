@@ -73,7 +73,7 @@ export function balanceTone(minor: number, overdraftLimitMinor: number): Balance
     return {
       label: "Healthy",
       textClass: "text-[var(--kg-green)]",
-      bgColor: "rgba(5, 223, 114, 0.14)",
+      bgColor: "var(--kg-green-soft)",
       color: "var(--kg-green)",
     };
   }
@@ -81,14 +81,14 @@ export function balanceTone(minor: number, overdraftLimitMinor: number): Balance
     return {
       label: "Allowed Overdraft",
       textClass: "text-[var(--kg-amber)]",
-      bgColor: "rgba(255, 185, 0, 0.14)",
+      bgColor: "var(--kg-amber-soft)",
       color: "var(--kg-amber)",
     };
   }
   return {
     label: "Over Limit",
     textClass: "text-[var(--kg-red)]",
-    bgColor: "rgba(255, 100, 103, 0.16)",
+    bgColor: "var(--kg-red-soft)",
     color: "var(--kg-red)",
   };
 }

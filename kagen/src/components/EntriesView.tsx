@@ -117,7 +117,7 @@ export function EntriesView({
               {!e.skipped && e.overridden && (
                 <span
                   className="rounded px-1.5 py-0.5 text-[11px]"
-                  style={{ backgroundColor: "rgba(255, 185, 0, 0.14)", color: "var(--kg-amber)" }}
+                  style={{ backgroundColor: "var(--kg-amber-soft)", color: "var(--kg-amber)" }}
                 >
                   Edited This Period
                 </span>

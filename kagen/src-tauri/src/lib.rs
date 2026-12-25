@@ -12,21 +12,7 @@ pub fn run() {
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
-        builder = builder
-            .plugin(tauri_plugin_fuzen_title_bar::init())
-            .setup(|app| {
-                use tauri::Manager;
-                if let Some(window) = app.get_webview_window("main") {
-                    tauri_plugin_fuzen_title_bar::set_caption_color(
-                        &window.as_ref().window(),
-                        tauri_plugin_fuzen_title_bar::CaptionColor {
-                            rgb: Some([0x11, 0x11, 0x11]),
-                            dark: true,
-                        },
-                    );
-                }
-                Ok(())
-            });
+        builder = builder.plugin(tauri_plugin_fuzen_title_bar::init());
     }
 
     builder

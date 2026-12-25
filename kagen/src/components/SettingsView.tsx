@@ -25,9 +25,12 @@ import {
   Cloud,
   Download,
   GripVertical,
+  Monitor,
+  Moon,
   Pencil,
   Plus,
   RefreshCw,
+  Sun,
   Trash2,
   Upload,
   X,
@@ -41,6 +44,7 @@ import type {
   SpikeInfo,
   Template,
 } from "../types.ts";
+import type { ResolvedTheme, ThemePreference } from "../theme.ts";
 import { exactMoneyTooltip, fmtMoney, inputToMinor, minorToInput } from "../format.ts";
 import {
   CATEGORY_COLOR_PRESETS,
@@ -54,6 +58,9 @@ import { AmountInput } from "./AmountInput.tsx";
 interface Props {
   data: KagenData;
   runtime: SpikeInfo;
+  themePref: ThemePreference;
+  resolvedTheme: ResolvedTheme;
+  onChangeTheme: (pref: ThemePreference) => void;
   syncing: boolean;
   connectingDrive: boolean;
   lastSyncedAtMs: number | null;
@@ -254,6 +261,9 @@ function SortableCategoryRow({
 export function SettingsView({
   data,
   runtime,
+  themePref,
+  resolvedTheme,
+  onChangeTheme,
   syncing,
   connectingDrive,
   lastSyncedAtMs,
@@ -376,6 +386,52 @@ export function SettingsView({
 
   return (
     <div className="space-y-4 pb-6">
+      {/* Appearance */}
+      <section className="space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold">Appearance</h2>
+            <p className="text-xs text-[var(--kg-text-3)]">
+              {themePref === "auto"
+                ? `Follows your device theme (currently ${resolvedTheme === "dark" ? "Dark" : "Light"}). Stored locally on this device.`
+                : `Always use ${themePref === "dark" ? "Dark" : "Light"} theme on this device.`}
+            </p>
+          </div>
+          <div
+            role="group"
+            aria-label="Theme"
+            className="inline-flex gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-0.5 text-xs"
+          >
+            {(
+              [
+                { id: "auto", label: "Auto", icon: Monitor },
+                { id: "dark", label: "Dark", icon: Moon },
+                { id: "light", label: "Light", icon: Sun },
+              ] as const
+            ).map((opt) => {
+              const Icon = opt.icon;
+              const active = themePref === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onChangeTheme(opt.id)}
+                  className={`kg-focus inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 font-medium ${
+                    active
+                      ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
+                      : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+                  }`}
+                >
+                  <Icon size={13} />
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
       {/* Budget & Paycheck Periods */}
       <section className="space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4">
         <h2 className="text-sm font-semibold">Paycheck Periods &amp; Budget</h2>
@@ -853,7 +909,7 @@ export function SettingsView({
                   data-tooltip="Delete Template"
                   aria-label="Delete Template"
                   onClick={() => void onDeleteTemplate(tpl.id)}
-                  className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--kg-red)] hover:bg-[#fb2c3620]"
+                  className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--kg-red)] hover:bg-[var(--kg-red-soft)]"
                 >
                   <Trash2 size={14} />
                 </button>
@@ -905,7 +961,7 @@ export function SettingsView({
                   void onResetAll();
                   setConfirmReset(false);
                 }}
-                className="kg-focus h-9 cursor-pointer rounded-lg bg-[#fb2c3633] px-3 font-medium text-[var(--kg-red)] hover:bg-[#fb2c364d]"
+                className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-red-soft)] px-3 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
               >
                 Confirm Reset
               </button>
@@ -921,7 +977,7 @@ export function SettingsView({
             <button
               type="button"
               onClick={() => setConfirmReset(true)}
-              className="kg-focus h-9 cursor-pointer rounded-lg border border-[#ff64674d] bg-[#fb2c3620] px-3 font-medium text-[var(--kg-red)] hover:bg-[#fb2c3633]"
+              className="kg-focus h-9 cursor-pointer rounded-lg border border-[var(--kg-red-border)] bg-[var(--kg-red-soft)] px-3 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
             >
               Reset Local Data
             </button>

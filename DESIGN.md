@@ -11,7 +11,7 @@
 | Density | Comfortable (`14 px` body, `32 px` desktop controls, `>= 36 px` touch targets on mobile) |
 | Icon set | Lucide (`lucide-react`), monochrome |
 | Touch support | Yes (Android via Tauri 2) |
-| Themes | Dark only |
+| Themes | Dark and Light (Auto default, device-local) |
 | Deviations | Desktop uses a custom frameless title bar (`@fuzen/ui/tauri/react`); Android uses native system bars and bottom navigation |
 
 ## Layout
@@ -27,6 +27,15 @@ All UI components consume CSS custom properties from `kagen/src/index.css` — n
 - Neutrals: Page `#111111`, Surface `#171717`, Control `#262626`, Active/Border `#404040`, Accent `#a1a1a1`, Text Primary `#f5f5f5`, Text Secondary `#a1a1a1`, Text Muted `#737373`.
 - Signature: Fill `#8f6b14`, Text `#e0bf62` (primary buttons, focus rings, hero action, brand glyph).
 - Status: Success `#05df72` (income, healthy balance), Warning `#ffb900` (allowed overdraft, edited-this-period badge), Error `#ff6467` (over overdraft limit, destructive actions).
+
+### Light Theme Tokens
+
+Matches `@fuzen/ui`'s zero-chroma light neutral ladder via CSS `light-dark(...)`:
+
+- Neutrals: Page `#f3f3f3`, Surface `#ffffff`, Control `#ebebeb`, Control Hover `#e0e0e0`, Active/Border `#d4d4d4`, Soft Border `#e5e5e5`, Accent `#575757`, Text Primary `#1b1b1b`, Text Secondary `#525252`, Text Muted `#737373`.
+- Signature: Fill `#8f6b14`, Fill Hover `#7a5b10`, Text `#8f6b14`.
+- Status: Success `#0f7b0f`, Warning `#9a5b00`, Error `#b3261e`.
+- Windows title bar caption border syncs dynamically with the resolved theme via `@fuzen/ui/tauri/react`.
 
 ## App Icon
 

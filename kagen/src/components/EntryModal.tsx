@@ -226,7 +226,7 @@ export function EntryModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: "rgba(0, 0, 0, 0.6)" }}
+      style={{ backgroundColor: "var(--kg-scrim)" }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -428,7 +428,7 @@ export function EntryModal({
                               <span
                                 className="rounded px-1.5 py-0.5 text-[11px] font-medium"
                                 style={{
-                                  backgroundColor: "rgba(143, 107, 20, 0.25)",
+                                  backgroundColor: "var(--kg-sig-soft)",
                                   color: "var(--kg-sig-text)",
                                 }}
                               >
@@ -638,7 +638,7 @@ export function EntryModal({
           </div>
 
           {error && (
-            <p className="rounded-lg border border-[#ff64674d] bg-[#fb2c3626] px-3 py-2 text-xs text-[var(--kg-red)]">
+            <p className="rounded-lg border border-[var(--kg-red-border)] bg-[var(--kg-red-soft)] px-3 py-2 text-xs text-[var(--kg-red)]">
               {error}
             </p>
           )}
@@ -657,7 +657,7 @@ export function EntryModal({
                             await onDelete(editingOccurrence.entryId);
                             onClose();
                           }}
-                          className="kg-focus h-9 cursor-pointer rounded-lg bg-[#fb2c3633] px-3 font-medium text-[var(--kg-red)] hover:bg-[#fb2c364d]"
+                          className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-red-soft)] px-3 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
                         >
                           This Version
                         </button>
@@ -667,7 +667,7 @@ export function EntryModal({
                             await onDeleteSeries(editingOccurrence.seriesId);
                             onClose();
                           }}
-                          className="kg-focus h-9 cursor-pointer rounded-lg bg-[#fb2c3633] px-3 font-medium text-[var(--kg-red)] hover:bg-[#fb2c364d]"
+                          className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-red-soft)] px-3 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
                         >
                           Entire Series
                         </button>
@@ -679,7 +679,7 @@ export function EntryModal({
                           await onDelete(editingOccurrence.entryId);
                           onClose();
                         }}
-                        className="kg-focus h-9 cursor-pointer rounded-lg bg-[#fb2c3633] px-3 font-medium text-[var(--kg-red)] hover:bg-[#fb2c364d]"
+                        className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-red-soft)] px-3 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
                       >
                         Confirm Delete
                       </button>
@@ -696,7 +696,7 @@ export function EntryModal({
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(true)}
-                    className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 font-medium text-[var(--kg-red)] hover:bg-[#fb2c3620]"
+                    className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-soft)]"
                   >
                     <Trash2 size={14} />
                     <span>{hasHistory ? "Delete…" : isRecurring ? "Delete Rule" : "Delete Entry"}</span>

@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-010",
+  "aliases": [],
+  "title": "Light Theme & Auto System Mode",
+  "description": "",
+  "type": "feature",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 6000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "47a7b2cd-4958-443f-811c-be5d868e2b08",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25)\n\n1. **Default & Storage**: Default to **Auto** (follows OS `prefers-color-scheme`), stored **device-local** in `localStorage` (`kagen-theme`: `\"auto\" | \"dark\" | \"light\"`) so Windows and Android each follow their own system preference or independent override with zero startup flash before Drive loads.\n2. **Light Palette**: Follow `@fuzen/ui`'s zero-chroma light neutral ladder (`#f3f3f3` page, `#ffffff` surface, `#ebebeb` control, `#e0e0e0` control-hover, `#d4d4d4` active/border, `#e5e5e5` border-soft, `#575757` accent, `#1b1b1b` text-1, `#525252` text-2, `#737373` text-3), darker readable Gold text (`#8f6b14`, Fill `#8f6b14` with white text), and accessible light status hues (`#0f7b0f` green, `#9a5b00` amber, `#b3261e` red).\n3. **Theme Controls & Native Chrome**: Add a 3-way segmented **Theme** control (`Auto` / `Dark` / `Light`) in **Settings**, live-listen to `prefers-color-scheme` in `Auto` mode, apply `color-scheme` before first paint to prevent flash, and sync Windows DWM caption color dynamically via `tauri-plugin-fuzen-title-bar` (`#f3f3f3` + `dark: false` in Light; `#111111` + `dark: true` in Dark).\n\n**Current state**: `kagen/src/index.css` hardcodes `color-scheme: dark` and dark `--kg-*` values; `@fuzen/ui/styles.css` already uses `light-dark(...)` tokens; ~12 inline translucent tint/scrim snippets exist in `EntriesView.tsx`, `EntryModal.tsx`, `SettingsView.tsx`, `Toast.tsx`, and `format.ts`; `kagen/src-tauri/src/lib.rs` hardcodes dark DWM caption color at startup.\n\n**Assumed, not discussed**: Tokenize all remaining inline `rgba(...)` / hex tint snippets into `--kg-green-soft`, `--kg-amber-soft`, `--kg-red-soft`, `--kg-red-hover`, `--kg-red-border`, `--kg-sig-soft`, and `--kg-scrim`; keep Balance Curve and Insights charts legible in both modes via CSS tokens; document the light theme tokens in `Kagen/DESIGN.md` (per `Coding/DESIGN.md`).\n\n**Effort (`m`)**: `light-dark()` CSS tokens + inline tint tokenization, early-init theme helper & `SettingsView` 3-way segmented control, dynamic Windows DWM caption-color Tauri command, `DESIGN.md` update, and tests.",
+      "created_at": "2026-12-25T12:46:29Z",
+      "updated_at": "2026-12-25T12:46:29Z"
+    },
+    {
+      "id": "5eaaf73f-c894-4310-9b76-7be0d36f77b5",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-25)\n\n- **Changes**: Converted `kagen/src/index.css` to zero-chroma `light-dark(...)` tokens matching `@fuzen/ui/styles.css` (with accessible Gold `#8f6b14` text and light status hues) and tokenized all remaining inline `rgba(...)` / hex tint strings across `format.ts`, `EntriesView.tsx`, `EntryModal.tsx`, `SettingsView.tsx`, and `Toast.tsx`. Added `kagen/src/theme.ts` (device-local `kagen-theme`, defaulting to `auto`, applied synchronously in `main.tsx` before React mounts), removed hardcoded dark theme from `index.html`, `tauri.conf.json`, and `src-tauri/src/lib.rs` so `@fuzen/ui`'s `TitleBar` syncs Windows DWM caption borders dynamically, and added the 3-way **Appearance** (`Auto` / `Dark` / `Light`) control in `SettingsView`. Updated `DESIGN.md` and `FEATURES.md`, added `theme.test.ts`, and bumped patch version to `v0.0.14`.\n- **Verification**: `Scripts\\Check.cmd` Rust suite passed (fmt, clippy `-D warnings`, 27/27 Rust tests); `npm run check && npm run build` passed (`tsc -b`, `eslint . --max-warnings 0`, 12/12 Vitest tests, `vite build` in 572ms).",
+      "created_at": "2026-12-25T13:22:51Z",
+      "updated_at": "2026-12-25T13:22:51Z"
+    }
+  ],
+  "effort": "m",
+  "template": "feature",
+  "review_since": "2026-12-25T13:22:51Z",
+  "changelog_entry": "**Light Theme & Auto Mode** - Choose Auto, Dark, or Light theme per device in Settings; Auto follows your OS preference live and syncs the Windows title bar border.",
+  "changelog_icon": "sun",
+  "created_at": "2026-12-25T12:35:44Z",
+  "updated_at": "2026-12-25T13:22:51Z",
+  "closed_at": null
+}
