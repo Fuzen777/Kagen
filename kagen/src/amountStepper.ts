@@ -54,10 +54,39 @@ export function computeAmountStep({
   ctrlKey = false,
   allowNegative = false,
 }: AmountStepInput): AmountStepResult {
-  const zone = zoneOverride ?? detectCaretZone(value, selectionStart);
   const sepIdxBefore = findDecimalSeparatorIndex(value);
-  const posBefore = selectionStart ?? (sepIdxBefore === -1 ? value.length : sepIdxBefore);
-  const offsetFromSep = sepIdxBefore === -1 ? 0 : posBefore - sepIdxBefore;
+  const hasDecimal = sepIdxBefore !== -1;
+
+  if (!hasDecimal) {
+    const zone: AmountZone = "unit";
+    const baseMinor = 100;
+    const multiplier = ctrlKey ? 100 : shiftKey ? 10 : 1;
+    const deltaMinor = direction * baseMinor * multiplier;
+    const currentMinor = parseMinor(value);
+    let nextMinor = currentMinor + deltaMinor;
+    if (!allowNegative && nextMinor < 0) {
+      nextMinor = 0;
+    }
+
+    const whole = Math.round(nextMinor / 100);
+    const formatted = whole === 0 ? "0" : String(whole);
+    const posBefore = selectionStart ?? value.length;
+    const distFromEnd = Math.max(0, value.length - posBefore);
+    const minPos = formatted.startsWith("-") ? 1 : 0;
+    const caretPos = Math.max(minPos, formatted.length - distFromEnd);
+
+    return {
+      value: formatted,
+      minor: nextMinor,
+      deltaMinor: nextMinor - currentMinor,
+      zone,
+      caretPos,
+    };
+  }
+
+  const zone = zoneOverride ?? detectCaretZone(value, selectionStart);
+  const posBefore = selectionStart ?? sepIdxBefore;
+  const offsetFromSep = posBefore - sepIdxBefore;
 
   const baseMinor = zone === "decimal" ? 1 : 100;
   const multiplier = ctrlKey ? 100 : shiftKey ? 10 : 1;

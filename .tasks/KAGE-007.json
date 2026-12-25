@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-007",
+  "aliases": [],
+  "title": "Keep Amount Steppers on Units Without Decimals",
+  "description": "## Current\n\n## Proposed\n\n## Notes\n\nAnd if on a blank input, always affect units, not decimals\n",
+  "type": "improvement",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready",
+    "quick-win"
+  ],
+  "order": 4000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "62ad6e91-7992-471a-bf10-fa34248b70c2",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25)\n\n**Current state**: `kagen/src/amountStepper.ts` (`computeAmountStep`, line 70) formats every stepped value with `(nextMinor / 100).toFixed(2)`, which appends `.00` to integer strings (`\"12\"` → `\"13.00\"`) and blank inputs (`\"\"` → `\"1.00\"`).\n\n**Assumed, not discussed**: When the input is blank or has no `.`/`,` separator, ArrowUp/ArrowDown and mouse-wheel steppers act strictly on units (`±1`, `Shift ±10`, `Ctrl ±100`) and format the result as a whole integer without adding `.00` (clamping to `\"0\"` when `allowNegative` is false, keeping caret anchored cleanly). Once the user types `.` or `,`, existing 2-decimal unit/decimal zone stepping applies unchanged.\n\n**Effort (`xs`)**: Self-contained change in `kagen/src/amountStepper.ts` plus unit tests in `kagen/src/amountStepper.test.ts`.",
+      "created_at": "2026-12-25T12:22:13Z",
+      "updated_at": "2026-12-25T12:22:13Z"
+    },
+    {
+      "id": "14e779e5-2359-4d78-99ba-638eb8de1b02",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-25)\n\n- **Changes**: Updated `computeAmountStep` in `kagen/src/amountStepper.ts` so blank or integer inputs (no `.`/`,` separator) always step on whole units (`±1`, `Shift ±10`, `Ctrl ±100`) and format without appending `.00` (clamping to `\"0\"` when negatives are disallowed, preserving caret offset from end). Decimal inputs keep existing 2-decimal unit/decimal zone stepping unchanged. Added unit tests in `kagen/src/amountStepper.test.ts`, updated `FEATURES.md`, and bumped patch version to `v0.0.9`.\n- **Verification**: `Scripts\\Check.cmd` passed with exit code 0 (`cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, 24/24 Rust tests, `tsc -b`, `eslint . --max-warnings 0`, and 8/8 Vitest tests).",
+      "created_at": "2026-12-25T13:03:41Z",
+      "updated_at": "2026-12-25T13:03:41Z"
+    }
+  ],
+  "effort": "xs",
+  "template": "improvement",
+  "review_since": "2026-12-25T13:03:41Z",
+  "changelog_entry": "**Whole-Unit Amount Stepping** - Stepping blank or whole-number amount inputs now stays on whole units without appending .00.",
+  "changelog_icon": "hash",
+  "created_at": "2026-12-25T12:09:26Z",
+  "updated_at": "2026-12-25T13:03:41Z",
+  "closed_at": null
+}

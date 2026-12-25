@@ -2,7 +2,7 @@
   "schema_version": 1,
   "name": "Kagen",
   "prefix": "KAGE",
-  "next_id": 5,
+  "next_id": 15,
   "default_template": null,
   "types": [
     {
@@ -121,5 +121,6 @@
     }
   ],
   "templates": [],
+  "icon": "file:kagen/public/icon.svg",
   "color": "yellow"
 }

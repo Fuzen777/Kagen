@@ -70,4 +70,68 @@ describe("computeAmountStep", () => {
       computeAmountStep({ value: "0.50", selectionStart: 1, direction: -1, allowNegative: true }),
     ).toMatchObject({ value: "-0.50", minor: -50 });
   });
+
+  it("keeps blank inputs on whole units without adding decimals", () => {
+    expect(
+      computeAmountStep({ value: "", selectionStart: 0, direction: 1 }),
+    ).toMatchObject({ value: "1", minor: 100, zone: "unit", caretPos: 1 });
+    expect(
+      computeAmountStep({ value: "", selectionStart: 0, direction: 1, shiftKey: true }),
+    ).toMatchObject({ value: "10", minor: 1000, zone: "unit", caretPos: 2 });
+    expect(
+      computeAmountStep({ value: "", selectionStart: 0, direction: 1, ctrlKey: true }),
+    ).toMatchObject({ value: "100", minor: 10_000, zone: "unit", caretPos: 3 });
+    expect(
+      computeAmountStep({ value: "", selectionStart: 0, direction: -1, allowNegative: false }),
+    ).toMatchObject({ value: "0", minor: 0, zone: "unit" });
+    expect(
+      computeAmountStep({ value: "", selectionStart: 0, direction: -1, allowNegative: true }),
+    ).toMatchObject({ value: "-1", minor: -100, zone: "unit" });
+    expect(
+      computeAmountStep({
+        value: "",
+        selectionStart: null,
+        zoneOverride: "decimal",
+        direction: 1,
+      }),
+    ).toMatchObject({ value: "1", minor: 100, zone: "unit", caretPos: 1 });
+  });
+
+  it("keeps integer inputs on whole units without adding decimals", () => {
+    expect(
+      computeAmountStep({ value: "12", selectionStart: 2, direction: 1 }),
+    ).toMatchObject({ value: "13", minor: 1300, zone: "unit", caretPos: 2 });
+    expect(
+      computeAmountStep({ value: "12", selectionStart: 2, direction: -1 }),
+    ).toMatchObject({ value: "11", minor: 1100, zone: "unit", caretPos: 2 });
+    expect(
+      computeAmountStep({ value: "12", selectionStart: 2, direction: 1, shiftKey: true }),
+    ).toMatchObject({ value: "22", minor: 2200, zone: "unit", caretPos: 2 });
+    expect(
+      computeAmountStep({ value: "12", selectionStart: 2, direction: 1, ctrlKey: true }),
+    ).toMatchObject({ value: "112", minor: 11_200, zone: "unit", caretPos: 3 });
+    expect(
+      computeAmountStep({ value: "99", selectionStart: 2, direction: 1 }),
+    ).toMatchObject({ value: "100", minor: 10_000, zone: "unit", caretPos: 3 });
+    expect(
+      computeAmountStep({
+        value: "1",
+        selectionStart: 1,
+        direction: -1,
+        shiftKey: true,
+        allowNegative: false,
+      }),
+    ).toMatchObject({ value: "0", minor: 0, zone: "unit" });
+    expect(
+      computeAmountStep({ value: "12", selectionStart: 1, direction: 1 }),
+    ).toMatchObject({ value: "13", minor: 1300, zone: "unit", caretPos: 1 });
+    expect(
+      computeAmountStep({
+        value: "12",
+        selectionStart: null,
+        zoneOverride: "decimal",
+        direction: 1,
+      }),
+    ).toMatchObject({ value: "13", minor: 1300, zone: "unit", caretPos: 2 });
+  });
 });
