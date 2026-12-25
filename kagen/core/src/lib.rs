@@ -588,4 +588,33 @@ mod integration_tests {
         assert_eq!(inst_occ[3].instalment_index, Some(4));
         assert_eq!(inst_occ[3].date, "2026-04-10");
     }
+
+    #[test]
+    fn whole_units_only_defaults_false_and_merges_lww() {
+        let legacy_json = r#"{
+            "defaultStartDay": 1,
+            "currency": "EUR",
+            "allowedOverdraftMinor": 0,
+            "renewalsCount": 6,
+            "renewalsMinFrequency": 2
+        }"#;
+        let parsed: crate::model::Settings = serde_json::from_str(legacy_json).unwrap();
+        assert!(!parsed.whole_units_only);
+
+        let mut local = KagenData::empty();
+        local.settings.whole_units_only = false;
+        local
+            .settings_timestamps
+            .insert("wholeUnitsOnly".into(), 100);
+
+        let mut remote = KagenData::empty();
+        remote.settings.whole_units_only = true;
+        remote
+            .settings_timestamps
+            .insert("wholeUnitsOnly".into(), 200);
+
+        let merged = merge_data(&local, &remote, 300);
+        assert!(merged.settings.whole_units_only);
+        assert_eq!(merged.settings_timestamps.get("wholeUnitsOnly"), Some(&200));
+    }
 }

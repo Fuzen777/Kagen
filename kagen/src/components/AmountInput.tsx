@@ -13,6 +13,7 @@ export interface AmountInputProps {
   placeholder?: string;
   ariaLabel?: string;
   allowNegative?: boolean;
+  wholeUnitsOnly?: boolean;
   autoFocus?: boolean;
   className?: string;
 }
@@ -49,9 +50,10 @@ export function AmountInput({
   id,
   value,
   onChange,
-  placeholder = "0.00",
+  placeholder,
   ariaLabel,
   allowNegative = false,
+  wholeUnitsOnly = false,
   autoFocus = false,
   className = "",
 }: AmountInputProps) {
@@ -59,6 +61,7 @@ export function AmountInput({
   const valueRef = useRef(value);
   const onChangeRef = useRef(onChange);
   const allowNegativeRef = useRef(allowNegative);
+  const wholeUnitsOnlyRef = useRef(wholeUnitsOnly);
 
   useEffect(() => {
     valueRef.current = value;
@@ -69,6 +72,9 @@ export function AmountInput({
   useEffect(() => {
     allowNegativeRef.current = allowNegative;
   }, [allowNegative]);
+  useEffect(() => {
+    wholeUnitsOnlyRef.current = wholeUnitsOnly;
+  }, [wholeUnitsOnly]);
 
   useEffect(() => {
     if (autoFocus && inputRef.current) {
@@ -103,6 +109,7 @@ export function AmountInput({
         shiftKey: event.shiftKey,
         ctrlKey: event.ctrlKey || event.metaKey,
         allowNegative: allowNegativeRef.current,
+        wholeUnitsOnly: wholeUnitsOnlyRef.current,
       });
 
       valueRef.current = res.value;
@@ -124,6 +131,10 @@ export function AmountInput({
   }, []);
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (wholeUnitsOnly && (event.key === "." || event.key === ",")) {
+      event.preventDefault();
+      return;
+    }
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
     event.preventDefault();
 
@@ -138,6 +149,7 @@ export function AmountInput({
       shiftKey: event.shiftKey,
       ctrlKey: event.ctrlKey || event.metaKey,
       allowNegative,
+      wholeUnitsOnly,
     });
 
     valueRef.current = res.value;
@@ -154,12 +166,14 @@ export function AmountInput({
       ref={inputRef}
       id={id}
       type="text"
-      inputMode="decimal"
+      inputMode={wholeUnitsOnly ? "numeric" : "decimal"}
       autoComplete="off"
       aria-label={ariaLabel}
       value={value}
-      placeholder={placeholder}
-      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder ?? (wholeUnitsOnly ? "0" : "0.00")}
+      onChange={(e) =>
+        onChange(wholeUnitsOnly ? e.target.value.replace(/[.,]/g, "") : e.target.value)
+      }
       onKeyDown={handleKeyDown}
       data-tooltip="Scroll or Up/Down to step · Shift ×10 · Ctrl ×100"
       className={className}

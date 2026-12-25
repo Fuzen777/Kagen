@@ -8,6 +8,7 @@ export interface AmountStepInput {
   shiftKey?: boolean;
   ctrlKey?: boolean;
   allowNegative?: boolean;
+  wholeUnitsOnly?: boolean;
 }
 
 export interface AmountStepResult {
@@ -53,16 +54,18 @@ export function computeAmountStep({
   shiftKey = false,
   ctrlKey = false,
   allowNegative = false,
+  wholeUnitsOnly = false,
 }: AmountStepInput): AmountStepResult {
   const sepIdxBefore = findDecimalSeparatorIndex(value);
   const hasDecimal = sepIdxBefore !== -1;
 
-  if (!hasDecimal) {
+  if (wholeUnitsOnly || !hasDecimal) {
     const zone: AmountZone = "unit";
     const baseMinor = 100;
     const multiplier = ctrlKey ? 100 : shiftKey ? 10 : 1;
     const deltaMinor = direction * baseMinor * multiplier;
-    const currentMinor = parseMinor(value);
+    const rawCurrentMinor = parseMinor(value);
+    const currentMinor = wholeUnitsOnly ? Math.round(rawCurrentMinor / 100) * 100 : rawCurrentMinor;
     let nextMinor = currentMinor + deltaMinor;
     if (!allowNegative && nextMinor < 0) {
       nextMinor = 0;
@@ -78,7 +81,7 @@ export function computeAmountStep({
     return {
       value: formatted,
       minor: nextMinor,
-      deltaMinor: nextMinor - currentMinor,
+      deltaMinor: nextMinor - rawCurrentMinor,
       zone,
       caretPos,
     };

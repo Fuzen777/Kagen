@@ -104,6 +104,7 @@ pub struct SettingsPatch {
     pub allowed_overdraft_minor: Option<i64>,
     pub renewals_count: Option<usize>,
     pub renewals_min_frequency: Option<u32>,
+    pub whole_units_only: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -691,6 +692,11 @@ pub fn save_settings_patch(
             data.settings.renewals_min_frequency = freq.clamp(2, 24);
             data.settings_timestamps
                 .insert("renewalsMinFrequency".into(), ts);
+            dirty = true;
+        }
+        if let Some(whole_units_only) = patch.whole_units_only {
+            data.settings.whole_units_only = whole_units_only;
+            data.settings_timestamps.insert("wholeUnitsOnly".into(), ts);
             dirty = true;
         }
         Ok((dirty, ()))

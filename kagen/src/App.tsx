@@ -502,6 +502,7 @@ function KagenAppInner() {
         summary={dashboard.summary}
         radar={dashboard.radar}
         currency={data.settings.currency}
+        wholeUnitsOnly={data.settings.wholeUnitsOnly}
         checkinDismissed={data.uiState.balancePromptDismissedPeriod === dashboard.summary.periodId}
         onConfirmStartingBalance={async (minor) => {
           const next = await kagenAdapter.applyPeriodStartingBalance(
@@ -527,6 +528,7 @@ function KagenAppInner() {
         summary={dashboard.summary}
         categories={data.categories}
         currency={data.settings.currency}
+        wholeUnitsOnly={data.settings.wholeUnitsOnly}
         groupByCategory={data.uiState.entriesGroupByCategory}
         sortMode={data.uiState.entriesSort}
         onToggleGroup={async (group) => {
@@ -546,6 +548,7 @@ function KagenAppInner() {
         insights={insights}
         uiState={data.uiState}
         currency={data.settings.currency}
+        wholeUnitsOnly={data.settings.wholeUnitsOnly}
         onUpdateUiState={async (patch: UiStatePatch) => {
           const next = await kagenAdapter.saveUiStatePatch(patch);
           await commitData(next);
@@ -553,7 +556,7 @@ function KagenAppInner() {
       />
     ) : (
       <SettingsView
-        key={`${data.settings.defaultStartDay}|${data.settings.currency}|${data.settings.allowedOverdraftMinor}|${data.settings.renewalsCount}|${data.settings.renewalsMinFrequency}`}
+        key={`${data.settings.defaultStartDay}|${data.settings.currency}|${data.settings.allowedOverdraftMinor}|${data.settings.renewalsCount}|${data.settings.renewalsMinFrequency}|${data.settings.wholeUnitsOnly}`}
         data={data}
         runtime={runtime}
         syncing={syncing}
@@ -905,6 +908,7 @@ function KagenAppInner() {
           }
           open={modalOpen}
           currency={data.settings.currency}
+          wholeUnitsOnly={data.settings.wholeUnitsOnly}
           activePeriodId={dashboard.summary.periodId}
           activePeriodLabel={dashboard.summary.label}
           categories={data.categories}

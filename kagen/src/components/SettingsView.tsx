@@ -41,7 +41,7 @@ import type {
   SpikeInfo,
   Template,
 } from "../types.ts";
-import { fmtMoney, inputToMinor, minorToInput } from "../format.ts";
+import { exactMoneyTooltip, fmtMoney, inputToMinor, minorToInput } from "../format.ts";
 import { CATEGORY_ICON_OPTIONS, CategoryIcon } from "../icons.tsx";
 import { AmountInput } from "./AmountInput.tsx";
 
@@ -227,10 +227,11 @@ export function SettingsView({
   onImportBackup,
   onResetAll,
 }: Props) {
+  const wholeUnitsOnly = data.settings.wholeUnitsOnly;
   const [startDay, setStartDay] = useState(String(data.settings.defaultStartDay));
   const [currency, setCurrency] = useState(data.settings.currency);
   const [overdraft, setOverdraft] = useState(
-    minorToInput(Math.abs(data.settings.allowedOverdraftMinor)),
+    minorToInput(Math.abs(data.settings.allowedOverdraftMinor), wholeUnitsOnly),
   );
   const [renewalsCount, setRenewalsCount] = useState(String(data.settings.renewalsCount));
   const [renewalsMinFreq, setRenewalsMinFreq] = useState(
@@ -366,6 +367,7 @@ export function SettingsView({
                 value={overdraft}
                 onChange={setOverdraft}
                 allowNegative={false}
+                wholeUnitsOnly={wholeUnitsOnly}
                 className="h-9 w-28 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
               />
               <button
@@ -382,8 +384,11 @@ export function SettingsView({
             </div>
             <p className="text-[var(--kg-text-3)]">
                Amber zone runs down to{" "}
-              <span className="tabular-nums">
-                {fmtMoney(-Math.abs(inputToMinor(overdraft)), data.settings.currency)}
+              <span
+                className="tabular-nums"
+                data-tooltip={exactMoneyTooltip(-Math.abs(inputToMinor(overdraft)), data.settings.currency, wholeUnitsOnly)}
+              >
+                {fmtMoney(-Math.abs(inputToMinor(overdraft)), data.settings.currency, wholeUnitsOnly)}
               </span>
               .
             </p>
@@ -426,6 +431,23 @@ export function SettingsView({
               </button>
             </div>
           </div>
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2.5 sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={wholeUnitsOnly}
+              onChange={(e) => void onUpdateSettings({ wholeUnitsOnly: e.target.checked })}
+              className="mt-0.5 shrink-0"
+            />
+            <span className="space-y-0.5">
+              <span className="block font-medium text-[var(--kg-text-1)]">
+                Whole Units Only (Hide Decimals)
+              </span>
+              <span className="block text-[var(--kg-text-3)]">
+                Displays amounts rounded to the nearest whole unit and keeps inputs on whole
+                numbers. Exact cents stay preserved underneath.
+              </span>
+            </span>
+          </label>
         </div>
       </section>
 
@@ -603,6 +625,7 @@ export function SettingsView({
             value={newTplAmount}
             onChange={setNewTplAmount}
             allowNegative={false}
+            wholeUnitsOnly={wholeUnitsOnly}
             ariaLabel={`Template Amount (${data.settings.currency})`}
             placeholder={`Amount (${data.settings.currency})`}
             className="h-9 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 tabular-nums text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
@@ -679,8 +702,10 @@ export function SettingsView({
                 <div className="min-w-0">
                   <div className="truncate font-medium text-[var(--kg-text-1)]">{tpl.name}</div>
                   <div className="text-[var(--kg-text-3)] tabular-nums">
-                    {fmtMoney(tpl.amountMinor, data.settings.currency)} · {tpl.kind} ·{" "}
-                    {tpl.schedule.replace("_", "-")}
+                    <span data-tooltip={exactMoneyTooltip(tpl.amountMinor, data.settings.currency, wholeUnitsOnly)}>
+                      {fmtMoney(tpl.amountMinor, data.settings.currency, wholeUnitsOnly)}
+                    </span>{" "}
+                    · {tpl.kind} · {tpl.schedule.replace("_", "-")}
                   </div>
                 </div>
                 <button

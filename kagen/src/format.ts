@@ -6,7 +6,22 @@ export function todayIso(): string {
   return `${y}-${m}-${d}`;
 }
 
-export function fmtMoney(minor: number, currency = "EUR"): string {
+export function fmtMoney(minor: number, currency = "EUR", wholeUnitsOnly = false): string {
+  if (wholeUnitsOnly) {
+    const rounded = Math.round(minor / 100);
+    const value = rounded === 0 ? 0 : rounded;
+    try {
+      return new Intl.NumberFormat("en-IE", {
+        style: "currency",
+        currency,
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+      }).format(value);
+    } catch {
+      const sign = value < 0 ? "-" : "";
+      return `${sign}${currency} ${Math.abs(value)}`;
+    }
+  }
   const value = minor / 100;
   try {
     return new Intl.NumberFormat("en-IE", {
@@ -21,7 +36,20 @@ export function fmtMoney(minor: number, currency = "EUR"): string {
   }
 }
 
-export function minorToInput(minor: number): string {
+export function exactMoneyTooltip(
+  minor: number,
+  currency = "EUR",
+  wholeUnitsOnly = false,
+): string | undefined {
+  if (!wholeUnitsOnly || minor % 100 === 0) return undefined;
+  return `Exact: ${fmtMoney(minor, currency, false)}`;
+}
+
+export function minorToInput(minor: number, wholeUnitsOnly = false): string {
+  if (wholeUnitsOnly) {
+    const whole = Math.round(minor / 100);
+    return whole === 0 ? "0" : String(whole);
+  }
   return (minor / 100).toFixed(2);
 }
 

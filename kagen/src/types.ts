@@ -14,6 +14,7 @@ export interface Settings {
   allowedOverdraftMinor: number;
   renewalsCount: number;
   renewalsMinFrequency: number;
+  wholeUnitsOnly: boolean;
 }
 
 export interface PeriodRecord {
@@ -238,6 +239,7 @@ export interface SettingsPatch {
   allowedOverdraftMinor?: number;
   renewalsCount?: number;
   renewalsMinFrequency?: number;
+  wholeUnitsOnly?: boolean;
 }
 
 export interface UiStatePatch {

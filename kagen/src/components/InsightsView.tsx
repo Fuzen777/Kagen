@@ -1,15 +1,22 @@
 import type { InsightsView as InsightsData, UiState, UiStatePatch } from "../types.ts";
-import { fmtMoney } from "../format.ts";
+import { exactMoneyTooltip, fmtMoney } from "../format.ts";
 import { InsightsChart } from "./InsightsChart.tsx";
 
 interface Props {
   insights: InsightsData | null;
   uiState: UiState;
   currency: string;
+  wholeUnitsOnly?: boolean;
   onUpdateUiState: (patch: UiStatePatch) => void;
 }
 
-export function InsightsView({ insights, uiState, currency, onUpdateUiState }: Props) {
+export function InsightsView({
+  insights,
+  uiState,
+  currency,
+  wholeUnitsOnly = false,
+  onUpdateUiState,
+}: Props) {
   return (
     <div className="space-y-4">
       <section className="space-y-4 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4 sm:p-5">
@@ -55,13 +62,17 @@ export function InsightsView({ insights, uiState, currency, onUpdateUiState }: P
           <div>
             <div className="text-[var(--kg-text-3)]">Average Income</div>
             <div className="mt-0.5 text-base font-semibold tabular-nums text-[var(--kg-green)]">
-              {fmtMoney(insights?.avgIncomeMinor ?? 0, currency)}
+              <span data-tooltip={exactMoneyTooltip(insights?.avgIncomeMinor ?? 0, currency, wholeUnitsOnly)}>
+                {fmtMoney(insights?.avgIncomeMinor ?? 0, currency, wholeUnitsOnly)}
+              </span>
             </div>
           </div>
           <div>
             <div className="text-[var(--kg-text-3)]">Average Spent</div>
             <div className="mt-0.5 text-base font-semibold tabular-nums text-[var(--kg-red)]">
-              {fmtMoney(insights?.avgExpenseMinor ?? 0, currency)}
+              <span data-tooltip={exactMoneyTooltip(insights?.avgExpenseMinor ?? 0, currency, wholeUnitsOnly)}>
+                {fmtMoney(insights?.avgExpenseMinor ?? 0, currency, wholeUnitsOnly)}
+              </span>
             </div>
           </div>
           <div>
@@ -73,13 +84,19 @@ export function InsightsView({ insights, uiState, currency, onUpdateUiState }: P
                   : "text-[var(--kg-red)]"
               }`}
             >
-              {fmtMoney(insights?.avgNetMinor ?? 0, currency)}
+              <span data-tooltip={exactMoneyTooltip(insights?.avgNetMinor ?? 0, currency, wholeUnitsOnly)}>
+                {fmtMoney(insights?.avgNetMinor ?? 0, currency, wholeUnitsOnly)}
+              </span>
             </div>
           </div>
         </div>
 
         {insights ? (
-          <InsightsChart points={insights.points} currency={currency} />
+          <InsightsChart
+            points={insights.points}
+            currency={currency}
+            wholeUnitsOnly={wholeUnitsOnly}
+          />
         ) : (
           <p className="py-8 text-center text-xs text-[var(--kg-text-3)]">Loading Insights…</p>
         )}
@@ -92,13 +109,17 @@ export function InsightsView({ insights, uiState, currency, onUpdateUiState }: P
             <div className="rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3">
               <div className="text-[var(--kg-text-3)]">Total Income</div>
               <div className="mt-0.5 font-semibold tabular-nums text-[var(--kg-green)]">
-                {fmtMoney(insights.totalIncomeMinor, currency)}
+                <span data-tooltip={exactMoneyTooltip(insights.totalIncomeMinor, currency, wholeUnitsOnly)}>
+                  {fmtMoney(insights.totalIncomeMinor, currency, wholeUnitsOnly)}
+                </span>
               </div>
             </div>
             <div className="rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3">
               <div className="text-[var(--kg-text-3)]">Total Spent</div>
               <div className="mt-0.5 font-semibold tabular-nums text-[var(--kg-text-1)]">
-                {fmtMoney(insights.totalExpenseMinor, currency)}
+                <span data-tooltip={exactMoneyTooltip(insights.totalExpenseMinor, currency, wholeUnitsOnly)}>
+                  {fmtMoney(insights.totalExpenseMinor, currency, wholeUnitsOnly)}
+                </span>
               </div>
             </div>
             <div className="rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3">
@@ -110,7 +131,9 @@ export function InsightsView({ insights, uiState, currency, onUpdateUiState }: P
                     : "text-[var(--kg-red)]"
                 }`}
               >
-                {fmtMoney(insights.totalNetMinor, currency)}
+                <span data-tooltip={exactMoneyTooltip(insights.totalNetMinor, currency, wholeUnitsOnly)}>
+                  {fmtMoney(insights.totalNetMinor, currency, wholeUnitsOnly)}
+                </span>
               </div>
             </div>
           </div>

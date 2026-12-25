@@ -134,4 +134,24 @@ describe("computeAmountStep", () => {
       }),
     ).toMatchObject({ value: "13", minor: 1300, zone: "unit", caretPos: 2 });
   });
+
+  it("forces whole-unit steps even on decimal strings when wholeUnitsOnly is enabled", () => {
+    expect(
+      computeAmountStep({
+        value: "12.49",
+        selectionStart: 5,
+        direction: 1,
+        wholeUnitsOnly: true,
+      }),
+    ).toMatchObject({ value: "13", minor: 1300, zone: "unit" });
+    expect(
+      computeAmountStep({
+        value: "12.50",
+        selectionStart: 5,
+        direction: -1,
+        shiftKey: true,
+        wholeUnitsOnly: true,
+      }),
+    ).toMatchObject({ value: "3", minor: 300, zone: "unit" });
+  });
 });

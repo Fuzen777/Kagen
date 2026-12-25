@@ -36,6 +36,8 @@ pub struct Settings {
     pub allowed_overdraft_minor: i64,
     pub renewals_count: usize,
     pub renewals_min_frequency: u32,
+    #[serde(default)]
+    pub whole_units_only: bool,
 }
 
 impl Default for Settings {
@@ -46,6 +48,7 @@ impl Default for Settings {
             allowed_overdraft_minor: 0,
             renewals_count: 6,
             renewals_min_frequency: 2,
+            whole_units_only: false,
         }
     }
 }

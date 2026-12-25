@@ -10,7 +10,7 @@ import type {
   OverridePatch,
   Template,
 } from "../types.ts";
-import { fmtMoney, inputToMinor, minorToInput, todayIso } from "../format.ts";
+import { exactMoneyTooltip, fmtMoney, inputToMinor, minorToInput, todayIso } from "../format.ts";
 import { CategoryIcon } from "../icons.tsx";
 import { AmountInput } from "./AmountInput.tsx";
 
@@ -19,6 +19,7 @@ export type EditScope = "this_period" | "forward" | "all_details";
 interface Props {
   open: boolean;
   currency: string;
+  wholeUnitsOnly?: boolean;
   activePeriodId: string;
   activePeriodLabel: string;
   categories: Category[];
@@ -49,6 +50,7 @@ interface Props {
 export function EntryModal({
   open,
   currency,
+  wholeUnitsOnly = false,
   activePeriodLabel,
   categories,
   templates,
@@ -88,7 +90,7 @@ export function EntryModal({
   );
   const [name, setName] = useState(editingOccurrence?.name ?? "");
   const [amount, setAmount] = useState(
-    editingOccurrence ? minorToInput(editingOccurrence.amountMinor) : "",
+    editingOccurrence ? minorToInput(editingOccurrence.amountMinor, wholeUnitsOnly) : "",
   );
   const [date, setDate] = useState(editingOccurrence?.date ?? todayIso());
   const [categoryId, setCategoryId] = useState(editingOccurrence?.categoryId ?? defaultCat);
@@ -133,7 +135,7 @@ export function EntryModal({
     setSchedule(tpl.schedule);
     setName(tpl.name);
     setCategoryId(tpl.categoryId);
-    setAmount(minorToInput(tpl.amountMinor));
+    setAmount(minorToInput(tpl.amountMinor, wholeUnitsOnly));
     if (tpl.frequencyMonths) setFrequencyMonths(String(tpl.frequencyMonths));
     if (tpl.totalMonths) setTotalMonths(String(tpl.totalMonths));
   };
@@ -264,7 +266,7 @@ export function EntryModal({
                 <option value="">Start Blank…</option>
                 {templates.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.name} ({(t.amountMinor / 100).toFixed(2)} {currency})
+                    {t.name} ({fmtMoney(t.amountMinor, currency, wholeUnitsOnly)})
                   </option>
                 ))}
               </select>
@@ -394,7 +396,7 @@ export function EntryModal({
                         ? "Initial"
                         : deltaMinor === 0
                         ? "No change"
-                        : `${deltaMinor > 0 ? "+" : "−"}${fmtMoney(Math.abs(deltaMinor), currency)}`;
+                        : `${deltaMinor > 0 ? "+" : "−"}${fmtMoney(Math.abs(deltaMinor), currency, wholeUnitsOnly)}`;
                     const deltaColor =
                       deltaMinor === null || deltaMinor === 0
                         ? "var(--kg-text-3)"
@@ -441,7 +443,9 @@ export function EntryModal({
 
                         <div className="shrink-0 text-right tabular-nums">
                           <div className="font-semibold text-[var(--kg-text-1)]">
-                            {fmtMoney(entry.amountMinor, currency)}
+                            <span data-tooltip={exactMoneyTooltip(entry.amountMinor, currency, wholeUnitsOnly)}>
+                              {fmtMoney(entry.amountMinor, currency, wholeUnitsOnly)}
+                            </span>
                           </div>
                           <div className="text-[11px]" style={{ color: deltaColor }}>
                             {deltaLabel}
@@ -535,8 +539,8 @@ export function EntryModal({
                   value={amount}
                   onChange={setAmount}
                   allowNegative={false}
+                  wholeUnitsOnly={wholeUnitsOnly}
                   autoFocus={focusAmount}
-                  placeholder="0.00"
                   className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm tabular-nums text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
                 />
               </div>

@@ -6,9 +6,15 @@ interface Props {
   points: BalancePoint[];
   overdraftLimitMinor: number;
   currency: string;
+  wholeUnitsOnly?: boolean;
 }
 
-export function BalanceCurve({ points, overdraftLimitMinor, currency }: Props) {
+export function BalanceCurve({
+  points,
+  overdraftLimitMinor,
+  currency,
+  wholeUnitsOnly = false,
+}: Props) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   if (points.length === 0) {
@@ -193,7 +199,7 @@ export function BalanceCurve({ points, overdraftLimitMinor, currency }: Props) {
                   : "var(--kg-red)",
             }}
           >
-            {fmtMoney(activePoint.balanceMinor, currency)}
+            {fmtMoney(activePoint.balanceMinor, currency, wholeUnitsOnly)}
           </div>
         </div>
       )}

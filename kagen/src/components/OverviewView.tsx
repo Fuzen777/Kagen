@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useContextMenu } from "@fuzen/ui/react";
 import { AlertTriangle, Plus } from "lucide-react";
 import type { OccurrenceView, PeriodSummary, RadarView } from "../types.ts";
-import { balanceTone, fmtMoney, inputToMinor, minorToInput } from "../format.ts";
+import { balanceTone, exactMoneyTooltip, fmtMoney, inputToMinor, minorToInput } from "../format.ts";
 import { CategoryIcon } from "../icons.tsx";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 import { AmountInput } from "./AmountInput.tsx";
@@ -12,6 +12,7 @@ interface Props {
   summary: PeriodSummary;
   radar: RadarView;
   currency: string;
+  wholeUnitsOnly?: boolean;
   checkinDismissed: boolean;
   onConfirmStartingBalance: (minor: number) => void;
   onDismissCheckin: () => void;
@@ -26,6 +27,7 @@ export function OverviewView({
   summary,
   radar,
   currency,
+  wholeUnitsOnly = false,
   checkinDismissed,
   onConfirmStartingBalance,
   onDismissCheckin,
@@ -36,7 +38,9 @@ export function OverviewView({
   const { openContextMenu } = useContextMenu();
   const [radarSeg, setRadarSeg] = useState<RadarSegment>("upcoming");
   const [editingStart, setEditingStart] = useState(false);
-  const [startDraft, setStartDraft] = useState(minorToInput(summary.suggestedStartingBalanceMinor));
+  const [startDraft, setStartDraft] = useState(
+    minorToInput(summary.suggestedStartingBalanceMinor, wholeUnitsOnly),
+  );
 
   const tone = balanceTone(summary.safeToSpendMinor, summary.overdraftLimitMinor);
   const showCheckin =
@@ -68,14 +72,18 @@ export function OverviewView({
                   onChange={setStartDraft}
                   ariaLabel={`Starting Balance (${currency})`}
                   allowNegative={true}
+                  wholeUnitsOnly={wholeUnitsOnly}
                   className="h-8 w-28 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-xs tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
                 />
               </div>
             ) : (
               <span className="text-[var(--kg-text-1)]">
                 New period check-in: confirm starting balance{" "}
-                <strong className="font-semibold tabular-nums">
-                  {fmtMoney(summary.suggestedStartingBalanceMinor, currency)}
+                <strong
+                  className="font-semibold tabular-nums"
+                  data-tooltip={exactMoneyTooltip(summary.suggestedStartingBalanceMinor, currency, wholeUnitsOnly)}
+                >
+                  {fmtMoney(summary.suggestedStartingBalanceMinor, currency, wholeUnitsOnly)}
                 </strong>
                 ?
               </span>
@@ -115,7 +123,7 @@ export function OverviewView({
                 <button
                   type="button"
                   onClick={() => {
-                    setStartDraft(minorToInput(summary.startingBalanceMinor));
+                    setStartDraft(minorToInput(summary.startingBalanceMinor, wholeUnitsOnly));
                     setEditingStart(true);
                   }}
                   className="kg-focus h-8 cursor-pointer rounded-md px-2.5 font-medium text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
@@ -152,16 +160,24 @@ export function OverviewView({
               className="text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl"
               style={{ color: tone.color }}
             >
-              {fmtMoney(summary.safeToSpendMinor, currency)}
+              <span data-tooltip={exactMoneyTooltip(summary.safeToSpendMinor, currency, wholeUnitsOnly)}>
+                {fmtMoney(summary.safeToSpendMinor, currency, wholeUnitsOnly)}
+              </span>
             </div>
             <p className="text-xs text-[var(--kg-text-2)] tabular-nums">
               As of Today:{" "}
-              <span className="font-medium text-[var(--kg-text-1)]">
-                {fmtMoney(summary.asOfTodayMinor, currency)}
+              <span
+                className="font-medium text-[var(--kg-text-1)]"
+                data-tooltip={exactMoneyTooltip(summary.asOfTodayMinor, currency, wholeUnitsOnly)}
+              >
+                {fmtMoney(summary.asOfTodayMinor, currency, wholeUnitsOnly)}
               </span>
               <span className="text-[var(--kg-text-3)]">
                 {" "}
-                · Overdraft Limit {fmtMoney(summary.overdraftLimitMinor, currency)}
+                · Overdraft Limit{" "}
+                <span data-tooltip={exactMoneyTooltip(summary.overdraftLimitMinor, currency, wholeUnitsOnly)}>
+                  {fmtMoney(summary.overdraftLimitMinor, currency, wholeUnitsOnly)}
+                </span>
               </span>
             </p>
           </div>
@@ -170,19 +186,25 @@ export function OverviewView({
             <div>
               <div className="text-[var(--kg-text-3)]">Start</div>
               <div className="mt-0.5 font-medium text-[var(--kg-text-1)]">
-                {fmtMoney(summary.startingBalanceMinor, currency)}
+                <span data-tooltip={exactMoneyTooltip(summary.startingBalanceMinor, currency, wholeUnitsOnly)}>
+                  {fmtMoney(summary.startingBalanceMinor, currency, wholeUnitsOnly)}
+                </span>
               </div>
             </div>
             <div>
               <div className="text-[var(--kg-text-3)]">Income</div>
               <div className="mt-0.5 font-medium text-[var(--kg-green)]">
-                {fmtMoney(summary.totalIncomeMinor, currency)}
+                <span data-tooltip={exactMoneyTooltip(summary.totalIncomeMinor, currency, wholeUnitsOnly)}>
+                  {fmtMoney(summary.totalIncomeMinor, currency, wholeUnitsOnly)}
+                </span>
               </div>
             </div>
             <div>
               <div className="text-[var(--kg-text-3)]">Planned</div>
               <div className="mt-0.5 font-medium text-[var(--kg-text-1)]">
-                {fmtMoney(summary.totalPlannedExpensesMinor, currency)}
+                <span data-tooltip={exactMoneyTooltip(summary.totalPlannedExpensesMinor, currency, wholeUnitsOnly)}>
+                  {fmtMoney(summary.totalPlannedExpensesMinor, currency, wholeUnitsOnly)}
+                </span>
               </div>
             </div>
           </div>
@@ -208,6 +230,7 @@ export function OverviewView({
             points={summary.balanceCurve}
             overdraftLimitMinor={summary.overdraftLimitMinor}
             currency={currency}
+            wholeUnitsOnly={wholeUnitsOnly}
           />
         )}
       </section>
@@ -266,8 +289,11 @@ export function OverviewView({
                           {Math.round(cat.sharePct)}%
                         </span>
                         <span style={{ color: deltaColor }}>{deltaLabel}</span>
-                        <span className="font-medium text-[var(--kg-text-1)]">
-                          {fmtMoney(cat.amountMinor, currency)}
+                        <span
+                          className="font-medium text-[var(--kg-text-1)]"
+                          data-tooltip={exactMoneyTooltip(cat.amountMinor, currency, wholeUnitsOnly)}
+                        >
+                          {fmtMoney(cat.amountMinor, currency, wholeUnitsOnly)}
                         </span>
                       </div>
                     </div>
@@ -351,9 +377,10 @@ export function OverviewView({
                           ? "text-[var(--kg-green)]"
                           : "text-[var(--kg-text-1)]"
                       }`}
+                      data-tooltip={exactMoneyTooltip(item.amountMinor, currency, wholeUnitsOnly)}
                     >
                       {item.kind === "income" ? "+" : "−"}
-                      {fmtMoney(item.amountMinor, currency)}
+                      {fmtMoney(item.amountMinor, currency, wholeUnitsOnly)}
                     </span>
                   </button>
                 </li>

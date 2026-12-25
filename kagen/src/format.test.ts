@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balanceTone, inputToMinor, minorToInput } from "./format.ts";
+import { balanceTone, exactMoneyTooltip, fmtMoney, inputToMinor, minorToInput } from "./format.ts";
 
 describe("format helpers", () => {
   it("converts decimal inputs to integer minor units", () => {
@@ -7,6 +7,18 @@ describe("format helpers", () => {
     expect(inputToMinor("12,50")).toBe(1250);
     expect(inputToMinor("")).toBe(0);
     expect(minorToInput(9500)).toBe("95.00");
+    expect(minorToInput(1249, true)).toBe("12");
+    expect(minorToInput(1250, true)).toBe("13");
+  });
+
+  it("rounds displayed amounts to nearest whole unit when wholeUnitsOnly is enabled", () => {
+    expect(fmtMoney(1249, "EUR", true)).toBe("€12");
+    expect(fmtMoney(1250, "EUR", true)).toBe("€13");
+    expect(fmtMoney(-1249, "EUR", true)).toBe("-€12");
+    expect(fmtMoney(-20, "EUR", true)).toBe("€0");
+    expect(exactMoneyTooltip(1249, "EUR", false)).toBeUndefined();
+    expect(exactMoneyTooltip(1200, "EUR", true)).toBeUndefined();
+    expect(exactMoneyTooltip(1249, "EUR", true)).toBe("Exact: €12.49");
   });
 
   it("classifies balance zones against allowed overdraft", () => {

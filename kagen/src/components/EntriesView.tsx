@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useContextMenu } from "@fuzen/ui/react";
 import { ArrowUpDown, Layers, List, Plus, Search } from "lucide-react";
 import type { Category, OccurrenceView, PeriodSummary } from "../types.ts";
-import { fmtMoney } from "../format.ts";
+import { exactMoneyTooltip, fmtMoney } from "../format.ts";
 import { CategoryIcon } from "../icons.tsx";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 
@@ -10,6 +10,7 @@ interface Props {
   summary: PeriodSummary;
   categories: Category[];
   currency: string;
+  wholeUnitsOnly?: boolean;
   groupByCategory: boolean;
   sortMode: string;
   onToggleGroup: (next: boolean) => void;
@@ -25,6 +26,7 @@ export function EntriesView({
   summary,
   categories,
   currency,
+  wholeUnitsOnly = false,
   groupByCategory,
   sortMode,
   onToggleGroup,
@@ -140,9 +142,10 @@ export function EntriesView({
           className={`shrink-0 text-sm font-semibold tabular-nums ${
             e.kind === "income" ? "text-[var(--kg-green)]" : "text-[var(--kg-text-1)]"
           }`}
+          data-tooltip={exactMoneyTooltip(e.amountMinor, currency, wholeUnitsOnly)}
         >
           {e.kind === "income" ? "+" : "−"}
-          {fmtMoney(e.amountMinor, currency)}
+          {fmtMoney(e.amountMinor, currency, wholeUnitsOnly)}
         </span>
       </button>
     );
@@ -289,8 +292,11 @@ export function EntriesView({
                     {cat?.name ?? catId}
                   </span>
                   <span className="flex-1 border-t border-[var(--kg-border)]" />
-                  <span className="tabular-nums text-[var(--kg-text-3)]">
-                    {fmtMoney(net, currency)}
+                  <span
+                    className="tabular-nums text-[var(--kg-text-3)]"
+                    data-tooltip={exactMoneyTooltip(net, currency, wholeUnitsOnly)}
+                  >
+                    {fmtMoney(net, currency, wholeUnitsOnly)}
                   </span>
                 </div>
                 <div className="space-y-1.5">{rows.map(renderRow)}</div>

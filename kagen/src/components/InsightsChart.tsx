@@ -5,9 +5,10 @@ import { fmtMoney } from "../format.ts";
 interface Props {
   points: InsightsPoint[];
   currency: string;
+  wholeUnitsOnly?: boolean;
 }
 
-export function InsightsChart({ points, currency }: Props) {
+export function InsightsChart({ points, currency, wholeUnitsOnly = false }: Props) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   if (points.length === 0) {
@@ -109,18 +110,18 @@ export function InsightsChart({ points, currency }: Props) {
           <div className="mb-1 font-semibold text-[var(--kg-text-1)]">{active.label}</div>
           <div className="flex justify-between gap-4 tabular-nums">
             <span className="text-[var(--kg-text-2)]">Income</span>
-            <span className="text-[var(--kg-green)]">{fmtMoney(active.incomeMinor, currency)}</span>
+            <span className="text-[var(--kg-green)]">{fmtMoney(active.incomeMinor, currency, wholeUnitsOnly)}</span>
           </div>
           <div className="flex justify-between gap-4 tabular-nums">
             <span className="text-[var(--kg-text-2)]">Expenses</span>
-            <span className="text-[var(--kg-red)]">{fmtMoney(active.expenseMinor, currency)}</span>
+            <span className="text-[var(--kg-red)]">{fmtMoney(active.expenseMinor, currency, wholeUnitsOnly)}</span>
           </div>
           <div className="mt-1 flex justify-between gap-4 border-t border-[var(--kg-border)] pt-1 tabular-nums">
             <span className="text-[var(--kg-text-2)]">Net</span>
             <span
               className={active.netMinor >= 0 ? "text-[var(--kg-green)]" : "text-[var(--kg-red)]"}
             >
-              {fmtMoney(active.netMinor, currency)}
+              {fmtMoney(active.netMinor, currency, wholeUnitsOnly)}
             </span>
           </div>
         </div>
