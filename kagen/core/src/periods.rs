@@ -1,6 +1,7 @@
 use crate::date::{LocalDate, clamped_date};
+use crate::merge::record_tombstone;
 use crate::model::{
-    Entry, EntrySchedule, KagenData, PeriodOverride, PeriodRecord, Tombstone, TombstoneEntity,
+    Entry, EntrySchedule, KagenData, PeriodOverride, PeriodRecord, TombstoneEntity,
 };
 use serde::{Deserialize, Serialize};
 
@@ -284,11 +285,7 @@ pub fn clear_entry_override(data: &mut KagenData, entry_id: &str, period_id: &st
     let id = PeriodOverride::make_id(entry_id, period_id);
     if let Some(pos) = data.period_overrides.iter().position(|o| o.id == id) {
         data.period_overrides.remove(pos);
-        data.tombstones.push(Tombstone {
-            id,
-            entity: TombstoneEntity::PeriodOverride,
-            deleted_at: now_ms,
-        });
+        record_tombstone(data, TombstoneEntity::PeriodOverride, id, now_ms);
     }
 }
 

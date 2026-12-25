@@ -5,15 +5,26 @@
   "title": "Lots of race conditions between sync and local, and often sync overrides local changes, even if local are more recent.",
   "description": "",
   "type": "bug",
-  "status": "pending",
+  "status": "review",
   "priority": 5,
   "labels": [],
   "order": 2000.0,
   "parent": null,
   "blocked_by": [],
-  "comments": [],
+  "comments": [
+    {
+      "id": "9b1eb33f-4dcf-402a-9147-6812f08619ee",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "Fixed all 6 local/sync race conditions in `Kagen v0.0.8`:\n- **Serialized local storage (`StoreState`)**: added `Mutex` around all local disk mutations, unique per-write temp filenames (`kagen-data.<uuid>.tmp`), and a monotonic `local_revision` counter.\n- **Single-flight self-healing Drive sync**: added async `Mutex` so only one sync runs at a time; downloads Drive files *before* acquiring the local lock to read the freshest local snapshot; runs up to 2 passes if a local edit lands during upload; sorts matches by `modifiedTime desc`, folds duplicate `kagen-data.json` files, and deletes redundant copies.\n- **Clock-skew-proof causal timestamps**: `next_timestamp` uses `max(wall_now_ms, max_data_timestamp + 1)` across all local mutations so edits made on a slower-clock device still beat remote copies.\n- **Reset & Import tombstones**: `build_reset_data` and `build_import_data` emit tombstones and fresh timestamps so Drive sync honors resets and backup imports instead of resurrecting old data; `record_tombstone` deduplicates tombstones.\n- **Frontend sync queue & stale guards**: added single-flight queue coalescing follow-up edits, `localMutationSeqRef` stale-response discard, `projSeqRef` out-of-order dashboard/insights guard, live `periodIdRef` (no period yanking during sync), `apply_period_starting_balance` returning full `KagenData`, and `SettingsView` keying on settings values.\n- **Sync cadence**: changed background poll to `30s` (paused while idle, modal open, or debounced save pending) plus immediate pull on window focus/visibility return (`>3s` since last sync).\n\nVerification:\n- `Scripts\\Check.cmd` passed (`fmt`, `clippy -D warnings`, **24/24** Rust tests incl. 4 new sync/clock-skew/reset/import tests, **6/6** frontend tests).\n- `Scripts\\Kagen - Build-Portable.cmd` built and launched `D:\\Apps\\Fuzen\\Kagen\\Kagen.exe`.\n- `Scripts\\Build-Android.cmd` built, zipaligned, signed, and verified `D:\\Apps\\Fuzen\\Kagen\\Kagen-v0.0.8-arm64.apk` and `D:\\Apps\\Fuzen\\Kagen\\Kagen-android.apk`.",
+      "created_at": "2026-12-25T11:42:17Z",
+      "updated_at": "2026-12-25T11:42:17Z"
+    }
+  ],
   "template": "bug",
+  "review_since": "2026-12-25T11:42:17Z",
+  "changelog_entry": "**Sync & Local Race Fixes** - Serialized local storage and Google Drive sync, prevented stale remote merges or clock skew from overwriting recent local edits, self-healed duplicate Drive files, and made resets and imports propagate cleanly.",
   "created_at": "2026-12-25T11:25:02Z",
-  "updated_at": "2026-12-25T11:25:02Z",
+  "updated_at": "2026-12-25T11:42:17Z",
   "closed_at": null
 }

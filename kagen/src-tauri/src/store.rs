@@ -1,7 +1,8 @@
-use kagen_core::merge::merge_data;
-use kagen_core::model::{
-    Category, Entry, KagenData, PeriodRecord, Template, Tombstone, TombstoneEntity,
+use kagen_core::merge::{
+    build_import_data, build_reset_data, max_data_timestamp, merge_data, next_timestamp,
+    record_tombstone,
 };
+use kagen_core::model::{Category, Entry, KagenData, Template, TombstoneEntity};
 use kagen_core::periods::{
     EntryPatch, OverridePatch, clear_entry_override, edit_entry_forward, edit_series_details,
     ensure_period_record, next_series_version, nudge_period_start, period_by_id,
@@ -13,10 +14,10 @@ use kagen_core::projections::{
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::AppHandle;
-use tauri::Manager;
+use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
 
 const DATA_FILE_NAME: &str = "kagen-data.json";
@@ -24,6 +25,48 @@ const BACKUP_FILE_NAME: &str = "kagen-data.backup.json";
 const DRIVE_FILE_NAME: &str = "kagen-data.json";
 const DRIVE_API: &str = "https://www.googleapis.com/drive/v3";
 const DRIVE_UPLOAD: &str = "https://www.googleapis.com/upload/drive/v3";
+
+/// Serializes all local JSON mutations and guarantees at most one Google Drive sync runs at a time.
+#[derive(Default)]
+pub struct StoreState {
+    local_lock: std::sync::Mutex<()>,
+    local_revision: AtomicU64,
+    sync_lock: tokio::sync::Mutex<()>,
+}
+
+impl StoreState {
+    fn lock_local(&self) -> Result<std::sync::MutexGuard<'_, ()>, String> {
+        self.local_lock
+            .lock()
+            .map_err(|_| "Local store lock poisoned".to_string())
+    }
+
+    fn read_snapshot(&self, app: &AppHandle) -> Result<(KagenData, u64), String> {
+        let _guard = self.lock_local()?;
+        let data = read_local(app)?;
+        let rev = self.local_revision.load(Ordering::SeqCst);
+        Ok((data, rev))
+    }
+
+    fn mutate_local<R>(
+        &self,
+        app: &AppHandle,
+        f: impl FnOnce(&mut KagenData, u64) -> Result<(bool, R), String>,
+    ) -> Result<(KagenData, u64, R), String> {
+        let _guard = self.lock_local()?;
+        let mut data = read_local(app)?;
+        let ts = next_timestamp(&data, now_ms());
+        let (dirty, out) = f(&mut data, ts)?;
+        if dirty {
+            write_local(app, &data)?;
+            let rev = self.local_revision.fetch_add(1, Ordering::SeqCst) + 1;
+            Ok((data, rev, out))
+        } else {
+            let rev = self.local_revision.load(Ordering::SeqCst);
+            Ok((data, rev, out))
+        }
+    }
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,15 +83,17 @@ pub struct SyncResult {
     pub data: KagenData,
     pub synced_at_ms: u64,
     pub created_remote: bool,
+    pub local_revision: u64,
+    pub changed_local: bool,
 }
 
 #[derive(Debug, Deserialize)]
 struct DriveListResp {
-    files: Option<Vec<DriveFileId>>,
+    files: Option<Vec<DriveFileMeta>>,
 }
 
 #[derive(Debug, Deserialize)]
-struct DriveFileId {
+struct DriveFileMeta {
     id: String,
 }
 
@@ -89,19 +134,30 @@ fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-fn atomic_write_json(path: &PathBuf, value: &KagenData) -> Result<(), String> {
-    let tmp = path.with_extension("json.tmp");
+fn atomic_write_json(path: &Path, value: &KagenData) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Failed to resolve data file directory".to_string())?;
+    let tmp = parent.join(format!("kagen-data.{}.tmp", Uuid::new_v4().simple()));
     let bytes = serde_json::to_vec_pretty(value)
         .map_err(|err| format!("Failed to serialize Kagen data: {err}"))?;
-    let mut file =
-        fs::File::create(&tmp).map_err(|err| format!("Failed to create temp data file: {err}"))?;
-    file.write_all(&bytes)
-        .map_err(|err| format!("Failed to write temp data file: {err}"))?;
-    file.sync_all()
-        .map_err(|err| format!("Failed to flush temp data file: {err}"))?;
-    drop(file);
-    fs::rename(&tmp, path).map_err(|err| format!("Failed to finalize data file: {err}"))?;
-    Ok(())
+
+    let write_res = (|| -> Result<(), String> {
+        let mut file = fs::File::create(&tmp)
+            .map_err(|err| format!("Failed to create temp data file: {err}"))?;
+        file.write_all(&bytes)
+            .map_err(|err| format!("Failed to write temp data file: {err}"))?;
+        file.sync_all()
+            .map_err(|err| format!("Failed to flush temp data file: {err}"))?;
+        drop(file);
+        fs::rename(&tmp, path).map_err(|err| format!("Failed to finalize data file: {err}"))?;
+        Ok(())
+    })();
+
+    if write_res.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    write_res
 }
 
 fn read_local(app: &AppHandle) -> Result<KagenData, String> {
@@ -138,17 +194,18 @@ fn drive_http() -> Result<reqwest::Client, String> {
         .map_err(|err| format!("Failed to build HTTP client: {err}"))
 }
 
-async fn find_drive_file_id(
+async fn list_drive_files(
     client: &reqwest::Client,
     token: &str,
-) -> Result<Option<String>, String> {
+) -> Result<Vec<DriveFileMeta>, String> {
     let res = client
         .get(format!("{DRIVE_API}/files"))
         .query(&[
             ("spaces", "appDataFolder"),
-            ("q", &format!("name='{DRIVE_FILE_NAME}'")),
-            ("fields", "files(id)"),
-            ("pageSize", "10"),
+            ("q", &format!("name='{DRIVE_FILE_NAME}' and trashed=false")),
+            ("orderBy", "modifiedTime desc"),
+            ("fields", "files(id,modifiedTime)"),
+            ("pageSize", "50"),
         ])
         .bearer_auth(token)
         .send()
@@ -165,10 +222,7 @@ async fn find_drive_file_id(
         .json::<DriveListResp>()
         .await
         .map_err(|err| format!("Failed to parse Drive lookup response: {err}"))?;
-    Ok(list
-        .files
-        .and_then(|mut f| f.drain(..).next())
-        .map(|f| f.id))
+    Ok(list.files.unwrap_or_default())
 }
 
 async fn download_drive_data(
@@ -203,7 +257,7 @@ async fn upload_drive_data(
     token: &str,
     existing_id: Option<&str>,
     data: &KagenData,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let json = serde_json::to_string(data)
         .map_err(|err| format!("Failed to serialize data for Drive: {err}"))?;
 
@@ -222,7 +276,7 @@ async fn upload_drive_data(
             let body = res.text().await.unwrap_or_default();
             return Err(format!("Drive update failed (HTTP {status}): {body}"));
         }
-        return Ok(());
+        return Ok(file_id.to_string());
     }
 
     // Create new multipart file strictly named `kagen-data.json` inside `appDataFolder`.
@@ -238,7 +292,7 @@ async fn upload_drive_data(
 
     let res = client
         .post(format!("{DRIVE_UPLOAD}/files"))
-        .query(&[("uploadType", "multipart")])
+        .query(&[("uploadType", "multipart"), ("fields", "id")])
         .header(
             "Content-Type",
             format!("multipart/related; boundary={boundary}"),
@@ -253,19 +307,49 @@ async fn upload_drive_data(
         let body = res.text().await.unwrap_or_default();
         return Err(format!("Drive create failed (HTTP {status}): {body}"));
     }
+    let created = res
+        .json::<DriveFileMeta>()
+        .await
+        .map_err(|err| format!("Failed to parse Drive create response: {err}"))?;
+    Ok(created.id)
+}
+
+async fn delete_drive_file(
+    client: &reqwest::Client,
+    token: &str,
+    file_id: &str,
+) -> Result<(), String> {
+    let res = client
+        .delete(format!("{DRIVE_API}/files/{file_id}"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|err| format!("Drive delete failed: {err}"))?;
+    let status = res.status();
+    if !status.is_success() && status != reqwest::StatusCode::NOT_FOUND {
+        let body = res.text().await.unwrap_or_default();
+        return Err(format!("Drive delete failed (HTTP {status}): {body}"));
+    }
     Ok(())
 }
 
 // ── Tauri Commands ───────────────────────────────────────────────────────────
 
 #[tauri::command]
-pub fn load_kagen_data(app: AppHandle) -> Result<KagenData, String> {
-    read_local(&app)
+pub fn load_kagen_data(app: AppHandle, store: State<'_, StoreState>) -> Result<KagenData, String> {
+    let (data, _) = store.read_snapshot(&app)?;
+    Ok(data)
 }
 
 #[tauri::command]
-pub fn save_kagen_data(app: AppHandle, data: KagenData) -> Result<KagenData, String> {
+pub fn save_kagen_data(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    data: KagenData,
+) -> Result<KagenData, String> {
+    let _guard = store.lock_local()?;
     write_local(&app, &data)?;
+    store.local_revision.fetch_add(1, Ordering::SeqCst);
     Ok(data)
 }
 
@@ -298,367 +382,494 @@ pub fn compute_insights_view(
 }
 
 #[tauri::command]
-pub fn upsert_entry(app: AppHandle, mut entry: Entry) -> Result<KagenData, String> {
-    let mut data = read_local(&app)?;
-    let ts = now_ms();
-    if entry.id.trim().is_empty() {
-        if entry.series_id.trim().is_empty() {
-            let base = loop {
-                let candidate = short_series_id(&Uuid::new_v4().to_string());
-                let exists = data
-                    .entries
-                    .iter()
-                    .any(|e| e.series_id == candidate || e.id == format!("{candidate}-1"));
-                if !exists {
-                    break candidate;
-                }
-            };
-            entry.series_id = base.clone();
-            entry.series_version = 1;
-            entry.id = format!("{base}-1");
-        } else {
-            let (ver, next_id) = next_series_version(&data, &entry.series_id);
-            entry.series_version = ver;
-            entry.id = next_id;
+pub fn upsert_entry(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    mut entry: Entry,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        if entry.id.trim().is_empty() {
+            if entry.series_id.trim().is_empty() {
+                let base = loop {
+                    let candidate = short_series_id(&Uuid::new_v4().to_string());
+                    let exists = data
+                        .entries
+                        .iter()
+                        .any(|e| e.series_id == candidate || e.id == format!("{candidate}-1"));
+                    if !exists {
+                        break candidate;
+                    }
+                };
+                entry.series_id = base.clone();
+                entry.series_version = 1;
+                entry.id = format!("{base}-1");
+            } else {
+                let (ver, next_id) = next_series_version(data, &entry.series_id);
+                entry.series_version = ver;
+                entry.id = next_id;
+            }
+        } else if entry.series_id.trim().is_empty() {
+            entry.series_id = entry.id.clone();
         }
-    } else if entry.series_id.trim().is_empty() {
-        entry.series_id = entry.id.clone();
-    }
-    entry.series_version = entry.series_version.max(1);
-    entry.updated_at = ts;
+        entry.series_version = entry.series_version.max(1);
+        entry.updated_at = ts;
 
-    if let Some(pos) = data.entries.iter().position(|e| e.id == entry.id) {
-        data.entries[pos] = entry;
-    } else {
-        data.entries.push(entry);
-    }
-    write_local(&app, &data)?;
+        if let Some(pos) = data.entries.iter().position(|e| e.id == entry.id) {
+            data.entries[pos] = entry;
+        } else {
+            data.entries.push(entry);
+        }
+        Ok((true, ()))
+    })?;
     Ok(data)
 }
 
 #[tauri::command]
-pub fn delete_entry(app: AppHandle, entry_id: String) -> Result<KagenData, String> {
-    let mut data = read_local(&app)?;
-    let ts = now_ms();
-    if let Some(pos) = data.entries.iter().position(|e| e.id == entry_id) {
-        data.entries.remove(pos);
-        data.tombstones.push(Tombstone {
-            id: entry_id,
-            entity: TombstoneEntity::Entry,
-            deleted_at: ts,
+pub fn delete_entry(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    entry_id: String,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        if let Some(pos) = data.entries.iter().position(|e| e.id == entry_id) {
+            data.entries.remove(pos);
+            record_tombstone(data, TombstoneEntity::Entry, entry_id, ts);
+            Ok((true, ()))
+        } else {
+            Ok((false, ()))
+        }
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn delete_series(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    series_id: String,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        let mut removed_ids = Vec::new();
+        data.entries.retain(|entry| {
+            if entry.series_id == series_id {
+                removed_ids.push(entry.id.clone());
+                false
+            } else {
+                true
+            }
         });
-        write_local(&app, &data)?;
-    }
-    Ok(data)
-}
-
-#[tauri::command]
-pub fn delete_series(app: AppHandle, series_id: String) -> Result<KagenData, String> {
-    let mut data = read_local(&app)?;
-    let ts = now_ms();
-    let mut removed_ids = Vec::new();
-    data.entries.retain(|entry| {
-        if entry.series_id == series_id {
-            removed_ids.push(entry.id.clone());
-            false
-        } else {
-            true
+        if removed_ids.is_empty() {
+            return Ok((false, ()));
         }
-    });
-    if !removed_ids.is_empty() {
         for id in removed_ids {
-            data.tombstones.push(Tombstone {
-                id,
-                entity: TombstoneEntity::Entry,
-                deleted_at: ts,
-            });
+            record_tombstone(data, TombstoneEntity::Entry, id, ts);
         }
-        write_local(&app, &data)?;
-    }
+        Ok((true, ()))
+    })?;
     Ok(data)
 }
 
 #[tauri::command]
 pub fn apply_entry_override(
     app: AppHandle,
+    store: State<'_, StoreState>,
     entry_id: String,
     period_id: String,
     patch: OverridePatch,
 ) -> Result<KagenData, String> {
-    let mut data = read_local(&app)?;
-    set_entry_override(&mut data, &entry_id, &period_id, patch, now_ms())?;
-    write_local(&app, &data)?;
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        set_entry_override(data, &entry_id, &period_id, patch, ts)?;
+        Ok((true, ()))
+    })?;
     Ok(data)
 }
 
 #[tauri::command]
 pub fn remove_entry_override(
     app: AppHandle,
+    store: State<'_, StoreState>,
     entry_id: String,
     period_id: String,
 ) -> Result<KagenData, String> {
-    let mut data = read_local(&app)?;
-    clear_entry_override(&mut data, &entry_id, &period_id, now_ms());
-    write_local(&app, &data)?;
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        let before = data.period_overrides.len();
+        clear_entry_override(data, &entry_id, &period_id, ts);
+        Ok((data.period_overrides.len() != before, ()))
+    })?;
     Ok(data)
 }
 
 #[tauri::command]
 pub fn apply_edit_forward(
     app: AppHandle,
+    store: State<'_, StoreState>,
     entry_id: String,
     from_period_id: String,
     patch: EntryPatch,
 ) -> Result<KagenData, String> {
-    let mut data = read_local(&app)?;
-    edit_entry_forward(
-        &mut data,
-        &entry_id,
-        &from_period_id,
-        patch,
-        String::new(),
-        now_ms(),
-    )?;
-    write_local(&app, &data)?;
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        edit_entry_forward(data, &entry_id, &from_period_id, patch, String::new(), ts)?;
+        Ok((true, ()))
+    })?;
     Ok(data)
 }
 
 #[tauri::command]
 pub fn apply_series_details(
     app: AppHandle,
+    store: State<'_, StoreState>,
     series_id: String,
     name: Option<String>,
     category_id: Option<String>,
 ) -> Result<KagenData, String> {
-    let mut data = read_local(&app)?;
-    edit_series_details(&mut data, &series_id, name, category_id, now_ms());
-    write_local(&app, &data)?;
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        let updated = edit_series_details(data, &series_id, name, category_id, ts);
+        Ok((updated > 0, ()))
+    })?;
     Ok(data)
 }
 
 #[tauri::command]
 pub fn apply_default_start_day(
     app: AppHandle,
+    store: State<'_, StoreState>,
     today_str: String,
     new_start_day: u8,
 ) -> Result<KagenData, String> {
-    let mut data = read_local(&app)?;
-    update_default_start_day(&mut data, &today_str, new_start_day, now_ms())?;
-    write_local(&app, &data)?;
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        update_default_start_day(data, &today_str, new_start_day, ts)?;
+        Ok((true, ()))
+    })?;
     Ok(data)
 }
 
 #[tauri::command]
 pub fn apply_nudge_period_start(
     app: AppHandle,
+    store: State<'_, StoreState>,
     period_id: String,
     new_start_str: String,
 ) -> Result<KagenData, String> {
-    let mut data = read_local(&app)?;
-    nudge_period_start(&mut data, &period_id, &new_start_str, now_ms())?;
-    write_local(&app, &data)?;
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        nudge_period_start(data, &period_id, &new_start_str, ts)?;
+        Ok((true, ()))
+    })?;
     Ok(data)
 }
 
 #[tauri::command]
 pub fn apply_period_starting_balance(
     app: AppHandle,
+    store: State<'_, StoreState>,
     period_id: String,
     starting_balance_minor: Option<i64>,
     confirmed: bool,
-) -> Result<PeriodRecord, String> {
-    let mut data = read_local(&app)?;
-    let ts = now_ms();
-    let rec = ensure_period_record(&mut data, &period_id, ts)?;
-    rec.starting_balance_minor = starting_balance_minor;
-    rec.starting_balance_confirmed = confirmed;
-    rec.updated_at = ts;
-    let out = rec.clone();
-    write_local(&app, &data)?;
-    Ok(out)
-}
-
-#[tauri::command]
-pub fn upsert_category(app: AppHandle, mut category: Category) -> Result<KagenData, String> {
-    let mut data = read_local(&app)?;
-    if category.id.trim().is_empty() {
-        category.id = Uuid::new_v4().to_string();
-    }
-    category.updated_at = now_ms();
-    if let Some(pos) = data.categories.iter().position(|c| c.id == category.id) {
-        data.categories[pos] = category;
-    } else {
-        data.categories.push(category);
-    }
-    data.categories.sort_by(|a, b| {
-        a.sort_order
-            .cmp(&b.sort_order)
-            .then_with(|| a.id.cmp(&b.id))
-    });
-    write_local(&app, &data)?;
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        let rec = ensure_period_record(data, &period_id, ts)?;
+        rec.starting_balance_minor = starting_balance_minor;
+        rec.starting_balance_confirmed = confirmed;
+        rec.updated_at = ts;
+        Ok((true, ()))
+    })?;
     Ok(data)
 }
 
 #[tauri::command]
-pub fn reorder_categories(app: AppHandle, ordered_ids: Vec<String>) -> Result<KagenData, String> {
-    let mut data = read_local(&app)?;
-    let ts = now_ms();
-    for (idx, id) in ordered_ids.iter().enumerate() {
-        if let Some(cat) = data.categories.iter_mut().find(|c| &c.id == id) {
-            cat.sort_order = idx as u32;
-            cat.updated_at = ts;
+pub fn upsert_category(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    mut category: Category,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        if category.id.trim().is_empty() {
+            category.id = Uuid::new_v4().to_string();
         }
-    }
-    data.categories.sort_by(|a, b| {
-        a.sort_order
-            .cmp(&b.sort_order)
-            .then_with(|| a.id.cmp(&b.id))
-    });
-    write_local(&app, &data)?;
-    Ok(data)
-}
-
-#[tauri::command]
-pub fn upsert_template(app: AppHandle, mut template: Template) -> Result<KagenData, String> {
-    let mut data = read_local(&app)?;
-    if template.id.trim().is_empty() {
-        template.id = Uuid::new_v4().to_string();
-    }
-    template.updated_at = now_ms();
-    if let Some(pos) = data.templates.iter().position(|t| t.id == template.id) {
-        data.templates[pos] = template;
-    } else {
-        data.templates.push(template);
-    }
-    write_local(&app, &data)?;
-    Ok(data)
-}
-
-#[tauri::command]
-pub fn delete_template(app: AppHandle, template_id: String) -> Result<KagenData, String> {
-    let mut data = read_local(&app)?;
-    let ts = now_ms();
-    if let Some(pos) = data.templates.iter().position(|t| t.id == template_id) {
-        data.templates.remove(pos);
-        data.tombstones.push(Tombstone {
-            id: template_id,
-            entity: TombstoneEntity::Template,
-            deleted_at: ts,
+        category.updated_at = ts;
+        if let Some(pos) = data.categories.iter().position(|c| c.id == category.id) {
+            data.categories[pos] = category;
+        } else {
+            data.categories.push(category);
+        }
+        data.categories.sort_by(|a, b| {
+            a.sort_order
+                .cmp(&b.sort_order)
+                .then_with(|| a.id.cmp(&b.id))
         });
-        write_local(&app, &data)?;
-    }
+        Ok((true, ()))
+    })?;
     Ok(data)
 }
 
 #[tauri::command]
-pub fn save_settings_patch(app: AppHandle, patch: SettingsPatch) -> Result<KagenData, String> {
-    let mut data = read_local(&app)?;
-    let ts = now_ms();
-    if let Some(currency) = patch.currency {
-        data.settings.currency = currency.trim().to_uppercase();
-        data.settings_timestamps.insert("currency".into(), ts);
-    }
-    if let Some(overdraft) = patch.allowed_overdraft_minor {
-        data.settings.allowed_overdraft_minor = overdraft;
-        data.settings_timestamps
-            .insert("allowedOverdraftMinor".into(), ts);
-    }
-    if let Some(count) = patch.renewals_count {
-        data.settings.renewals_count = count.clamp(1, 30);
-        data.settings_timestamps.insert("renewalsCount".into(), ts);
-    }
-    if let Some(freq) = patch.renewals_min_frequency {
-        data.settings.renewals_min_frequency = freq.clamp(2, 24);
-        data.settings_timestamps
-            .insert("renewalsMinFrequency".into(), ts);
-    }
-    write_local(&app, &data)?;
-    Ok(data)
-}
-
-#[tauri::command]
-pub fn save_ui_state_patch(app: AppHandle, patch: UiStatePatch) -> Result<KagenData, String> {
-    let mut data = read_local(&app)?;
-    let ts = now_ms();
-    if let Some(v) = patch.insights_exclude_empty {
-        data.ui_state.insights_exclude_empty = v;
-        data.ui_state_timestamps
-            .insert("insightsExcludeEmpty".into(), ts);
-    }
-    if let Some(v) = patch.insights_min_entries {
-        data.ui_state.insights_min_entries = v;
-        data.ui_state_timestamps
-            .insert("insightsMinEntries".into(), ts);
-    }
-    if let Some(v) = patch.insights_start_period {
-        data.ui_state.insights_start_period = v;
-        data.ui_state_timestamps
-            .insert("insightsStartPeriod".into(), ts);
-    }
-    if let Some(v) = patch.balance_prompt_dismissed_period {
-        data.ui_state.balance_prompt_dismissed_period = v;
-        data.ui_state_timestamps
-            .insert("balancePromptDismissedPeriod".into(), ts);
-    }
-    if let Some(v) = patch.entries_group_by_category {
-        data.ui_state.entries_group_by_category = v;
-        data.ui_state_timestamps
-            .insert("entriesGroupByCategory".into(), ts);
-    }
-    if let Some(v) = patch.entries_sort {
-        data.ui_state.entries_sort = v;
-        data.ui_state_timestamps.insert("entriesSort".into(), ts);
-    }
-    write_local(&app, &data)?;
-    Ok(data)
-}
-
-#[tauri::command]
-pub async fn sync_drive_data(app: AppHandle) -> Result<SyncResult, String> {
-    let token = crate::oauth::valid_access_token(&app).await?;
-    let local = read_local(&app)?;
-    let client = drive_http()?;
-    let file_id = find_drive_file_id(&client, &token).await?;
-    let ts = now_ms();
-
-    let (merged, created_remote) = match file_id {
-        Some(ref id) => {
-            let remote = download_drive_data(&client, &token, id).await?;
-            (merge_data(&local, &remote, ts), false)
+pub fn reorder_categories(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    ordered_ids: Vec<String>,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        for (idx, id) in ordered_ids.iter().enumerate() {
+            if let Some(cat) = data.categories.iter_mut().find(|c| &c.id == id) {
+                cat.sort_order = idx as u32;
+                cat.updated_at = ts;
+            }
         }
-        None => (local, true),
-    };
+        data.categories.sort_by(|a, b| {
+            a.sort_order
+                .cmp(&b.sort_order)
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        Ok((true, ()))
+    })?;
+    Ok(data)
+}
 
-    write_local(&app, &merged)?;
-    upload_drive_data(&client, &token, file_id.as_deref(), &merged).await?;
+#[tauri::command]
+pub fn upsert_template(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    mut template: Template,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        if template.id.trim().is_empty() {
+            template.id = Uuid::new_v4().to_string();
+        }
+        template.updated_at = ts;
+        if let Some(pos) = data.templates.iter().position(|t| t.id == template.id) {
+            data.templates[pos] = template;
+        } else {
+            data.templates.push(template);
+        }
+        Ok((true, ()))
+    })?;
+    Ok(data)
+}
 
+#[tauri::command]
+pub fn delete_template(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    template_id: String,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        if let Some(pos) = data.templates.iter().position(|t| t.id == template_id) {
+            data.templates.remove(pos);
+            record_tombstone(data, TombstoneEntity::Template, template_id, ts);
+            Ok((true, ()))
+        } else {
+            Ok((false, ()))
+        }
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn save_settings_patch(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    patch: SettingsPatch,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        let mut dirty = false;
+        if let Some(currency) = patch.currency {
+            data.settings.currency = currency.trim().to_uppercase();
+            data.settings_timestamps.insert("currency".into(), ts);
+            dirty = true;
+        }
+        if let Some(overdraft) = patch.allowed_overdraft_minor {
+            data.settings.allowed_overdraft_minor = overdraft;
+            data.settings_timestamps
+                .insert("allowedOverdraftMinor".into(), ts);
+            dirty = true;
+        }
+        if let Some(count) = patch.renewals_count {
+            data.settings.renewals_count = count.clamp(1, 30);
+            data.settings_timestamps.insert("renewalsCount".into(), ts);
+            dirty = true;
+        }
+        if let Some(freq) = patch.renewals_min_frequency {
+            data.settings.renewals_min_frequency = freq.clamp(2, 24);
+            data.settings_timestamps
+                .insert("renewalsMinFrequency".into(), ts);
+            dirty = true;
+        }
+        Ok((dirty, ()))
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn save_ui_state_patch(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    patch: UiStatePatch,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        let mut dirty = false;
+        if let Some(v) = patch.insights_exclude_empty {
+            data.ui_state.insights_exclude_empty = v;
+            data.ui_state_timestamps
+                .insert("insightsExcludeEmpty".into(), ts);
+            dirty = true;
+        }
+        if let Some(v) = patch.insights_min_entries {
+            data.ui_state.insights_min_entries = v;
+            data.ui_state_timestamps
+                .insert("insightsMinEntries".into(), ts);
+            dirty = true;
+        }
+        if let Some(v) = patch.insights_start_period {
+            data.ui_state.insights_start_period = v;
+            data.ui_state_timestamps
+                .insert("insightsStartPeriod".into(), ts);
+            dirty = true;
+        }
+        if let Some(v) = patch.balance_prompt_dismissed_period {
+            data.ui_state.balance_prompt_dismissed_period = v;
+            data.ui_state_timestamps
+                .insert("balancePromptDismissedPeriod".into(), ts);
+            dirty = true;
+        }
+        if let Some(v) = patch.entries_group_by_category {
+            data.ui_state.entries_group_by_category = v;
+            data.ui_state_timestamps
+                .insert("entriesGroupByCategory".into(), ts);
+            dirty = true;
+        }
+        if let Some(v) = patch.entries_sort {
+            data.ui_state.entries_sort = v;
+            data.ui_state_timestamps.insert("entriesSort".into(), ts);
+            dirty = true;
+        }
+        Ok((dirty, ()))
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
+pub async fn sync_drive_data(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+) -> Result<SyncResult, String> {
+    // Serialize all Drive syncs so an older overlapping request can never overwrite a newer one.
+    let _sync_guard = store.sync_lock.lock().await;
+
+    let token = crate::oauth::valid_access_token(&app).await?;
+    let client = drive_http()?;
+    let remote_files = list_drive_files(&client, &token).await?;
+
+    let mut primary_id: Option<String> = None;
+    let mut primary_remote: Option<KagenData> = None;
+    let mut remote_folded: Option<KagenData> = None;
+    let mut duplicate_ids: Vec<String> = Vec::new();
+
+    // Download newest file first; if duplicate kagen-data.json files exist, fold all of them.
+    for meta in remote_files {
+        let downloaded = download_drive_data(&client, &token, &meta.id).await?;
+        if primary_id.is_none() {
+            primary_id = Some(meta.id);
+            primary_remote = Some(downloaded.clone());
+            remote_folded = Some(downloaded);
+        } else {
+            duplicate_ids.push(meta.id);
+            let ts = now_ms()
+                .max(remote_folded.as_ref().map(max_data_timestamp).unwrap_or(0))
+                .max(max_data_timestamp(&downloaded));
+            remote_folded = Some(merge_data(remote_folded.as_ref().unwrap(), &downloaded, ts));
+        }
+    }
+
+    let mut created_remote = false;
+    let mut any_local_change = false;
+
+    // Fresh-read merge loop (up to 2 passes): if a local edit lands during Drive upload,
+    // immediately merge and upload the fresh local copy instead of clobbering it.
+    for _ in 0..2 {
+        let (merged, rev_after_merge, needs_upload) = {
+            let _local_guard = store.lock_local()?;
+            let local = read_local(&app)?;
+            let merge_ts = now_ms()
+                .max(max_data_timestamp(&local))
+                .max(remote_folded.as_ref().map(max_data_timestamp).unwrap_or(0));
+            let merged = match &remote_folded {
+                Some(remote) => merge_data(&local, remote, merge_ts),
+                None => local.clone(),
+            };
+            if merged != local {
+                write_local(&app, &merged)?;
+                store.local_revision.fetch_add(1, Ordering::SeqCst);
+                any_local_change = true;
+            }
+            let rev = store.local_revision.load(Ordering::SeqCst);
+            let needs_upload = primary_id.is_none()
+                || !duplicate_ids.is_empty()
+                || primary_remote.as_ref() != Some(&merged);
+            (merged, rev, needs_upload)
+        };
+
+        if needs_upload {
+            let was_new = primary_id.is_none();
+            let file_id =
+                upload_drive_data(&client, &token, primary_id.as_deref(), &merged).await?;
+            primary_id = Some(file_id);
+            if was_new {
+                created_remote = true;
+            }
+
+            // Best-effort cleanup of duplicate Drive files after primary holds the folded merge.
+            for dup_id in duplicate_ids.drain(..) {
+                let _ = delete_drive_file(&client, &token, &dup_id).await;
+            }
+            primary_remote = Some(merged.clone());
+            remote_folded = Some(merged);
+        }
+
+        if store.local_revision.load(Ordering::SeqCst) == rev_after_merge {
+            break;
+        }
+    }
+
+    let (final_data, final_rev) = store.read_snapshot(&app)?;
     Ok(SyncResult {
-        data: merged,
-        synced_at_ms: ts,
+        data: final_data,
+        synced_at_ms: now_ms(),
         created_remote,
+        local_revision: final_rev,
+        changed_local: any_local_change,
     })
 }
 
 #[tauri::command]
-pub fn export_backup_json(app: AppHandle) -> Result<String, String> {
-    let data = read_local(&app)?;
+pub fn export_backup_json(app: AppHandle, store: State<'_, StoreState>) -> Result<String, String> {
+    let (data, _) = store.read_snapshot(&app)?;
     serde_json::to_string_pretty(&data)
         .map_err(|err| format!("Failed to serialize backup JSON: {err}"))
 }
 
 #[tauri::command]
-pub fn import_backup_json(app: AppHandle, json_str: String) -> Result<KagenData, String> {
+pub fn import_backup_json(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    json_str: String,
+) -> Result<KagenData, String> {
     let parsed = serde_json::from_str::<KagenData>(&json_str)
         .map_err(|err| format!("Invalid Kagen backup JSON: {err}"))?;
+    let _guard = store.lock_local()?;
     snapshot_backup(&app)?;
-    write_local(&app, &parsed)?;
-    Ok(parsed)
+    let current = read_local(&app)?;
+    let imported = build_import_data(&current, parsed, now_ms());
+    write_local(&app, &imported)?;
+    store.local_revision.fetch_add(1, Ordering::SeqCst);
+    Ok(imported)
 }
 
 #[tauri::command]
-pub fn reset_all_data(app: AppHandle) -> Result<KagenData, String> {
+pub fn reset_all_data(app: AppHandle, store: State<'_, StoreState>) -> Result<KagenData, String> {
+    let _guard = store.lock_local()?;
     snapshot_backup(&app)?;
-    let fresh = KagenData::empty();
+    let current = read_local(&app)?;
+    let fresh = build_reset_data(&current, now_ms());
     write_local(&app, &fresh)?;
+    store.local_revision.fetch_add(1, Ordering::SeqCst);
     Ok(fresh)
 }

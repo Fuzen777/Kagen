@@ -9,7 +9,6 @@ import type {
   InsightsView,
   KagenData,
   OverridePatch,
-  PeriodRecord,
   SettingsPatch,
   SpikeInfo,
   SyncResult,
@@ -145,8 +144,8 @@ export const kagenAdapter = {
     periodId: string,
     startingBalanceMinor: number | null,
     confirmed: boolean,
-  ): Promise<PeriodRecord> {
-    return invoke<PeriodRecord>("apply_period_starting_balance", {
+  ): Promise<KagenData> {
+    return invoke<KagenData>("apply_period_starting_balance", {
       periodId,
       startingBalanceMinor,
       confirmed,

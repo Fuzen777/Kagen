@@ -211,6 +211,8 @@ export interface SyncResult {
   data: KagenData;
   syncedAtMs: number;
   createdRemote: boolean;
+  localRevision: number;
+  changedLocal: boolean;
 }
 
 export interface EntryPatch {

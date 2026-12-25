@@ -29,8 +29,10 @@ impl AppInfo {
 
 #[cfg(test)]
 mod integration_tests {
-    use crate::merge::merge_data;
-    use crate::model::{Entry, EntryKind, EntrySchedule, KagenData, Tombstone, TombstoneEntity};
+    use crate::merge::{build_import_data, build_reset_data, merge_data, next_timestamp};
+    use crate::model::{
+        Entry, EntryKind, EntrySchedule, KagenData, Template, Tombstone, TombstoneEntity,
+    };
     use crate::periods::{
         EntryPatch, OverridePatch, edit_entry_forward, next_series_version, period_for_date,
         set_entry_override, shift_period, short_series_id, update_default_start_day,
@@ -442,5 +444,101 @@ mod integration_tests {
         assert_eq!(parsed.previous_entry_id, None);
         assert_eq!(parsed.series_version, 1);
         assert_eq!(parsed.instalment_offset, 0);
+    }
+
+    #[test]
+    fn monotonic_timestamp_beats_ahead_remote_clock() {
+        let mut local = KagenData::empty();
+        // Simulate having previously pulled a remote entry whose clock is 100s ahead.
+        let mut remote_entry = make_recurring("rent-1", "Rent", 85_000, "2026-01-05", 1);
+        remote_entry.updated_at = 2_000_000;
+        local.entries.push(remote_entry.clone());
+
+        let mut remote = KagenData::empty();
+        remote.entries.push(remote_entry);
+
+        // Local wall clock is behind the remote device (1_900_000 < 2_000_000).
+        let edit_ts = next_timestamp(&local, 1_900_000);
+        assert_eq!(edit_ts, 2_000_001);
+        local.entries[0].amount_minor = 90_000;
+        local.entries[0].updated_at = edit_ts;
+
+        let merged = merge_data(&local, &remote, 1_900_000);
+        assert_eq!(merged.entries[0].amount_minor, 90_000);
+        assert_eq!(merged.entries[0].updated_at, 2_000_001);
+    }
+
+    #[test]
+    fn reset_data_propagates_tombstones_across_sync() {
+        let mut old = KagenData::empty();
+        old.settings.currency = "USD".into();
+        old.settings_timestamps.insert("currency".into(), 500);
+        old.entries
+            .push(make_recurring("rent-1", "Rent", 85_000, "2026-01-05", 1));
+        old.templates.push(Template {
+            id: "tpl-1".into(),
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::OneTime,
+            name: "Coffee".into(),
+            category_id: "dining".into(),
+            amount_minor: 450,
+            frequency_months: None,
+            total_months: None,
+            updated_at: 400,
+        });
+
+        let reset = build_reset_data(&old, 100);
+        let merged = merge_data(&reset, &old, 600);
+        assert!(merged.entries.is_empty());
+        assert!(merged.templates.is_empty());
+        assert_eq!(merged.settings.currency, "EUR");
+    }
+
+    #[test]
+    fn import_backup_supersedes_newer_remote_state() {
+        let mut current = KagenData::empty();
+        let mut newer = make_recurring("new-1", "New Sub", 1_500, "2026-03-01", 1);
+        newer.updated_at = 9_000;
+        current.entries.push(newer);
+        current.settings.currency = "GBP".into();
+        current.settings_timestamps.insert("currency".into(), 9_000);
+
+        let mut older_backup = KagenData::empty();
+        let mut kept = make_recurring("old-1", "Rent", 80_000, "2026-01-05", 1);
+        kept.updated_at = 100;
+        older_backup.entries.push(kept);
+        older_backup.settings.currency = "EUR".into();
+        older_backup
+            .settings_timestamps
+            .insert("currency".into(), 100);
+
+        let imported = build_import_data(&current, older_backup, 500);
+        let merged = merge_data(&imported, &current, 9_500);
+        assert_eq!(merged.entries.len(), 1);
+        assert_eq!(merged.entries[0].id, "old-1");
+        assert_eq!(merged.settings.currency, "EUR");
+    }
+
+    #[test]
+    fn mid_sync_local_edit_survives_fresh_reread_merge() {
+        let mut remote = KagenData::empty();
+        let mut remote_a = make_recurring("a-1", "Rent", 90_000, "2026-01-05", 1);
+        remote_a.updated_at = 500;
+        let mut remote_b = make_recurring("b-1", "Phone", 2_500, "2026-01-12", 1);
+        remote_b.updated_at = 600;
+        remote.entries.push(remote_a);
+        remote.entries.push(remote_b);
+
+        // Local user edited Rent while Drive download was in flight.
+        let mut fresh_local = KagenData::empty();
+        let mut local_a = make_recurring("a-1", "Rent", 95_000, "2026-01-05", 1);
+        local_a.updated_at = 700;
+        fresh_local.entries.push(local_a);
+
+        let merged = merge_data(&fresh_local, &remote, 700);
+        let rent = merged.entries.iter().find(|e| e.id == "a-1").unwrap();
+        let phone = merged.entries.iter().find(|e| e.id == "b-1").unwrap();
+        assert_eq!(rent.amount_minor, 95_000);
+        assert_eq!(phone.amount_minor, 2_500);
     }
 }

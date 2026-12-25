@@ -60,6 +60,21 @@ function KagenAppInner() {
   const isIdleRef = useRef(false);
   const idleTimerRef = useRef<number | null>(null);
   const syncTimerRef = useRef<number | null>(null);
+  const periodIdRef = useRef<string>(periodId);
+  const modalOpenRef = useRef(modalOpen);
+  const localMutationSeqRef = useRef(0);
+  const projSeqRef = useRef(0);
+  const syncInFlightRef = useRef(false);
+  const syncQueuedRef = useRef(false);
+  const lastSyncFinishedRef = useRef(0);
+
+  useEffect(() => {
+    periodIdRef.current = periodId;
+  }, [periodId]);
+
+  useEffect(() => {
+    modalOpenRef.current = modalOpen;
+  }, [modalOpen]);
 
   useEffect(() => {
     const detach = attachTooltipHost();
@@ -70,11 +85,14 @@ function KagenAppInner() {
 
   const refreshProjections = useCallback(
     async (nextData: KagenData, targetPeriodId: string) => {
+      const seq = ++projSeqRef.current;
       const today = todayIso();
       const [dash, ins] = await Promise.all([
         kagenAdapter.computeDashboard(nextData, targetPeriodId, today),
         kagenAdapter.computeInsights(nextData, today, 12),
       ]);
+      if (seq !== projSeqRef.current) return;
+      periodIdRef.current = dash.summary.periodId;
       setDashboard(dash);
       setInsights(ins);
       setPeriodId(dash.summary.periodId);
@@ -82,14 +100,39 @@ function KagenAppInner() {
     [],
   );
 
+  const runSyncRef = useRef<
+    (silent?: boolean, opts?: { fromMutation?: boolean }) => Promise<void>
+  >(async () => {});
+
   const runSync = useCallback(
-    async (silent = true) => {
+    async (silent = true, opts?: { fromMutation?: boolean }) => {
+      if (syncInFlightRef.current) {
+        if (opts?.fromMutation || !silent) {
+          syncQueuedRef.current = true;
+        }
+        return;
+      }
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+
+      syncInFlightRef.current = true;
       setSyncing(true);
+      const seqBefore = localMutationSeqRef.current;
       try {
         const res = await kagenAdapter.syncDrive();
-        setData(res.data);
         setLastSyncedAtMs(res.syncedAtMs);
-        await refreshProjections(res.data, periodId);
+        lastSyncFinishedRef.current = Date.now();
+        if (localMutationSeqRef.current === seqBefore) {
+          if (res.changedLocal) {
+            setData(res.data);
+            await refreshProjections(res.data, periodIdRef.current);
+          }
+        } else {
+          // A newer local edit landed while sync was in flight; never clobber React state.
+          syncQueuedRef.current = true;
+        }
         if (!silent) {
           notify({
             tone: "success",
@@ -109,20 +152,29 @@ function KagenAppInner() {
           });
         }
       } finally {
+        syncInFlightRef.current = false;
         setSyncing(false);
+        if (syncQueuedRef.current) {
+          syncQueuedRef.current = false;
+          void runSyncRef.current(true, { fromMutation: true });
+        }
       }
     },
-    [notify, periodId, refreshProjections],
+    [notify, refreshProjections],
   );
+
+  useEffect(() => {
+    runSyncRef.current = runSync;
+  }, [runSync]);
 
   const scheduleDriveSync = useCallback(() => {
     if (!runtime?.signed_in) return;
     if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
     syncTimerRef.current = window.setTimeout(() => {
       syncTimerRef.current = null;
-      void runSync(true);
+      void runSyncRef.current(true, { fromMutation: true });
     }, 2000);
-  }, [runtime?.signed_in, runSync]);
+  }, [runtime?.signed_in]);
 
   // Initial load
   useEffect(() => {
@@ -131,10 +183,12 @@ function KagenAppInner() {
       .then(async ([info, local]) => {
         if (!active) return;
         setRuntime(info);
-        setData(local);
-        await refreshProjections(local, todayIso());
+        if (localMutationSeqRef.current === 0) {
+          setData(local);
+          await refreshProjections(local, todayIso());
+        }
         if (info.signed_in) {
-          void runSync(true);
+          void runSyncRef.current(true);
         }
       })
       .catch((err) => {
@@ -189,37 +243,60 @@ function KagenAppInner() {
     };
   }, [platform, notify, runSync]);
 
-  // Active-window periodic background sync (10s interval, pauses when idle)
+  // Active-window periodic background sync (30s interval, pauses when idle or editing in a modal)
+  // plus immediate pull when the window regains focus/visibility.
   useEffect(() => {
     if (!runtime?.signed_in) return;
     const poll = window.setInterval(() => {
-      if (!isIdleRef.current) void runSync(true);
-    }, 10_000);
+      if (
+        !isIdleRef.current &&
+        !modalOpenRef.current &&
+        !syncInFlightRef.current &&
+        syncTimerRef.current === null
+      ) {
+        void runSyncRef.current(true);
+      }
+    }, 30_000);
     const markActive = () => {
       isIdleRef.current = false;
       if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
       idleTimerRef.current = window.setTimeout(() => {
         isIdleRef.current = true;
-      }, 10_000);
+      }, 30_000);
+    };
+    const pullOnFocus = () => {
+      if (
+        document.visibilityState === "visible" &&
+        !syncInFlightRef.current &&
+        syncTimerRef.current === null &&
+        Date.now() - lastSyncFinishedRef.current > 3_000
+      ) {
+        void runSyncRef.current(true);
+      }
     };
     window.addEventListener("pointerdown", markActive);
     window.addEventListener("keydown", markActive);
+    window.addEventListener("focus", pullOnFocus);
+    document.addEventListener("visibilitychange", pullOnFocus);
     markActive();
     return () => {
       window.clearInterval(poll);
       if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
       window.removeEventListener("pointerdown", markActive);
       window.removeEventListener("keydown", markActive);
+      window.removeEventListener("focus", pullOnFocus);
+      document.removeEventListener("visibilitychange", pullOnFocus);
     };
-  }, [runtime?.signed_in, runSync]);
+  }, [runtime?.signed_in]);
 
   const commitData = useCallback(
-    async (next: KagenData, targetPeriodId = periodId) => {
+    async (next: KagenData, targetPeriodId?: string) => {
+      localMutationSeqRef.current += 1;
       setData(next);
-      await refreshProjections(next, targetPeriodId);
+      await refreshProjections(next, targetPeriodId ?? periodIdRef.current);
       scheduleDriveSync();
     },
-    [periodId, refreshProjections, scheduleDriveSync],
+    [refreshProjections, scheduleDriveSync],
   );
 
   const openAdd = () => {
@@ -427,9 +504,12 @@ function KagenAppInner() {
         currency={data.settings.currency}
         checkinDismissed={data.uiState.balancePromptDismissedPeriod === dashboard.summary.periodId}
         onConfirmStartingBalance={async (minor) => {
-          await kagenAdapter.applyPeriodStartingBalance(dashboard.summary.periodId, minor, true);
-          const refreshed = await kagenAdapter.loadData();
-          await commitData(refreshed);
+          const next = await kagenAdapter.applyPeriodStartingBalance(
+            dashboard.summary.periodId,
+            minor,
+            true,
+          );
+          await commitData(next);
           notify({ tone: "success", title: "Starting Balance Saved" });
         }}
         onDismissCheckin={async () => {
@@ -473,6 +553,7 @@ function KagenAppInner() {
       />
     ) : (
       <SettingsView
+        key={`${data.settings.defaultStartDay}|${data.settings.currency}|${data.settings.allowedOverdraftMinor}|${data.settings.renewalsCount}|${data.settings.renewalsMinFrequency}`}
         data={data}
         runtime={runtime}
         syncing={syncing}

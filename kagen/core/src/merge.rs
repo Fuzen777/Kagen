@@ -1,8 +1,209 @@
-use crate::model::{KagenData, Tombstone, TombstoneEntity};
-use std::collections::{BTreeMap, HashMap};
+use crate::model::{KagenData, Tombstone, TombstoneEntity, default_categories};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// 65 days (~2 periods) before pruning deleted entry/override tombstones.
 const TOMBSTONE_TTL_MS: u64 = 65 * 24 * 60 * 60 * 1000;
+
+const SETTINGS_KEYS: [&str; 5] = [
+    "defaultStartDay",
+    "currency",
+    "allowedOverdraftMinor",
+    "renewalsCount",
+    "renewalsMinFrequency",
+];
+
+const UI_STATE_KEYS: [&str; 6] = [
+    "insightsExcludeEmpty",
+    "insightsMinEntries",
+    "insightsStartPeriod",
+    "balancePromptDismissedPeriod",
+    "entriesGroupByCategory",
+    "entriesSort",
+];
+
+/// Returns the highest timestamp recorded anywhere in `data`.
+pub fn max_data_timestamp(data: &KagenData) -> u64 {
+    let mut max_ts = 0u64;
+    for &ts in data.settings_timestamps.values() {
+        max_ts = max_ts.max(ts);
+    }
+    for &ts in data.ui_state_timestamps.values() {
+        max_ts = max_ts.max(ts);
+    }
+    for p in &data.periods {
+        max_ts = max_ts.max(p.updated_at);
+    }
+    for e in &data.entries {
+        max_ts = max_ts.max(e.updated_at);
+    }
+    for o in &data.period_overrides {
+        max_ts = max_ts.max(o.updated_at);
+    }
+    for c in &data.categories {
+        max_ts = max_ts.max(c.updated_at);
+    }
+    for t in &data.templates {
+        max_ts = max_ts.max(t.updated_at);
+    }
+    for tomb in &data.tombstones {
+        max_ts = max_ts.max(tomb.deleted_at);
+    }
+    max_ts
+}
+
+/// Computes a causal monotonic timestamp guaranteed to exceed any timestamp already known
+/// locally or pulled from a remote device (even when device wall clocks are skewed).
+pub fn next_timestamp(data: &KagenData, wall_now_ms: u64) -> u64 {
+    wall_now_ms.max(max_data_timestamp(data).saturating_add(1))
+}
+
+/// Inserts or advances a tombstone for `(entity, id)` without creating duplicates.
+pub fn record_tombstone(
+    data: &mut KagenData,
+    entity: TombstoneEntity,
+    id: String,
+    deleted_at: u64,
+) {
+    if let Some(existing) = data
+        .tombstones
+        .iter_mut()
+        .find(|t| t.entity == entity && t.id == id)
+    {
+        existing.deleted_at = existing.deleted_at.max(deleted_at);
+    } else {
+        data.tombstones.push(Tombstone {
+            id,
+            entity,
+            deleted_at,
+        });
+    }
+}
+
+/// Builds a fresh empty dataset whose tombstones and field timestamps supersede `previous`
+/// so resetting local data propagates cleanly across Google Drive sync instead of being
+/// resurrected by older remote entries.
+pub fn build_reset_data(previous: &KagenData, wall_now_ms: u64) -> KagenData {
+    let ts = next_timestamp(previous, wall_now_ms);
+    let mut fresh = KagenData::empty();
+    fresh.categories = default_categories(ts);
+    for key in SETTINGS_KEYS {
+        fresh.settings_timestamps.insert(key.to_string(), ts);
+    }
+    for key in UI_STATE_KEYS {
+        fresh.ui_state_timestamps.insert(key.to_string(), ts);
+    }
+
+    let default_cat_ids: HashSet<String> = fresh.categories.iter().map(|c| c.id.clone()).collect();
+    fresh.tombstones = previous.tombstones.clone();
+
+    for e in &previous.entries {
+        record_tombstone(&mut fresh, TombstoneEntity::Entry, e.id.clone(), ts);
+    }
+    for o in &previous.period_overrides {
+        record_tombstone(
+            &mut fresh,
+            TombstoneEntity::PeriodOverride,
+            o.id.clone(),
+            ts,
+        );
+    }
+    for t in &previous.templates {
+        record_tombstone(&mut fresh, TombstoneEntity::Template, t.id.clone(), ts);
+    }
+    for p in &previous.periods {
+        record_tombstone(&mut fresh, TombstoneEntity::Period, p.id.clone(), ts);
+    }
+    for c in &previous.categories {
+        if !default_cat_ids.contains(&c.id) {
+            record_tombstone(&mut fresh, TombstoneEntity::Category, c.id.clone(), ts);
+        }
+    }
+
+    fresh.tombstones.sort_by(|a, b| a.id.cmp(&b.id));
+    fresh
+}
+
+/// Prepares an explicitly imported backup so its records and settings supersede current local
+/// and remote state, while tombstoning anything present in `previous` but absent in `imported`.
+pub fn build_import_data(
+    previous: &KagenData,
+    mut imported: KagenData,
+    wall_now_ms: u64,
+) -> KagenData {
+    let ts = wall_now_ms
+        .max(max_data_timestamp(previous).saturating_add(1))
+        .max(max_data_timestamp(&imported).saturating_add(1));
+
+    let imp_entries: HashSet<String> = imported.entries.iter().map(|e| e.id.clone()).collect();
+    let imp_overrides: HashSet<String> = imported
+        .period_overrides
+        .iter()
+        .map(|o| o.id.clone())
+        .collect();
+    let imp_templates: HashSet<String> = imported.templates.iter().map(|t| t.id.clone()).collect();
+    let imp_periods: HashSet<String> = imported.periods.iter().map(|p| p.id.clone()).collect();
+    let imp_categories: HashSet<String> =
+        imported.categories.iter().map(|c| c.id.clone()).collect();
+
+    for tomb in &previous.tombstones {
+        record_tombstone(&mut imported, tomb.entity, tomb.id.clone(), tomb.deleted_at);
+    }
+    for e in &previous.entries {
+        if !imp_entries.contains(&e.id) {
+            record_tombstone(&mut imported, TombstoneEntity::Entry, e.id.clone(), ts);
+        }
+    }
+    for o in &previous.period_overrides {
+        if !imp_overrides.contains(&o.id) {
+            record_tombstone(
+                &mut imported,
+                TombstoneEntity::PeriodOverride,
+                o.id.clone(),
+                ts,
+            );
+        }
+    }
+    for t in &previous.templates {
+        if !imp_templates.contains(&t.id) {
+            record_tombstone(&mut imported, TombstoneEntity::Template, t.id.clone(), ts);
+        }
+    }
+    for p in &previous.periods {
+        if !imp_periods.contains(&p.id) {
+            record_tombstone(&mut imported, TombstoneEntity::Period, p.id.clone(), ts);
+        }
+    }
+    for c in &previous.categories {
+        if !imp_categories.contains(&c.id) {
+            record_tombstone(&mut imported, TombstoneEntity::Category, c.id.clone(), ts);
+        }
+    }
+
+    for e in &mut imported.entries {
+        e.updated_at = ts;
+    }
+    for o in &mut imported.period_overrides {
+        o.updated_at = ts;
+    }
+    for t in &mut imported.templates {
+        t.updated_at = ts;
+    }
+    for p in &mut imported.periods {
+        p.updated_at = ts;
+    }
+    for c in &mut imported.categories {
+        c.updated_at = ts;
+    }
+    for key in SETTINGS_KEYS {
+        imported.settings_timestamps.insert(key.to_string(), ts);
+    }
+    for key in UI_STATE_KEYS {
+        imported.ui_state_timestamps.insert(key.to_string(), ts);
+    }
+
+    imported.tombstones.sort_by(|a, b| a.id.cmp(&b.id));
+    imported
+}
 
 fn merge_lww_map<T: Clone>(
     local: &[T],
