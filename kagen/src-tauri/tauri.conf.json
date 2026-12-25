@@ -15,9 +15,12 @@
       {
         "label": "main",
         "title": "Kagen",
-        "width": 480,
-        "height": 780,
-        "center": true
+        "width": 1080,
+        "height": 760,
+        "minWidth": 360,
+        "minHeight": 560,
+        "center": true,
+        "decorations": false
       }
     ],
     "security": {

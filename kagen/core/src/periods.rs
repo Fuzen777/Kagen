@@ -1,0 +1,515 @@
+use crate::date::{LocalDate, clamped_date};
+use crate::model::{
+    Entry, EntrySchedule, KagenData, PeriodOverride, PeriodRecord, Tombstone, TombstoneEntity,
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeriodBounds {
+    pub id: String,
+    pub start: String,
+    pub end: String,
+    pub stored: bool,
+}
+
+fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntryPatch {
+    pub name: Option<String>,
+    pub category_id: Option<String>,
+    pub amount_minor: Option<i64>,
+    pub date: Option<String>,
+    pub frequency_months: Option<u32>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub end_date: Option<Option<String>>,
+    pub total_months: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverridePatch {
+    pub skipped: Option<bool>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub name: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub category_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub amount_minor: Option<Option<i64>>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub date: Option<Option<String>>,
+}
+
+/// Computes the default dynamic period containing `date` using `default_start_day` (clamped).
+pub fn default_period_for_date(date: LocalDate, default_start_day: u8) -> PeriodBounds {
+    let this_month_start = clamped_date(date.year, date.month, default_start_day);
+    let start = if date >= this_month_start {
+        this_month_start
+    } else {
+        let prev = date.add_months_clamped(-1);
+        clamped_date(prev.year, prev.month, default_start_day)
+    };
+    let next_month = start.add_months_clamped(1);
+    let next_start = clamped_date(next_month.year, next_month.month, default_start_day);
+    let end = next_start.prev_day();
+    PeriodBounds {
+        id: start.format_iso(),
+        start: start.format_iso(),
+        end: end.format_iso(),
+        stored: false,
+    }
+}
+
+/// Resolves the period containing `date_str`, honoring any stored period record first so
+/// changing `default_start_day` later never corrupts historical boundaries.
+pub fn period_for_date(date_str: &str, data: &KagenData) -> Result<PeriodBounds, String> {
+    let date = LocalDate::parse(date_str)?;
+    if let Some(rec) = data
+        .periods
+        .iter()
+        .find(|p| date_str >= p.start.as_str() && date_str <= p.end.as_str())
+    {
+        return Ok(PeriodBounds {
+            id: rec.id.clone(),
+            start: rec.start.clone(),
+            end: rec.end.clone(),
+            stored: true,
+        });
+    }
+
+    let candidate = default_period_for_date(date, data.settings.default_start_day);
+    // Avoid overlapping any stored historical period boundary.
+    let mut start = LocalDate::parse(&candidate.start)?;
+    let mut end = LocalDate::parse(&candidate.end)?;
+
+    for rec in &data.periods {
+        let r_start = LocalDate::parse(&rec.start)?;
+        let r_end = LocalDate::parse(&rec.end)?;
+        if r_end < date && r_end >= start {
+            start = r_end.next_day();
+        }
+        if r_start > date && r_start <= end {
+            end = r_start.prev_day();
+        }
+    }
+
+    if end < start {
+        end = start;
+    }
+
+    Ok(PeriodBounds {
+        id: start.format_iso(),
+        start: start.format_iso(),
+        end: end.format_iso(),
+        stored: false,
+    })
+}
+
+/// Resolves bounds for a period ID (preferring stored records).
+pub fn period_by_id(period_id: &str, data: &KagenData) -> Result<PeriodBounds, String> {
+    if let Some(rec) = data.periods.iter().find(|p| p.id == period_id) {
+        return Ok(PeriodBounds {
+            id: rec.id.clone(),
+            start: rec.start.clone(),
+            end: rec.end.clone(),
+            stored: true,
+        });
+    }
+    period_for_date(period_id, data)
+}
+
+/// Steps from `period_id` by `delta` periods (`-1` = previous, `+1` = next).
+pub fn shift_period(period_id: &str, delta: i32, data: &KagenData) -> Result<PeriodBounds, String> {
+    let mut current = period_by_id(period_id, data)?;
+    if delta == 0 {
+        return Ok(current);
+    }
+    let steps = delta.unsigned_abs();
+    for _ in 0..steps {
+        let target = if delta < 0 {
+            LocalDate::parse(&current.start)?.prev_day()
+        } else {
+            LocalDate::parse(&current.end)?.next_day()
+        };
+        current = period_for_date(&target.format_iso(), data)?;
+    }
+    Ok(current)
+}
+
+/// Ensures a `PeriodRecord` exists in `data.periods` (freezing its boundaries).
+pub fn ensure_period_record<'a>(
+    data: &'a mut KagenData,
+    period_id: &str,
+    now_ms: u64,
+) -> Result<&'a mut PeriodRecord, String> {
+    if let Some(pos) = data.periods.iter().position(|p| p.id == period_id) {
+        return Ok(&mut data.periods[pos]);
+    }
+    let bounds = period_by_id(period_id, data)?;
+    let rec = PeriodRecord {
+        id: bounds.id.clone(),
+        start: bounds.start,
+        end: bounds.end,
+        starting_balance_minor: None,
+        starting_balance_confirmed: false,
+        updated_at: now_ms,
+    };
+    data.periods.push(rec);
+    let idx = data.periods.len() - 1;
+    Ok(&mut data.periods[idx])
+}
+
+/// Nudges one period's start date safely and keeps its predecessor's end aligned.
+pub fn nudge_period_start(
+    data: &mut KagenData,
+    period_id: &str,
+    new_start_str: &str,
+    now_ms: u64,
+) -> Result<PeriodRecord, String> {
+    let new_start = LocalDate::parse(new_start_str)?;
+    let bounds = period_by_id(period_id, data)?;
+    let end = LocalDate::parse(&bounds.end)?;
+    if new_start > end {
+        return Err("Period start date cannot be after its end date".to_string());
+    }
+
+    let prev_bounds = shift_period(period_id, -1, data).ok();
+    if let Some(prev) = prev_bounds {
+        let prev_start = LocalDate::parse(&prev.start)?;
+        if new_start <= prev_start {
+            return Err("Period start date must be after the previous period's start".to_string());
+        }
+        let prev_rec = ensure_period_record(data, &prev.id, now_ms)?;
+        prev_rec.end = new_start.prev_day().format_iso();
+        prev_rec.updated_at = now_ms;
+    }
+
+    let rec = ensure_period_record(data, &bounds.id, now_ms)?;
+    rec.start = new_start.format_iso();
+    rec.updated_at = now_ms;
+    Ok(rec.clone())
+}
+
+/// Freezes the current period boundaries before changing `default_start_day` so past periods stay safe.
+pub fn update_default_start_day(
+    data: &mut KagenData,
+    today_str: &str,
+    new_start_day: u8,
+    now_ms: u64,
+) -> Result<(), String> {
+    if !(1..=28).contains(&new_start_day) {
+        return Err("Default start day must be between 1 and 28".to_string());
+    }
+    if data.settings.default_start_day == new_start_day {
+        return Ok(());
+    }
+
+    // Freeze the currently active period and any period that already contains entries.
+    let current = period_for_date(today_str, data)?;
+    let mut to_freeze: Vec<String> = vec![current.id];
+    for entry in &data.entries {
+        if let Ok(p) = period_for_date(&entry.date, data)
+            && !to_freeze.contains(&p.id)
+        {
+            to_freeze.push(p.id);
+        }
+    }
+    for pid in to_freeze {
+        let _ = ensure_period_record(data, &pid, now_ms)?;
+    }
+
+    data.settings.default_start_day = new_start_day;
+    data.settings_timestamps
+        .insert("defaultStartDay".to_string(), now_ms);
+    Ok(())
+}
+
+/// Applies a per-period override or skip without touching past or future periods.
+pub fn set_entry_override(
+    data: &mut KagenData,
+    entry_id: &str,
+    period_id: &str,
+    patch: OverridePatch,
+    now_ms: u64,
+) -> Result<PeriodOverride, String> {
+    if !data.entries.iter().any(|e| e.id == entry_id) {
+        return Err(format!("Entry '{entry_id}' not found"));
+    }
+    let id = PeriodOverride::make_id(entry_id, period_id);
+    if let Some(existing) = data.period_overrides.iter_mut().find(|o| o.id == id) {
+        if let Some(skipped) = patch.skipped {
+            existing.skipped = skipped;
+        }
+        if let Some(name) = patch.name {
+            existing.name = name;
+        }
+        if let Some(cat) = patch.category_id {
+            existing.category_id = cat;
+        }
+        if let Some(amt) = patch.amount_minor {
+            existing.amount_minor = amt;
+        }
+        if let Some(date) = patch.date {
+            existing.date = date;
+        }
+        existing.updated_at = now_ms;
+        return Ok(existing.clone());
+    }
+
+    let created = PeriodOverride {
+        id,
+        entry_id: entry_id.to_string(),
+        period_id: period_id.to_string(),
+        skipped: patch.skipped.unwrap_or(false),
+        name: patch.name.flatten(),
+        category_id: patch.category_id.flatten(),
+        amount_minor: patch.amount_minor.flatten(),
+        date: patch.date.flatten(),
+        updated_at: now_ms,
+    };
+    data.period_overrides.push(created.clone());
+    Ok(created)
+}
+
+/// Removes a per-period override (recording a tombstone so sync deletes it remotely too).
+pub fn clear_entry_override(data: &mut KagenData, entry_id: &str, period_id: &str, now_ms: u64) {
+    let id = PeriodOverride::make_id(entry_id, period_id);
+    if let Some(pos) = data.period_overrides.iter().position(|o| o.id == id) {
+        data.period_overrides.remove(pos);
+        data.tombstones.push(Tombstone {
+            id,
+            entity: TombstoneEntity::PeriodOverride,
+            deleted_at: now_ms,
+        });
+    }
+}
+
+/// **Edit Forward**: preserves historical amounts for all periods prior to `from_period_id`
+/// by ending the existing rule the day before `from_period`'s start and creating a linked
+/// successor rule sharing `series_id` starting in `from_period`.
+pub fn edit_entry_forward(
+    data: &mut KagenData,
+    entry_id: &str,
+    from_period_id: &str,
+    patch: EntryPatch,
+    new_entry_id: String,
+    now_ms: u64,
+) -> Result<Entry, String> {
+    let bounds = period_by_id(from_period_id, data)?;
+    let from_start = LocalDate::parse(&bounds.start)?;
+    let old_idx = data
+        .entries
+        .iter()
+        .position(|e| e.id == entry_id)
+        .ok_or_else(|| format!("Entry '{entry_id}' not found"))?;
+
+    let old_snapshot = data.entries[old_idx].clone();
+    if old_snapshot.schedule == EntrySchedule::OneTime {
+        return Err("Edit Forward applies only to recurring or instalment rules".to_string());
+    }
+
+    let old_anchor = LocalDate::parse(&old_snapshot.date)?;
+    let cutoff = from_start.prev_day();
+
+    // Determine successor start date inside `from_period` (clamped to the old anchor day when not specified).
+    let next_start_date = if let Some(ref custom_date) = patch.date {
+        LocalDate::parse(custom_date)?
+    } else {
+        let candidate = clamped_date(from_start.year, from_start.month, old_anchor.day);
+        if candidate < from_start {
+            let next_m = from_start.add_months_clamped(1);
+            clamped_date(next_m.year, next_m.month, old_anchor.day)
+        } else {
+            candidate
+        }
+    };
+
+    // If the old rule hasn't even begun before `from_period`, update it in place instead of splitting.
+    if old_anchor >= from_start {
+        let target = &mut data.entries[old_idx];
+        if let Some(name) = patch.name {
+            target.name = name;
+        }
+        if let Some(cat) = patch.category_id {
+            target.category_id = cat;
+        }
+        if let Some(amt) = patch.amount_minor {
+            target.amount_minor = amt;
+        }
+        if let Some(freq) = patch.frequency_months {
+            target.frequency_months = Some(freq.max(1));
+        }
+        if let Some(end_opt) = patch.end_date {
+            target.end_date = end_opt;
+        }
+        if let Some(total) = patch.total_months {
+            target.total_months = Some(total);
+        }
+        if let Some(d) = patch.date {
+            target.date = d;
+        }
+        target.updated_at = now_ms;
+        return Ok(target.clone());
+    }
+
+    // Compute remaining instalments when splitting an instalment rule forward so we don't restart from 1.
+    let successor_total_months = if old_snapshot.schedule == EntrySchedule::Instalment {
+        let old_total = old_snapshot.total_months.unwrap_or(1).max(1);
+        let mut elapsed = 0u32;
+        for i in 0..old_total {
+            if old_anchor.add_months_clamped(i as i32) < from_start {
+                elapsed += 1;
+            }
+        }
+        match patch.total_months {
+            Some(requested) if requested != old_total => Some(requested.max(1)),
+            _ => Some(old_total.saturating_sub(elapsed).max(1)),
+        }
+    } else {
+        patch.total_months.or(old_snapshot.total_months)
+    };
+
+    // Cap the old rule cleanly at the day before `from_period` starts.
+    data.entries[old_idx].end_date = Some(cutoff.format_iso());
+    data.entries[old_idx].updated_at = now_ms;
+
+    // Create the linked successor rule sharing `series_id`.
+    let successor = Entry {
+        id: new_entry_id,
+        series_id: old_snapshot.series_id.clone(),
+        kind: old_snapshot.kind,
+        schedule: old_snapshot.schedule,
+        name: patch.name.unwrap_or(old_snapshot.name),
+        category_id: patch.category_id.unwrap_or(old_snapshot.category_id),
+        amount_minor: patch.amount_minor.unwrap_or(old_snapshot.amount_minor),
+        date: next_start_date.format_iso(),
+        frequency_months: patch
+            .frequency_months
+            .map(|f| f.max(1))
+            .or(old_snapshot.frequency_months),
+        end_date: patch.end_date.unwrap_or(old_snapshot.end_date),
+        total_months: successor_total_months,
+        updated_at: now_ms,
+    };
+    data.entries.push(successor.clone());
+    Ok(successor)
+}
+
+/// Edits metadata across every rule in the same series (e.g., fixing a typo in name/category)
+/// without rewriting historical amounts.
+pub fn edit_series_details(
+    data: &mut KagenData,
+    series_id: &str,
+    name: Option<String>,
+    category_id: Option<String>,
+    now_ms: u64,
+) -> usize {
+    let mut updated = 0;
+    for entry in &mut data.entries {
+        if entry.series_id == series_id {
+            if let Some(ref n) = name {
+                entry.name = n.clone();
+            }
+            if let Some(ref c) = category_id {
+                entry.category_id = c.clone();
+            }
+            entry.updated_at = now_ms;
+            updated += 1;
+        }
+    }
+    updated
+}
+
+/// Raw occurrence generated from a single `Entry` rule (before period overrides).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RawOccurrence<'a> {
+    pub entry: &'a Entry,
+    pub date: String,
+    pub period_id: String,
+    pub instalment_index: Option<u32>,
+}
+
+/// Expands all occurrences of `entry` through `up_to_date` (inclusive).
+pub fn expand_entry_occurrences<'a>(
+    entry: &'a Entry,
+    data: &KagenData,
+    up_to_date: LocalDate,
+) -> Vec<RawOccurrence<'a>> {
+    let Ok(anchor) = LocalDate::parse(&entry.date) else {
+        return Vec::new();
+    };
+    let explicit_end = entry
+        .end_date
+        .as_deref()
+        .and_then(|s| LocalDate::parse(s).ok());
+    let hard_limit = match explicit_end {
+        Some(end) => end.min(up_to_date),
+        None => up_to_date,
+    };
+
+    let mut out = Vec::new();
+    match entry.schedule {
+        EntrySchedule::OneTime => {
+            if anchor <= hard_limit
+                && let Ok(p) = period_for_date(&entry.date, data)
+            {
+                out.push(RawOccurrence {
+                    entry,
+                    date: entry.date.clone(),
+                    period_id: p.id,
+                    instalment_index: None,
+                });
+            }
+        }
+        EntrySchedule::Instalment => {
+            let count = entry.total_months.unwrap_or(1).max(1);
+            for i in 0..count {
+                let d = anchor.add_months_clamped(i as i32);
+                if d > hard_limit {
+                    break;
+                }
+                let ds = d.format_iso();
+                if let Ok(p) = period_for_date(&ds, data) {
+                    out.push(RawOccurrence {
+                        entry,
+                        date: ds,
+                        period_id: p.id,
+                        instalment_index: Some(i + 1),
+                    });
+                }
+            }
+        }
+        EntrySchedule::Recurring => {
+            let freq = entry.frequency_months.unwrap_or(1).max(1) as i32;
+            let mut step = 0i32;
+            loop {
+                let d = anchor.add_months_clamped(step * freq);
+                if d > hard_limit {
+                    break;
+                }
+                let ds = d.format_iso();
+                if let Ok(p) = period_for_date(&ds, data) {
+                    out.push(RawOccurrence {
+                        entry,
+                        date: ds,
+                        period_id: p.id,
+                        instalment_index: None,
+                    });
+                }
+                step += 1;
+                if step > 1200 {
+                    break;
+                }
+            }
+        }
+    }
+    out
+}

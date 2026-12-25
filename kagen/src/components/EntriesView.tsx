@@ -1,0 +1,300 @@
+import { useMemo, useState } from "react";
+import { ArrowUpDown, Layers, List, Plus, Search } from "lucide-react";
+import type { Category, OccurrenceView, PeriodSummary } from "../types.ts";
+import { fmtMoney } from "../format.ts";
+import { CategoryIcon } from "../icons.tsx";
+
+interface Props {
+  summary: PeriodSummary;
+  categories: Category[];
+  currency: string;
+  groupByCategory: boolean;
+  sortMode: string;
+  onToggleGroup: (next: boolean) => void;
+  onChangeSort: (next: string) => void;
+  onOpenAdd: () => void;
+  onEditOccurrence: (occ: OccurrenceView) => void;
+}
+
+type FilterChip = "all" | "expense" | "income" | "recurring";
+
+export function EntriesView({
+  summary,
+  categories,
+  currency,
+  groupByCategory,
+  sortMode,
+  onToggleGroup,
+  onChangeSort,
+  onOpenAdd,
+  onEditOccurrence,
+}: Props) {
+  const [search, setSearch] = useState("");
+  const [filterChip, setFilterChip] = useState<FilterChip>("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+
+  const catMap = useMemo(
+    () => Object.fromEntries(categories.map((c) => [c.id, c])),
+    [categories],
+  );
+
+  const filtered = useMemo(() => {
+    let rows = [...summary.entries];
+    if (filterChip === "expense") rows = rows.filter((e) => e.kind === "expense");
+    if (filterChip === "income") rows = rows.filter((e) => e.kind === "income");
+    if (filterChip === "recurring") {
+      rows = rows.filter((e) => e.schedule === "recurring" || e.schedule === "instalment");
+    }
+    if (categoryFilter !== "all") {
+      rows = rows.filter((e) => e.categoryId === categoryFilter);
+    }
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      rows = rows.filter(
+        (e) =>
+          e.name.toLowerCase().includes(q) ||
+          (catMap[e.categoryId]?.name ?? "").toLowerCase().includes(q),
+      );
+    }
+    if (sortMode === "amount") {
+      rows.sort((a, b) => b.amountMinor - a.amountMinor);
+    } else if (sortMode === "name") {
+      rows.sort((a, b) => a.name.localeCompare(b.name));
+    } else {
+      rows.sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
+    }
+    return rows;
+  }, [summary.entries, filterChip, categoryFilter, search, sortMode, catMap]);
+
+  const cycleSort = () => {
+    const order = ["date", "amount", "name"];
+    const next = order[(order.indexOf(sortMode) + 1) % order.length];
+    onChangeSort(next);
+  };
+
+  const renderRow = (e: OccurrenceView) => {
+    const cat = catMap[e.categoryId];
+    return (
+      <button
+        key={`${e.entryId}-${e.periodId}-${e.date}`}
+        type="button"
+        onClick={() => onEditOccurrence(e)}
+        className={`kg-focus flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 py-2.5 text-left text-xs transition hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)] ${
+          e.skipped ? "opacity-60" : ""
+        }`}
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--kg-control)] text-[var(--kg-text-2)]">
+            <CategoryIcon name={cat?.icon ?? "sparkles"} size={15} />
+          </span>
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <span
+                className={`truncate font-medium text-[var(--kg-text-1)] ${
+                  e.skipped ? "line-through" : ""
+                }`}
+                data-tooltip={e.name}
+              >
+                {e.name}
+              </span>
+              {e.skipped && (
+                <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] text-[var(--kg-text-3)]">
+                  Skipped
+                </span>
+              )}
+              {!e.skipped && e.overridden && (
+                <span
+                  className="rounded px-1.5 py-0.5 text-[11px]"
+                  style={{ backgroundColor: "rgba(255, 185, 0, 0.14)", color: "var(--kg-amber)" }}
+                >
+                  Edited This Period
+                </span>
+              )}
+              {e.instalmentIndex && e.totalMonths && (
+                <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-2)]">
+                  {e.instalmentIndex}/{e.totalMonths}
+                </span>
+              )}
+              {e.schedule === "recurring" && !e.skipped && (
+                <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] text-[var(--kg-text-3)]">
+                  {e.frequencyMonths && e.frequencyMonths > 1
+                    ? `Every ${e.frequencyMonths} mo`
+                    : "Monthly"}
+                </span>
+              )}
+            </div>
+            <div className="truncate text-[var(--kg-text-3)]">
+              {cat?.name ?? e.categoryId} · <span className="tabular-nums">{e.date}</span>
+              {e.projected ? " · Projected" : ""}
+            </div>
+          </div>
+        </div>
+
+        <span
+          className={`shrink-0 text-sm font-semibold tabular-nums ${
+            e.kind === "income" ? "text-[var(--kg-green)]" : "text-[var(--kg-text-1)]"
+          }`}
+        >
+          {e.kind === "income" ? "+" : "−"}
+          {fmtMoney(e.amountMinor, currency)}
+        </span>
+      </button>
+    );
+  };
+
+  const grouped = useMemo(() => {
+    if (!groupByCategory) return null;
+    const map = new Map<string, OccurrenceView[]>();
+    for (const row of filtered) {
+      const key = row.categoryId;
+      const list = map.get(key) ?? [];
+      list.push(row);
+      map.set(key, list);
+    }
+    return [...map.entries()].sort((a, b) => {
+      const na = catMap[a[0]]?.name ?? a[0];
+      const nb = catMap[b[0]]?.name ?? b[0];
+      return na.localeCompare(nb);
+    });
+  }, [filtered, groupByCategory, catMap]);
+
+  return (
+    <div className="space-y-3">
+      {/* Search & Controls */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[180px] flex-1">
+          <Search
+            size={14}
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--kg-text-3)]"
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search Entries…"
+            className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] pr-3 pl-9 text-xs text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
+          />
+        </div>
+
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          aria-label="Filter by Category"
+          className="h-9 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-xs text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+        >
+          <option value="all">All Categories</option>
+          {categories
+            .filter((c) => !c.archived)
+            .map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+        </select>
+
+        <button
+          type="button"
+          aria-pressed={groupByCategory}
+          onClick={() => onToggleGroup(!groupByCategory)}
+          className={`kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium ${
+            groupByCategory
+              ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
+              : "border border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
+          }`}
+        >
+          <Layers size={14} />
+          <span>Group</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={cycleSort}
+          data-tooltip="Cycle Sort (Date / Amount / Name)"
+          className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-xs font-medium text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
+        >
+          <ArrowUpDown size={14} />
+          <span>Sort: {sortMode[0].toUpperCase() + sortMode.slice(1)}</span>
+        </button>
+      </div>
+
+      {/* Type Chips */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              { id: "all", label: "All" },
+              { id: "expense", label: "Expenses" },
+              { id: "income", label: "Income" },
+              { id: "recurring", label: "Recurring" },
+            ] as const
+          ).map((chip) => (
+            <button
+              key={chip.id}
+              type="button"
+              aria-pressed={filterChip === chip.id}
+              onClick={() => setFilterChip(chip.id)}
+              className={`kg-focus h-8 cursor-pointer rounded-md px-2.5 text-xs font-medium ${
+                filterChip === chip.id
+                  ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
+                  : "border border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
+              }`}
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
+
+        <span className="text-xs tabular-nums text-[var(--kg-text-3)]">
+          {filtered.length} {filtered.length === 1 ? "entry" : "entries"}
+        </span>
+      </div>
+
+      {/* List */}
+      {filtered.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-[var(--kg-border)] bg-[var(--kg-surface)] px-4 py-10 text-center">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--kg-control)] text-[var(--kg-text-3)]">
+            <List size={18} />
+          </div>
+          <h3 className="text-sm font-semibold">No Matching Entries</h3>
+          <p className="max-w-xs text-xs text-[var(--kg-text-3)]">
+            Try clearing your filters or log a new entry for {summary.label}.
+          </p>
+          <button
+            type="button"
+            onClick={onOpenAdd}
+            className="kg-focus mt-1 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--kg-sig-fill)] px-3.5 text-xs font-medium text-white hover:bg-[var(--kg-sig-fill-hover)]"
+          >
+            <Plus size={14} />
+            <span>Add Entry</span>
+          </button>
+        </div>
+      ) : grouped ? (
+        <div className="space-y-4">
+          {grouped.map(([catId, rows]) => {
+            const cat = catMap[catId];
+            const net = rows
+              .filter((r) => !r.skipped)
+              .reduce((acc, r) => acc + (r.kind === "income" ? r.amountMinor : -r.amountMinor), 0);
+            return (
+              <div key={catId} className="space-y-2">
+                <div className="flex items-center gap-2 text-xs">
+                  <CategoryIcon name={cat?.icon ?? "sparkles"} size={14} className="text-[var(--kg-text-2)]" />
+                  <span className="font-medium text-[var(--kg-text-2)]">
+                    {cat?.name ?? catId}
+                  </span>
+                  <span className="flex-1 border-t border-[var(--kg-border)]" />
+                  <span className="tabular-nums text-[var(--kg-text-3)]">
+                    {fmtMoney(net, currency)}
+                  </span>
+                </div>
+                <div className="space-y-1.5">{rows.map(renderRow)}</div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="space-y-1.5">{filtered.map(renderRow)}</div>
+      )}
+    </div>
+  );
+}

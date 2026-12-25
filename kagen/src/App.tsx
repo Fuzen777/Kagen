@@ -1,339 +1,763 @@
-import { useCallback, useEffect, useState } from "react";
-import { tauriSpikeAdapter } from "./adapter.ts";
-import type { DriveFileSummary, SpikeInfo } from "./adapter.ts";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { attachTooltipHost } from "@fuzen/ui/core";
+import { TitleBar } from "@fuzen/ui/tauri/react";
+import {
+  Cloud,
+  LayoutGrid,
+  LineChart,
+  List,
+  Plus,
+  Settings as SettingsIcon,
+} from "lucide-react";
+import { isTauriRuntime, kagenAdapter } from "./adapter.ts";
+import { todayIso } from "./format.ts";
+import type {
+  Category,
+  DashboardPayload,
+  EntryPatch,
+  InsightsView as InsightsData,
+  KagenData,
+  OccurrenceView,
+  OverridePatch,
+  SettingsPatch,
+  SpikeInfo,
+  Template,
+  UiStatePatch,
+} from "./types.ts";
+import { ToastProvider, useToast } from "./components/Toast.tsx";
+import { PeriodBar } from "./components/PeriodBar.tsx";
+import { OverviewView } from "./components/OverviewView.tsx";
+import { EntriesView } from "./components/EntriesView.tsx";
+import { InsightsView } from "./components/InsightsView.tsx";
+import { EntryModal } from "./components/EntryModal.tsx";
+import type { EditScope } from "./components/EntryModal.tsx";
+import { SettingsView } from "./components/SettingsView.tsx";
 
-type LogTone = "neutral" | "success" | "warning" | "error";
+type ViewId = "overview" | "entries" | "insights" | "settings";
 
-interface LogEntry {
-  id: number;
-  time: string;
-  message: string;
-  tone: LogTone;
-}
+function KagenAppInner() {
+  const { notify } = useToast();
+  const [runtime, setRuntime] = useState<SpikeInfo | null>(null);
+  const [data, setData] = useState<KagenData | null>(null);
+  const [view, setView] = useState<ViewId>("overview");
+  const [periodId, setPeriodId] = useState<string>(todayIso());
+  const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
+  const [insights, setInsights] = useState<InsightsData | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncedAtMs, setLastSyncedAtMs] = useState<number | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingOcc, setEditingOcc] = useState<OccurrenceView | null>(null);
+  const [nudgeOpen, setNudgeOpen] = useState(false);
+  const [nudgeDraft, setNudgeDraft] = useState("");
 
-function formatTime(): string {
-  return new Date().toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
-}
-
-function formatExpiry(ms: number | null): string {
-  if (!ms) return "None";
-  const date = new Date(ms);
-  const diffMin = Math.round((ms - Date.now()) / 60_000);
-  const suffix = diffMin >= 0 ? `in ${diffMin}m` : `${Math.abs(diffMin)}m ago`;
-  return `${date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })} (${suffix})`;
-}
-
-function formatBytes(size?: string): string {
-  if (!size) return "Unknown Size";
-  const value = Number(size);
-  if (!Number.isFinite(value)) return size;
-  if (value < 1024) return `${value} B`;
-  return `${(value / 1024).toFixed(1)} KB`;
-}
-
-function toneClass(tone: LogTone): string {
-  switch (tone) {
-    case "success":
-      return "text-[var(--kagen-success)]";
-    case "warning":
-      return "text-[var(--kagen-warning)]";
-    case "error":
-      return "text-[var(--kagen-error)]";
-    default:
-      return "text-[var(--kagen-text-secondary)]";
-  }
-}
-
-export default function App() {
-  const [info, setInfo] = useState<SpikeInfo | null>(null);
-  const [files, setFiles] = useState<DriveFileSummary[] | null>(null);
-  const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [logs, setLogs] = useState<LogEntry[]>([]);
-
-  const pushLog = useCallback((message: string, tone: LogTone = "neutral") => {
-    setLogs((prev) => [
-      { id: Date.now() + Math.random(), time: formatTime(), message, tone },
-      ...prev.slice(0, 49),
-    ]);
-  }, []);
-
-  const refreshInfo = useCallback(async () => {
-    const next = await tauriSpikeAdapter.getSpikeInfo();
-    setInfo(next);
-    return next;
-  }, []);
+  const isIdleRef = useRef(false);
+  const idleTimerRef = useRef<number | null>(null);
+  const syncTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    let active = true;
-    tauriSpikeAdapter
-      .getSpikeInfo()
-      .then((next) => {
-        if (!active) return;
-        setInfo(next);
-        pushLog(`Ready on ${next.platform} (kagen-core v${next.core_version}).`, "neutral");
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
-        pushLog(`Failed to load spike info: ${String(err)}`, "error");
-      });
+    const detach = attachTooltipHost();
+    return () => {
+      detach();
+    };
+  }, []);
 
+  const refreshProjections = useCallback(
+    async (nextData: KagenData, targetPeriodId: string) => {
+      const today = todayIso();
+      const [dash, ins] = await Promise.all([
+        kagenAdapter.computeDashboard(nextData, targetPeriodId, today),
+        kagenAdapter.computeInsights(nextData, today, 12),
+      ]);
+      setDashboard(dash);
+      setInsights(ins);
+      setPeriodId(dash.summary.periodId);
+    },
+    [],
+  );
+
+  const runSync = useCallback(
+    async (silent = true) => {
+      setSyncing(true);
+      try {
+        const res = await kagenAdapter.syncDrive();
+        setData(res.data);
+        setLastSyncedAtMs(res.syncedAtMs);
+        await refreshProjections(res.data, periodId);
+        if (!silent) {
+          notify({
+            tone: "success",
+            title: "Synced With Google Drive",
+            message: res.createdRemote
+              ? "Created kagen-data.json in Drive app data."
+              : "Merged local and remote changes cleanly.",
+          });
+        }
+      } catch (err) {
+        if (!silent) {
+          notify({
+            tone: "error",
+            title: "Drive Sync Failed",
+            message: String(err),
+            ttlMs: null,
+          });
+        }
+      } finally {
+        setSyncing(false);
+      }
+    },
+    [notify, periodId, refreshProjections],
+  );
+
+  const scheduleDriveSync = useCallback(() => {
+    if (!runtime?.signed_in) return;
+    if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null;
+      void runSync(true);
+    }, 2000);
+  }, [runtime?.signed_in, runSync]);
+
+  // Initial load
+  useEffect(() => {
+    let active = true;
+    Promise.all([kagenAdapter.getRuntimeInfo(), kagenAdapter.loadData()])
+      .then(async ([info, local]) => {
+        if (!active) return;
+        setRuntime(info);
+        setData(local);
+        await refreshProjections(local, todayIso());
+        if (info.signed_in) {
+          void runSync(true);
+        }
+      })
+      .catch((err) => {
+        notify({
+          tone: "error",
+          title: "Failed to Load Kagen",
+          message: String(err),
+          ttlMs: null,
+        });
+      });
     return () => {
       active = false;
     };
-  }, [pushLog]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const platform = info?.platform;
-
+  // Android deep-link OAuth subscription
+  const platform = runtime?.platform;
   useEffect(() => {
     if (!platform || platform === "desktop") return;
-
     let cleanup: (() => void) | undefined;
     let cancelled = false;
 
-    tauriSpikeAdapter
+    kagenAdapter
       .subscribeOAuthCallbacks(async (url) => {
-        setBusyAction("signin");
-        pushLog("Received Android OAuth callback redirect.", "neutral");
         try {
-          const updated = await tauriSpikeAdapter.completeAndroidOAuth(url);
-          setInfo(updated);
-          pushLog(`Signed in as ${updated.user_email ?? "unknown account"}.`, "success");
-        } catch (err: unknown) {
-          pushLog(`Android OAuth completion failed: ${String(err)}`, "error");
-        } finally {
-          setBusyAction(null);
+          const updated = await kagenAdapter.completeAndroidOAuth(url);
+          setRuntime(updated);
+          notify({
+            tone: "success",
+            title: "Signed In With Google",
+            message: updated.user_email ?? "Drive sync is ready.",
+          });
+          void runSync(true);
+        } catch (err) {
+          notify({
+            tone: "error",
+            title: "Google Sign-In Failed",
+            message: String(err),
+            ttlMs: null,
+          });
         }
       })
       .then((unlisten) => {
         if (cancelled) unlisten();
         else cleanup = unlisten;
-      })
-      .catch((err: unknown) => {
-        pushLog(`Deep-link subscription failed: ${String(err)}`, "warning");
       });
 
     return () => {
       cancelled = true;
       cleanup?.();
     };
-  }, [platform, pushLog]);
+  }, [platform, notify, runSync]);
 
-  const handleSignIn = async () => {
-    if (!info) return;
-    setBusyAction("signin");
+  // Active-window periodic background sync (10s interval, pauses when idle)
+  useEffect(() => {
+    if (!runtime?.signed_in) return;
+    const poll = window.setInterval(() => {
+      if (!isIdleRef.current) void runSync(true);
+    }, 10_000);
+    const markActive = () => {
+      isIdleRef.current = false;
+      if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = window.setTimeout(() => {
+        isIdleRef.current = true;
+      }, 10_000);
+    };
+    window.addEventListener("pointerdown", markActive);
+    window.addEventListener("keydown", markActive);
+    markActive();
+    return () => {
+      window.clearInterval(poll);
+      if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
+      window.removeEventListener("pointerdown", markActive);
+      window.removeEventListener("keydown", markActive);
+    };
+  }, [runtime?.signed_in, runSync]);
+
+  const commitData = useCallback(
+    async (next: KagenData, targetPeriodId = periodId) => {
+      setData(next);
+      await refreshProjections(next, targetPeriodId);
+      scheduleDriveSync();
+    },
+    [periodId, refreshProjections, scheduleDriveSync],
+  );
+
+  const openAdd = () => {
+    setEditingOcc(null);
+    setModalOpen(true);
+  };
+
+  const openEdit = (occ: OccurrenceView) => {
+    setEditingOcc(occ);
+    setModalOpen(true);
+  };
+
+  const handleApplyScopeEdit = async (
+    scope: EditScope,
+    occ: OccurrenceView,
+    overridePatch: OverridePatch,
+    forwardPatch: EntryPatch,
+    detailsOnly: { name: string; categoryId: string },
+  ) => {
+    let next: KagenData;
+    if (scope === "this_period") {
+      next = await kagenAdapter.applyEntryOverride(occ.entryId, occ.periodId, overridePatch);
+      notify({ tone: "success", title: "Override Saved", message: "Updated this period only." });
+    } else if (scope === "forward") {
+      next = await kagenAdapter.applyEditForward(occ.entryId, occ.periodId, forwardPatch);
+      notify({
+        tone: "success",
+        title: "Updated Forward",
+        message: "Past periods keep their original amount.",
+      });
+    } else {
+      next = await kagenAdapter.applySeriesDetails(
+        occ.seriesId,
+        detailsOnly.name,
+        detailsOnly.categoryId,
+      );
+      notify({ tone: "success", title: "Details Updated", message: "Updated across series." });
+    }
+    await commitData(next);
+  };
+
+  const handleExportBackup = async () => {
     try {
-      const result = await tauriSpikeAdapter.signIn(info.platform);
-      if (result === "pending_android") {
-        pushLog("Opened browser for Google sign-in. Waiting for redirect…", "warning");
-      } else {
-        setInfo(result);
-        pushLog(`Signed in as ${result.user_email ?? "unknown account"}.`, "success");
-      }
-    } catch (err: unknown) {
-      pushLog(`Sign-in failed: ${String(err)}`, "error");
-    } finally {
-      setBusyAction(null);
+      const json = await kagenAdapter.exportBackupJson();
+      const blob = new Blob([json], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `kagen-backup-${todayIso()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      notify({ tone: "success", title: "Backup Exported", message: "Saved JSON backup file." });
+    } catch (err) {
+      notify({ tone: "error", title: "Export Failed", message: String(err), ttlMs: null });
     }
   };
 
-  const handleRefresh = async () => {
-    setBusyAction("refresh");
-    try {
-      const updated = await tauriSpikeAdapter.refreshToken();
-      setInfo(updated);
-      pushLog("Refreshed Google access token silently.", "success");
-    } catch (err: unknown) {
-      pushLog(`Token refresh failed: ${String(err)}`, "error");
-    } finally {
-      setBusyAction(null);
-    }
-  };
+  const navItems: Array<{ id: ViewId; label: string; icon: typeof LayoutGrid }> = [
+    { id: "overview", label: "Overview", icon: LayoutGrid },
+    { id: "entries", label: "Entries", icon: List },
+    { id: "insights", label: "Insights", icon: LineChart },
+  ];
 
-  const handleCheckDrive = async () => {
-    setBusyAction("drive");
-    try {
-      const result = await tauriSpikeAdapter.listDriveReadOnly();
-      setFiles(result);
-      await refreshInfo();
-      pushLog(`Read-only Drive check returned ${result.length} file(s).`, "success");
-    } catch (err: unknown) {
-      pushLog(`Drive check failed: ${String(err)}`, "error");
-    } finally {
-      setBusyAction(null);
-    }
-  };
+  const isDesktop = runtime?.platform === "desktop";
+  const editingBaseEntry = editingOcc
+    ? data?.entries.find((e) => e.id === editingOcc.entryId) ?? null
+    : null;
 
-  const handleClearSession = async () => {
-    setBusyAction("clear");
-    try {
-      const updated = await tauriSpikeAdapter.clearLocalSession();
-      setInfo(updated);
-      setFiles(null);
-      pushLog("Cleared local session only. Google grant was not revoked.", "neutral");
-    } catch (err: unknown) {
-      pushLog(`Failed to clear local session: ${String(err)}`, "error");
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const disabled = busyAction !== null || !info;
+  const mainContent =
+    !data || !runtime || !dashboard ? (
+      <div className="flex h-full items-center justify-center p-6 text-xs text-[var(--kg-text-3)]">
+        Loading Kagen…
+      </div>
+    ) : view === "overview" ? (
+      <OverviewView
+        key={dashboard.summary.periodId}
+        summary={dashboard.summary}
+        radar={dashboard.radar}
+        currency={data.settings.currency}
+        checkinDismissed={data.uiState.balancePromptDismissedPeriod === dashboard.summary.periodId}
+        onConfirmStartingBalance={async (minor) => {
+          await kagenAdapter.applyPeriodStartingBalance(dashboard.summary.periodId, minor, true);
+          const refreshed = await kagenAdapter.loadData();
+          await commitData(refreshed);
+          notify({ tone: "success", title: "Starting Balance Saved" });
+        }}
+        onDismissCheckin={async () => {
+          const next = await kagenAdapter.saveUiStatePatch({
+            balancePromptDismissedPeriod: dashboard.summary.periodId,
+          });
+          await commitData(next);
+        }}
+        onOpenAdd={openAdd}
+        onEditOccurrence={openEdit}
+      />
+    ) : view === "entries" ? (
+      <EntriesView
+        summary={dashboard.summary}
+        categories={data.categories}
+        currency={data.settings.currency}
+        groupByCategory={data.uiState.entriesGroupByCategory}
+        sortMode={data.uiState.entriesSort}
+        onToggleGroup={async (group) => {
+          const next = await kagenAdapter.saveUiStatePatch({ entriesGroupByCategory: group });
+          await commitData(next);
+        }}
+        onChangeSort={async (sort) => {
+          const next = await kagenAdapter.saveUiStatePatch({ entriesSort: sort });
+          await commitData(next);
+        }}
+        onOpenAdd={openAdd}
+        onEditOccurrence={openEdit}
+      />
+    ) : view === "insights" ? (
+      <InsightsView
+        insights={insights}
+        uiState={data.uiState}
+        currency={data.settings.currency}
+        onUpdateUiState={async (patch: UiStatePatch) => {
+          const next = await kagenAdapter.saveUiStatePatch(patch);
+          await commitData(next);
+        }}
+      />
+    ) : (
+      <SettingsView
+        data={data}
+        runtime={runtime}
+        syncing={syncing}
+        lastSyncedAtMs={lastSyncedAtMs}
+        onUpdateStartDay={async (day) => {
+          try {
+            const next = await kagenAdapter.applyDefaultStartDay(todayIso(), day);
+            await commitData(next, todayIso());
+            notify({ tone: "success", title: "Paycheck Start Day Updated" });
+          } catch (err) {
+            notify({
+              tone: "error",
+              title: "Could Not Update Start Day",
+              message: String(err),
+            });
+          }
+        }}
+        onUpdateSettings={async (patch: SettingsPatch) => {
+          try {
+            const next = await kagenAdapter.saveSettingsPatch(patch);
+            await commitData(next);
+            notify({ tone: "success", title: "Settings Saved" });
+          } catch (err) {
+            notify({
+              tone: "error",
+              title: "Could Not Save Settings",
+              message: String(err),
+            });
+          }
+        }}
+        onUpsertCategory={async (cat: Category) => {
+          const next = await kagenAdapter.upsertCategory(cat);
+          await commitData(next);
+        }}
+        onReorderCategories={async (ids) => {
+          const next = await kagenAdapter.reorderCategories(ids);
+          await commitData(next);
+        }}
+        onUpsertTemplate={async (tpl: Template) => {
+          const next = await kagenAdapter.upsertTemplate(tpl);
+          await commitData(next);
+          notify({ tone: "success", title: "Template Saved" });
+        }}
+        onDeleteTemplate={async (id) => {
+          const next = await kagenAdapter.deleteTemplate(id);
+          await commitData(next);
+        }}
+        onSignIn={async () => {
+          try {
+            const res = await kagenAdapter.signIn(runtime.platform);
+            if (res !== "pending_android") {
+              setRuntime(res);
+              notify({
+                tone: "success",
+                title: "Signed In With Google",
+                message: res.user_email ?? undefined,
+              });
+              void runSync(true);
+            } else {
+              notify({
+                tone: "info",
+                title: "Waiting for Browser Sign-In",
+                message: "Finish signing in with Google to link Drive.",
+              });
+            }
+          } catch (err) {
+            notify({
+              tone: "error",
+              title: "Google Sign-In Failed",
+              message: String(err),
+              ttlMs: null,
+            });
+          }
+        }}
+        onSignOut={async () => {
+          try {
+            const updated = await kagenAdapter.clearLocalSession();
+            setRuntime(updated);
+            notify({ tone: "info", title: "Signed Out Locally" });
+          } catch (err) {
+            notify({
+              tone: "error",
+              title: "Sign-Out Failed",
+              message: String(err),
+            });
+          }
+        }}
+        onSyncNow={() => runSync(false)}
+        onExportBackup={handleExportBackup}
+        onImportBackup={async (json) => {
+          try {
+            const next = await kagenAdapter.importBackupJson(json);
+            await commitData(next, todayIso());
+            notify({ tone: "success", title: "Backup Imported" });
+          } catch (err) {
+            notify({ tone: "error", title: "Import Failed", message: String(err), ttlMs: null });
+          }
+        }}
+        onResetAll={async () => {
+          const next = await kagenAdapter.resetAllData();
+          await commitData(next, todayIso());
+          notify({ tone: "info", title: "Local Data Reset" });
+        }}
+      />
+    );
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-[600px] flex-col gap-4 px-4 py-6">
-      <header className="flex items-center justify-between border-b border-[var(--kagen-border)] pb-4">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-semibold tracking-tight text-[var(--kagen-text-primary)]">
-              Kagen
-            </h1>
-            <span className="rounded bg-[var(--kagen-control)] px-2 py-0.5 text-[11px] font-medium text-[var(--kagen-signature-text)]">
-              Phase 0 Spike
-            </span>
+    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--kg-page)] text-[var(--kg-text-1)]">
+      {/* Desktop Custom Title Bar (Windows / Linux) */}
+      {isDesktop && (
+        <TitleBar
+          height={40}
+          left={
+            <div className="flex items-center gap-2 pl-2">
+              <img src="/icon.svg" alt="" className="h-5 w-5 rounded" />
+              <span className="text-xs font-semibold tracking-tight text-[var(--kg-text-1)]">
+                Kagen
+              </span>
+              <span className="text-xs text-[var(--kg-text-3)]">
+                · {view[0].toUpperCase() + view.slice(1)}
+              </span>
+            </div>
+          }
+        />
+      )}
+
+      {/* Mobile Compact Header */}
+      {!isDesktop && (
+        <header className="kg-safe-top flex items-center justify-between border-b border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 py-2.5 md:hidden">
+          <div className="flex items-center gap-2">
+            <img src="/icon.svg" alt="" className="h-6 w-6 rounded-md" />
+            <span className="text-sm font-semibold">Kagen</span>
           </div>
-          <p className="text-xs text-[var(--kagen-text-secondary)]">
-            {info
-              ? `Platform: ${info.platform} · Core v${info.core_version}`
-              : "Loading runtime info…"}
+          <div className="flex items-center gap-1">
+            {runtime?.signed_in && (
+              <button
+                type="button"
+                onClick={() => void runSync(false)}
+                data-tooltip="Sync With Google Drive"
+                aria-label="Sync With Google Drive"
+                className="kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-[var(--kg-green)]"
+              >
+                <Cloud size={17} className={syncing ? "animate-pulse" : ""} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setView("settings")}
+              data-tooltip="Settings"
+              aria-label="Settings"
+              className={`kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg ${
+                view === "settings"
+                  ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
+                  : "text-[var(--kg-text-2)]"
+              }`}
+            >
+              <SettingsIcon size={17} />
+            </button>
+          </div>
+        </header>
+      )}
+
+      {/* Option B Body: Left Sidebar (Desktop) + Content */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <aside className="hidden w-[196px] shrink-0 flex-col justify-between border-r border-[var(--kg-border)] bg-[var(--kg-surface)] p-3 md:flex">
+          <div className="space-y-4">
+            <nav className="space-y-1">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = view === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => setView(item.id)}
+                    className={`kg-focus relative flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-xs font-medium ${
+                      active
+                        ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
+                        : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+                    }`}
+                  >
+                    {active && (
+                      <span className="absolute top-2 bottom-2 left-0 w-[2px] rounded-full bg-[var(--kg-accent)]" />
+                    )}
+                    <Icon size={16} />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <button
+              type="button"
+              onClick={openAdd}
+              className="kg-focus flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[var(--kg-sig-fill)] text-xs font-medium text-white hover:bg-[var(--kg-sig-fill-hover)]"
+            >
+              <Plus size={15} />
+              <span>Add Entry</span>
+            </button>
+          </div>
+
+          <div className="space-y-1 border-t border-[var(--kg-border)] pt-3 text-xs">
+            <button
+              type="button"
+              onClick={() => (runtime?.signed_in ? void runSync(false) : setView("settings"))}
+              className="kg-focus flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+            >
+              <Cloud
+                size={14}
+                className={
+                  runtime?.signed_in ? "text-[var(--kg-green)]" : "text-[var(--kg-text-3)]"
+                }
+              />
+              <span className="truncate">
+                {syncing
+                  ? "Syncing…"
+                  : runtime?.signed_in
+                  ? "Drive Synced"
+                  : "Connect Drive"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              aria-current={view === "settings" ? "page" : undefined}
+              onClick={() => setView("settings")}
+              className={`kg-focus relative flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 ${
+                view === "settings"
+                  ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
+                  : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+              }`}
+            >
+              <SettingsIcon size={14} />
+              <span>Settings</span>
+            </button>
+          </div>
+        </aside>
+
+        {/* Scrollable Content Pane */}
+        <main className="kg-scroll min-w-0 flex-1 overflow-y-auto p-3 sm:p-5">
+          <div className="mx-auto max-w-[960px] space-y-4">
+            {dashboard && (view === "overview" || view === "entries") && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <PeriodBar
+                  label={dashboard.summary.label}
+                  status={dashboard.summary.status}
+                  onPrev={() => {
+                    if (data) void refreshProjections(data, dashboard.prevPeriodId);
+                  }}
+                  onNext={() => {
+                    if (data) void refreshProjections(data, dashboard.nextPeriodId);
+                  }}
+                  onJumpToday={() => {
+                    if (data) void refreshProjections(data, todayIso());
+                  }}
+                  onNudgeStart={() => {
+                    setNudgeDraft(dashboard.summary.start);
+                    setNudgeOpen((v) => !v);
+                  }}
+                />
+                {view === "entries" && (
+                  <button
+                    type="button"
+                    onClick={openAdd}
+                    className="kg-focus hidden h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--kg-sig-fill)] px-3 text-xs font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] md:inline-flex"
+                  >
+                    <Plus size={14} />
+                    <span>Add Entry</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {nudgeOpen && dashboard && (view === "overview" || view === "entries") && (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 py-2.5 text-xs">
+                <span className="text-[var(--kg-text-2)]">New Start Date:</span>
+                <input
+                  type="date"
+                  value={nudgeDraft}
+                  onChange={(e) => setNudgeDraft(e.target.value)}
+                  className="h-8 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 tabular-nums text-[var(--kg-text-1)] outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const next = await kagenAdapter.applyNudgePeriodStart(
+                        dashboard.summary.periodId,
+                        nudgeDraft,
+                      );
+                      setNudgeOpen(false);
+                      await commitData(next);
+                      notify({ tone: "success", title: "Period Start Adjusted" });
+                    } catch (err) {
+                      notify({ tone: "error", title: "Could Not Adjust Start", message: String(err) });
+                    }
+                  }}
+                  className="kg-focus h-8 cursor-pointer rounded-md bg-[var(--kg-sig-fill)] px-3 font-medium text-white"
+                >
+                  Apply
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNudgeOpen(false)}
+                  className="kg-focus h-8 cursor-pointer rounded-md px-2 text-[var(--kg-text-3)] hover:text-[var(--kg-text-1)]"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+
+            {mainContent}
+          </div>
+        </main>
+      </div>
+
+      {/* Mobile Bottom Navigation */}
+      <nav className="kg-safe-bottom flex items-center justify-between border-t border-[var(--kg-border)] bg-[var(--kg-surface)] px-2 pt-1.5 md:hidden">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = view === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={active ? "page" : undefined}
+              onClick={() => setView(item.id)}
+              className={`kg-focus flex min-h-[44px] flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] ${
+                active
+                  ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
+                  : "text-[var(--kg-text-3)]"
+              }`}
+            >
+              <Icon size={17} />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={openAdd}
+          data-tooltip="Add Entry"
+          aria-label="Add Entry"
+          className="kg-focus ml-1.5 flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-xl bg-[var(--kg-sig-fill)] text-white"
+        >
+          <Plus size={20} />
+        </button>
+      </nav>
+
+      {/* Quick-Add / Edit Entry Modal */}
+      {data && dashboard && modalOpen && (
+        <EntryModal
+          key={editingOcc ? `${editingOcc.entryId}-${editingOcc.periodId}-${editingOcc.date}` : "new"}
+          open={modalOpen}
+          currency={data.settings.currency}
+          activePeriodId={dashboard.summary.periodId}
+          activePeriodLabel={dashboard.summary.label}
+          categories={data.categories}
+          templates={data.templates}
+          editingOccurrence={editingOcc}
+          editingBaseEntry={editingBaseEntry}
+          onClose={() => setModalOpen(false)}
+          onCreate={async (entry) => {
+            const next = await kagenAdapter.upsertEntry(entry);
+            await commitData(next);
+            notify({ tone: "success", title: "Entry Added", message: entry.name });
+          }}
+          onUpdateOneTime={async (entry) => {
+            const next = await kagenAdapter.upsertEntry(entry);
+            await commitData(next);
+            notify({ tone: "success", title: "Entry Updated", message: entry.name });
+          }}
+          onApplyScopeEdit={handleApplyScopeEdit}
+          onToggleSkip={async (occ, skipped) => {
+            const next = await kagenAdapter.applyEntryOverride(occ.entryId, occ.periodId, {
+              skipped,
+            });
+            await commitData(next);
+            notify({
+              tone: "info",
+              title: skipped ? "Skipped For This Period" : "Restored For This Period",
+            });
+          }}
+          onClearOverride={async (occ) => {
+            const next = await kagenAdapter.removeEntryOverride(occ.entryId, occ.periodId);
+            await commitData(next);
+            notify({ tone: "info", title: "Override Cleared" });
+          }}
+          onDelete={async (entryId) => {
+            const next = await kagenAdapter.deleteEntry(entryId);
+            await commitData(next);
+            notify({ tone: "info", title: "Entry Deleted" });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  if (!isTauriRuntime()) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center bg-[var(--kg-page)] p-6 text-center text-[var(--kg-text-1)]">
+        <div className="max-w-sm space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-6">
+          <img src="/icon.svg" alt="Kagen" className="mx-auto h-12 w-12 rounded-xl" />
+          <h1 className="text-lg font-semibold">Open Kagen Desktop</h1>
+          <p className="text-xs leading-relaxed text-[var(--kg-text-2)]">
+            Kagen runs inside Tauri so it can store your budget safely and sync with Google Drive.
+            Launch it with <code className="kg-mono text-[var(--kg-sig-text)]">npm run tauri dev</code>{" "}
+            instead of opening the Vite URL directly.
           </p>
         </div>
-        <span className="text-sm text-[var(--kagen-text-muted)]">加減</span>
-      </header>
+      </main>
+    );
+  }
 
-      <section className="flex flex-col gap-3 rounded-xl border border-[var(--kagen-border)] bg-[var(--kagen-surface)] p-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold">Auth Status</h2>
-          <span
-            className={`rounded px-2 py-0.5 text-[11px] font-medium ${
-              info?.signed_in
-                ? "bg-[#05df7220] text-[var(--kagen-success)]"
-                : "bg-[var(--kagen-control)] text-[var(--kagen-text-secondary)]"
-            }`}
-          >
-            {info?.signed_in ? "Signed In" : "Signed Out"}
-          </span>
-        </div>
-
-        <dl className="grid grid-cols-[120px_1fr] gap-y-2 text-xs">
-          <dt className="text-[var(--kagen-text-muted)]">Account</dt>
-          <dd className="truncate text-[var(--kagen-text-primary)]">
-            {info?.user_email ? `${info.user_name ?? ""} (${info.user_email})`.trim() : "None"}
-          </dd>
-          <dt className="text-[var(--kagen-text-muted)]">Refresh Token</dt>
-          <dd className="text-[var(--kagen-text-primary)]">
-            {info?.has_refresh_token ? "Stored Locally" : "Missing"}
-          </dd>
-          <dt className="text-[var(--kagen-text-muted)]">Token Expiry</dt>
-          <dd className="tabular-nums text-[var(--kagen-text-primary)]">
-            {formatExpiry(info?.token_expires_at_ms ?? null)}
-          </dd>
-          <dt className="text-[var(--kagen-text-muted)]">OAuth Client</dt>
-          <dd className="text-[var(--kagen-text-primary)]">
-            {info?.oauth_configured ? "Configured" : "Missing"}
-          </dd>
-        </dl>
-
-        <p className="text-[11px] leading-relaxed text-[var(--kagen-text-muted)]">
-          Read-only safety: Drive requests use GET only and clearing the local session never revokes
-          your existing Budget App grant.
-        </p>
-      </section>
-
-      <section className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <button
-          type="button"
-          onClick={handleSignIn}
-          disabled={disabled}
-          className="min-h-10 rounded-lg bg-[var(--kagen-signature-fill)] px-4 text-sm font-medium text-white transition active:scale-[0.99] disabled:opacity-50"
-        >
-          {busyAction === "signin" ? "Signing In…" : "Sign In With Google"}
-        </button>
-
-        <button
-          type="button"
-          onClick={handleRefresh}
-          disabled={disabled || !info?.has_refresh_token}
-          className="min-h-10 rounded-lg border border-[var(--kagen-border)] bg-[var(--kagen-control)] px-4 text-sm font-medium text-[var(--kagen-text-primary)] transition active:scale-[0.99] disabled:opacity-50"
-        >
-          {busyAction === "refresh" ? "Refreshing…" : "Refresh Token"}
-        </button>
-
-        <button
-          type="button"
-          onClick={handleCheckDrive}
-          disabled={disabled || !info?.signed_in}
-          className="min-h-10 rounded-lg border border-[var(--kagen-border)] bg-[var(--kagen-control)] px-4 text-sm font-medium text-[var(--kagen-text-primary)] transition active:scale-[0.99] disabled:opacity-50"
-        >
-          {busyAction === "drive" ? "Checking Drive…" : "Check Drive (Read-Only)"}
-        </button>
-
-        <button
-          type="button"
-          onClick={handleClearSession}
-          disabled={disabled || !info?.signed_in}
-          className="min-h-10 rounded-lg border border-[#ff64674d] bg-[#fb2c3633] px-4 text-sm font-medium text-[var(--kagen-error)] transition active:scale-[0.99] disabled:opacity-50"
-        >
-          Clear Local Session
-        </button>
-      </section>
-
-      <section className="flex flex-col gap-2 rounded-xl border border-[var(--kagen-border)] bg-[var(--kagen-surface)] p-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold">Drive AppData Files</h2>
-          <span className="text-[11px] text-[var(--kagen-text-muted)]">Read-Only</span>
-        </div>
-
-        {files === null ? (
-          <p className="text-xs text-[var(--kagen-text-muted)]">
-            Sign in and run Check Drive (Read-Only) to inspect visible files.
-          </p>
-        ) : files.length === 0 ? (
-          <p className="text-xs text-[var(--kagen-text-secondary)]">
-            No files found in appDataFolder for this account.
-          </p>
-        ) : (
-          <ul className="flex flex-col divide-y divide-[var(--kagen-border)]">
-            {files.map((file) => (
-              <li key={file.id} className="flex items-center justify-between gap-2 py-2 text-xs">
-                <div className="min-w-0">
-                  <p className="truncate font-medium text-[var(--kagen-text-primary)]">
-                    {file.name}
-                  </p>
-                  <p className="truncate font-mono text-[11px] text-[var(--kagen-text-muted)]">
-                    {file.modifiedTime ?? file.id}
-                  </p>
-                </div>
-                <span className="shrink-0 tabular-nums text-[var(--kagen-text-secondary)]">
-                  {formatBytes(file.size)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="flex flex-1 flex-col gap-2 rounded-xl border border-[var(--kagen-border)] bg-[var(--kagen-surface)] p-4">
-        <h2 className="text-sm font-semibold">Activity Log</h2>
-        {logs.length === 0 ? (
-          <p className="text-xs text-[var(--kagen-text-muted)]">No events yet.</p>
-        ) : (
-          <ul className="flex flex-col gap-1.5 font-mono text-[11px]">
-            {logs.map((entry) => (
-              <li key={entry.id} className="flex gap-2">
-                <span className="shrink-0 tabular-nums text-[var(--kagen-text-muted)]">
-                  {entry.time}
-                </span>
-                <span className={toneClass(entry.tone)}>{entry.message}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </main>
+  return (
+    <ToastProvider>
+      <KagenAppInner />
+    </ToastProvider>
   );
 }

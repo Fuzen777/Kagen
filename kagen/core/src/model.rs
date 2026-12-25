@@ -1,0 +1,239 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+pub const SCHEMA_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EntryKind {
+    Expense,
+    Income,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EntrySchedule {
+    OneTime,
+    Recurring,
+    Instalment,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TombstoneEntity {
+    Entry,
+    PeriodOverride,
+    Category,
+    Template,
+    Period,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    pub default_start_day: u8,
+    pub currency: String,
+    pub allowed_overdraft_minor: i64,
+    pub renewals_count: usize,
+    pub renewals_min_frequency: u32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            default_start_day: 1,
+            currency: "EUR".to_string(),
+            allowed_overdraft_minor: 0,
+            renewals_count: 6,
+            renewals_min_frequency: 2,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeriodRecord {
+    pub id: String,
+    pub start: String,
+    pub end: String,
+    pub starting_balance_minor: Option<i64>,
+    pub starting_balance_confirmed: bool,
+    pub updated_at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    pub id: String,
+    pub series_id: String,
+    pub kind: EntryKind,
+    pub schedule: EntrySchedule,
+    pub name: String,
+    pub category_id: String,
+    pub amount_minor: i64,
+    pub date: String,
+    pub frequency_months: Option<u32>,
+    pub end_date: Option<String>,
+    pub total_months: Option<u32>,
+    pub updated_at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeriodOverride {
+    pub id: String,
+    pub entry_id: String,
+    pub period_id: String,
+    pub skipped: bool,
+    pub name: Option<String>,
+    pub category_id: Option<String>,
+    pub amount_minor: Option<i64>,
+    pub date: Option<String>,
+    pub updated_at: u64,
+}
+
+impl PeriodOverride {
+    pub fn make_id(entry_id: &str, period_id: &str) -> String {
+        format!("{entry_id}::{period_id}")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Category {
+    pub id: String,
+    pub name: String,
+    pub icon: String,
+    pub sort_order: u32,
+    pub archived: bool,
+    pub updated_at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Template {
+    pub id: String,
+    pub kind: EntryKind,
+    pub schedule: EntrySchedule,
+    pub name: String,
+    pub category_id: String,
+    pub amount_minor: i64,
+    pub frequency_months: Option<u32>,
+    pub total_months: Option<u32>,
+    pub updated_at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tombstone {
+    pub id: String,
+    pub entity: TombstoneEntity,
+    pub deleted_at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UiState {
+    pub insights_exclude_empty: bool,
+    pub insights_min_entries: u32,
+    pub insights_start_period: String,
+    pub balance_prompt_dismissed_period: Option<String>,
+    pub entries_group_by_category: bool,
+    pub entries_sort: String,
+}
+
+impl Default for UiState {
+    fn default() -> Self {
+        Self {
+            insights_exclude_empty: false,
+            insights_min_entries: 0,
+            insights_start_period: String::new(),
+            balance_prompt_dismissed_period: None,
+            entries_group_by_category: false,
+            entries_sort: "date".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KagenData {
+    #[serde(default = "default_schema_version")]
+    pub schema_version: u32,
+    #[serde(default)]
+    pub settings: Settings,
+    #[serde(default)]
+    pub settings_timestamps: BTreeMap<String, u64>,
+    #[serde(default)]
+    pub periods: Vec<PeriodRecord>,
+    #[serde(default)]
+    pub entries: Vec<Entry>,
+    #[serde(default)]
+    pub period_overrides: Vec<PeriodOverride>,
+    #[serde(default)]
+    pub categories: Vec<Category>,
+    #[serde(default)]
+    pub templates: Vec<Template>,
+    #[serde(default)]
+    pub tombstones: Vec<Tombstone>,
+    #[serde(default)]
+    pub ui_state: UiState,
+    #[serde(default)]
+    pub ui_state_timestamps: BTreeMap<String, u64>,
+}
+
+fn default_schema_version() -> u32 {
+    SCHEMA_VERSION
+}
+
+impl Default for KagenData {
+    fn default() -> Self {
+        Self::empty()
+    }
+}
+
+impl KagenData {
+    pub fn empty() -> Self {
+        Self {
+            schema_version: SCHEMA_VERSION,
+            settings: Settings::default(),
+            settings_timestamps: BTreeMap::new(),
+            periods: Vec::new(),
+            entries: Vec::new(),
+            period_overrides: Vec::new(),
+            categories: default_categories(0),
+            templates: Vec::new(),
+            tombstones: Vec::new(),
+            ui_state: UiState::default(),
+            ui_state_timestamps: BTreeMap::new(),
+        }
+    }
+}
+
+pub fn default_categories(updated_at: u64) -> Vec<Category> {
+    let seed: &[(&str, &str, &str)] = &[
+        ("income", "Income", "wallet"),
+        ("housing", "Housing", "home"),
+        ("utilities", "Utilities", "zap"),
+        ("subscriptions", "Subscriptions", "tv"),
+        ("groceries", "Groceries", "shopping-cart"),
+        ("transport", "Transport", "car"),
+        ("dining", "Dining", "utensils"),
+        ("health", "Health", "heart-pulse"),
+        ("games", "Games", "gamepad-2"),
+        ("clothing", "Clothing", "shirt"),
+        ("gifts", "Gifts", "gift"),
+        ("other", "Other", "sparkles"),
+    ];
+    seed.iter()
+        .enumerate()
+        .map(|(i, (id, name, icon))| Category {
+            id: (*id).to_string(),
+            name: (*name).to_string(),
+            icon: (*icon).to_string(),
+            sort_order: i as u32,
+            archived: false,
+            updated_at,
+        })
+        .collect()
+}

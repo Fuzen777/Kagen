@@ -1,0 +1,121 @@
+import type { InsightsView as InsightsData, UiState, UiStatePatch } from "../types.ts";
+import { fmtMoney } from "../format.ts";
+import { InsightsChart } from "./InsightsChart.tsx";
+
+interface Props {
+  insights: InsightsData | null;
+  uiState: UiState;
+  currency: string;
+  onUpdateUiState: (patch: UiStatePatch) => void;
+}
+
+export function InsightsView({ insights, uiState, currency, onUpdateUiState }: Props) {
+  return (
+    <div className="space-y-4">
+      <section className="space-y-4 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold">Income vs Expenses</h2>
+            <p className="text-xs text-[var(--kg-text-3)]">
+              Up to the last 12 paycheck periods
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 py-1.5 text-[var(--kg-text-2)]">
+              <input
+                type="checkbox"
+                checked={uiState.insightsExcludeEmpty}
+                onChange={(e) =>
+                  onUpdateUiState({ insightsExcludeEmpty: e.target.checked })
+                }
+              />
+              <span>Hide Empty</span>
+            </label>
+
+            <label className="inline-flex items-center gap-1.5 text-[var(--kg-text-2)]">
+              <span>Min Entries</span>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={uiState.insightsMinEntries}
+                onChange={(e) =>
+                  onUpdateUiState({
+                    insightsMinEntries: Math.max(0, Number(e.target.value) || 0),
+                  })
+                }
+                className="h-8 w-16 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2 text-xs tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+              />
+            </label>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3 text-xs sm:grid-cols-3">
+          <div>
+            <div className="text-[var(--kg-text-3)]">Average Income</div>
+            <div className="mt-0.5 text-base font-semibold tabular-nums text-[var(--kg-green)]">
+              {fmtMoney(insights?.avgIncomeMinor ?? 0, currency)}
+            </div>
+          </div>
+          <div>
+            <div className="text-[var(--kg-text-3)]">Average Spent</div>
+            <div className="mt-0.5 text-base font-semibold tabular-nums text-[var(--kg-red)]">
+              {fmtMoney(insights?.avgExpenseMinor ?? 0, currency)}
+            </div>
+          </div>
+          <div>
+            <div className="text-[var(--kg-text-3)]">Average Net</div>
+            <div
+              className={`mt-0.5 text-base font-semibold tabular-nums ${
+                (insights?.avgNetMinor ?? 0) >= 0
+                  ? "text-[var(--kg-green)]"
+                  : "text-[var(--kg-red)]"
+              }`}
+            >
+              {fmtMoney(insights?.avgNetMinor ?? 0, currency)}
+            </div>
+          </div>
+        </div>
+
+        {insights ? (
+          <InsightsChart points={insights.points} currency={currency} />
+        ) : (
+          <p className="py-8 text-center text-xs text-[var(--kg-text-3)]">Loading Insights…</p>
+        )}
+      </section>
+
+      {insights && insights.points.length > 0 && (
+        <section className="space-y-2 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4">
+          <h3 className="text-sm font-semibold">Period Totals</h3>
+          <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
+            <div className="rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3">
+              <div className="text-[var(--kg-text-3)]">Total Income</div>
+              <div className="mt-0.5 font-semibold tabular-nums text-[var(--kg-green)]">
+                {fmtMoney(insights.totalIncomeMinor, currency)}
+              </div>
+            </div>
+            <div className="rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3">
+              <div className="text-[var(--kg-text-3)]">Total Spent</div>
+              <div className="mt-0.5 font-semibold tabular-nums text-[var(--kg-text-1)]">
+                {fmtMoney(insights.totalExpenseMinor, currency)}
+              </div>
+            </div>
+            <div className="rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3">
+              <div className="text-[var(--kg-text-3)]">Total Net</div>
+              <div
+                className={`mt-0.5 font-semibold tabular-nums ${
+                  insights.totalNetMinor >= 0
+                    ? "text-[var(--kg-green)]"
+                    : "text-[var(--kg-red)]"
+                }`}
+              >
+                {fmtMoney(insights.totalNetMinor, currency)}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

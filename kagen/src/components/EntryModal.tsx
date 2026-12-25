@@ -1,0 +1,559 @@
+import { useEffect, useState } from "react";
+import { RotateCcw, Trash2, X } from "lucide-react";
+import type {
+  Category,
+  Entry,
+  EntryKind,
+  EntryPatch,
+  EntrySchedule,
+  OccurrenceView,
+  OverridePatch,
+  Template,
+} from "../types.ts";
+import { inputToMinor, minorToInput, todayIso } from "../format.ts";
+import { CategoryIcon } from "../icons.tsx";
+
+export type EditScope = "this_period" | "forward" | "all_details";
+
+interface Props {
+  open: boolean;
+  currency: string;
+  activePeriodId: string;
+  activePeriodLabel: string;
+  categories: Category[];
+  templates: Template[];
+  editingOccurrence: OccurrenceView | null;
+  editingBaseEntry: Entry | null;
+  onClose: () => void;
+  onCreate: (entry: Entry) => Promise<void>;
+  onUpdateOneTime: (entry: Entry) => Promise<void>;
+  onApplyScopeEdit: (
+    scope: EditScope,
+    occurrence: OccurrenceView,
+    overridePatch: OverridePatch,
+    forwardPatch: EntryPatch,
+    detailsOnly: { name: string; categoryId: string },
+  ) => Promise<void>;
+  onToggleSkip: (occurrence: OccurrenceView, skipped: boolean) => Promise<void>;
+  onClearOverride: (occurrence: OccurrenceView) => Promise<void>;
+  onDelete: (entryId: string) => Promise<void>;
+}
+
+export function EntryModal({
+  open,
+  currency,
+  activePeriodLabel,
+  categories,
+  templates,
+  editingOccurrence,
+  editingBaseEntry,
+  onClose,
+  onCreate,
+  onUpdateOneTime,
+  onApplyScopeEdit,
+  onToggleSkip,
+  onClearOverride,
+  onDelete,
+}: Props) {
+  const isEditing = editingOccurrence !== null;
+  const isRecurring =
+    editingOccurrence !== null &&
+    (editingOccurrence.schedule === "recurring" ||
+      editingOccurrence.schedule === "instalment");
+
+  const activeCategories = categories.filter((c) => !c.archived);
+  const defaultCat = activeCategories[0]?.id ?? "other";
+
+  const [kind, setKind] = useState<EntryKind>(editingOccurrence?.kind ?? "expense");
+  const [schedule, setSchedule] = useState<EntrySchedule>(editingOccurrence?.schedule ?? "one_time");
+  const [scope, setScope] = useState<EditScope>(
+    editingOccurrence?.overridden ? "this_period" : "forward",
+  );
+  const [name, setName] = useState(editingOccurrence?.name ?? "");
+  const [amount, setAmount] = useState(
+    editingOccurrence ? minorToInput(editingOccurrence.amountMinor) : "",
+  );
+  const [date, setDate] = useState(editingOccurrence?.date ?? todayIso());
+  const [categoryId, setCategoryId] = useState(editingOccurrence?.categoryId ?? defaultCat);
+  const [frequencyMonths, setFrequencyMonths] = useState(
+    String(editingBaseEntry?.frequencyMonths ?? 1),
+  );
+  const [endDate, setEndDate] = useState(editingBaseEntry?.endDate ?? "");
+  const [totalMonths, setTotalMonths] = useState(String(editingBaseEntry?.totalMonths ?? 4));
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const applyTemplate = (tplId: string) => {
+    const tpl = templates.find((t) => t.id === tplId);
+    if (!tpl) return;
+    setKind(tpl.kind);
+    setSchedule(tpl.schedule);
+    setName(tpl.name);
+    setCategoryId(tpl.categoryId);
+    setAmount(minorToInput(tpl.amountMinor));
+    if (tpl.frequencyMonths) setFrequencyMonths(String(tpl.frequencyMonths));
+    if (tpl.totalMonths) setTotalMonths(String(tpl.totalMonths));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = name.trim();
+    const amountMinor = inputToMinor(amount);
+
+    if (!trimmedName) {
+      setError("Enter a name for this entry.");
+      return;
+    }
+    if (amountMinor <= 0) {
+      setError("Enter an amount greater than zero.");
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+    try {
+      if (!isEditing) {
+        const entry: Entry = {
+          id: "",
+          seriesId: "",
+          kind,
+          schedule,
+          name: trimmedName,
+          categoryId,
+          amountMinor,
+          date,
+          frequencyMonths:
+            schedule === "recurring" ? Math.max(1, Number(frequencyMonths) || 1) : null,
+          endDate: schedule === "recurring" && endDate ? endDate : null,
+          totalMonths:
+            schedule === "instalment" ? Math.max(2, Number(totalMonths) || 2) : null,
+          updatedAt: Date.now(),
+        };
+        await onCreate(entry);
+      } else if (isRecurring && editingOccurrence) {
+        await onApplyScopeEdit(
+          scope,
+          editingOccurrence,
+          {
+            name: trimmedName,
+            categoryId,
+            amountMinor,
+            date,
+          },
+          {
+            name: trimmedName,
+            categoryId,
+            amountMinor,
+            date,
+            frequencyMonths:
+              schedule === "recurring" ? Math.max(1, Number(frequencyMonths) || 1) : null,
+            endDate: schedule === "recurring" ? (endDate || null) : null,
+            totalMonths:
+              schedule === "instalment" ? Math.max(2, Number(totalMonths) || 2) : null,
+          },
+          { name: trimmedName, categoryId },
+        );
+      } else if (editingBaseEntry) {
+        await onUpdateOneTime({
+          ...editingBaseEntry,
+          kind,
+          name: trimmedName,
+          categoryId,
+          amountMinor,
+          date,
+        });
+      }
+      onClose();
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ backgroundColor: "rgba(0, 0, 0, 0.6)" }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="kg-scroll flex max-h-[88vh] w-full max-w-[480px] flex-col overflow-y-auto rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[var(--kg-border)] px-4 py-3">
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--kg-text-1)]">
+              {isEditing ? "Edit Entry" : "Add Entry"}
+            </h2>
+            <p className="text-xs text-[var(--kg-text-3)]">{activePeriodLabel}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            data-tooltip="Close"
+            aria-label="Close"
+            className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4 p-4 text-xs">
+          {/* Template Picker (Add mode only) */}
+          {!isEditing && templates.length > 0 && (
+            <div className="space-y-1.5">
+              <label htmlFor="kagen-tpl" className="block font-medium text-[var(--kg-text-2)]">
+                Use Template
+              </label>
+              <select
+                id="kagen-tpl"
+                defaultValue=""
+                onChange={(e) => applyTemplate(e.target.value)}
+                className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+              >
+                <option value="">Start Blank…</option>
+                {templates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({(t.amountMinor / 100).toFixed(2)} {currency})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Edit Scope for Recurring / Instalment Rules */}
+          {isRecurring && editingOccurrence && (
+            <div className="space-y-2 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium text-[var(--kg-text-1)]">Apply Changes To</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onToggleSkip(editingOccurrence, !editingOccurrence.skipped);
+                      onClose();
+                    }}
+                    className="kg-focus h-7 cursor-pointer rounded border border-[var(--kg-border)] bg-[var(--kg-control)] px-2 text-xs text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
+                  >
+                    {editingOccurrence.skipped ? "Unskip This Period" : "Skip This Period"}
+                  </button>
+                  {editingOccurrence.overridden && (
+                    <button
+                      type="button"
+                      data-tooltip="Reset This Period Override"
+                      onClick={async () => {
+                        await onClearOverride(editingOccurrence);
+                        onClose();
+                      }}
+                      className="kg-focus inline-flex h-7 cursor-pointer items-center gap-1 rounded border border-[var(--kg-border)] bg-[var(--kg-control)] px-2 text-xs text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
+                    >
+                      <RotateCcw size={12} />
+                      <span>Reset</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                {(
+                  [
+                    {
+                      id: "forward",
+                      title: "From This Period Onward (Edit Forward)",
+                      desc: "Ends the old rule before this period and starts a new price/rule going forward.",
+                    },
+                    {
+                      id: "this_period",
+                      title: "This Period Only",
+                      desc: "Saves a one-period override without changing past or future periods.",
+                    },
+                    {
+                      id: "all_details",
+                      title: "All Periods (Details Only)",
+                      desc: "Fixes name or category typos across the series without altering past amounts.",
+                    },
+                  ] as const
+                ).map((opt) => (
+                  <label
+                    key={opt.id}
+                    className={`flex cursor-pointer items-start gap-2.5 rounded-lg border px-2.5 py-2 ${
+                      scope === opt.id
+                        ? "border-[var(--kg-accent)] bg-[var(--kg-control)]"
+                        : "border-transparent hover:bg-[var(--kg-control)]"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="edit-scope"
+                      checked={scope === opt.id}
+                      onChange={() => setScope(opt.id)}
+                      className="mt-0.5"
+                    />
+                    <span>
+                      <span className="block font-medium text-[var(--kg-text-1)]">
+                        {opt.title}
+                      </span>
+                      <span className="block text-[var(--kg-text-3)]">{opt.desc}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Kind & Schedule */}
+          {!isEditing && (
+            <>
+              <div className="space-y-1.5">
+                <span className="block font-medium text-[var(--kg-text-2)]">Type</span>
+                <div className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-1">
+                  {(["expense", "income"] as const).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      aria-pressed={kind === k}
+                      onClick={() => setKind(k)}
+                      className={`kg-focus h-8 cursor-pointer rounded-md font-medium ${
+                        kind === k
+                          ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
+                          : "text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
+                      }`}
+                    >
+                      {k === "expense" ? "Expense" : "Income"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="block font-medium text-[var(--kg-text-2)]">Schedule</span>
+                <div className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-1">
+                  {(
+                    [
+                      { id: "one_time", label: "One-Time" },
+                      { id: "recurring", label: "Recurring" },
+                      { id: "instalment", label: "Instalment" },
+                    ] as const
+                  ).map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      aria-pressed={schedule === s.id}
+                      onClick={() => setSchedule(s.id)}
+                      className={`kg-focus h-8 cursor-pointer rounded-md font-medium ${
+                        schedule === s.id
+                          ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
+                          : "text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* Name */}
+          <div className="space-y-1.5">
+            <label htmlFor="entry-name" className="block font-medium text-[var(--kg-text-2)]">
+              Name
+            </label>
+            <input
+              id="entry-name"
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Apartment Rent, Lidl Shop…"
+              className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
+            />
+          </div>
+
+          {/* Amount & Date (hidden when editing details only) */}
+          {(!isRecurring || scope !== "all_details") && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label htmlFor="entry-amount" className="block font-medium text-[var(--kg-text-2)]">
+                  Amount ({currency})
+                </label>
+                <input
+                  id="entry-amount"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  placeholder="0.00"
+                  className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm tabular-nums text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="entry-date" className="block font-medium text-[var(--kg-text-2)]">
+                  Date
+                </label>
+                <input
+                  id="entry-date"
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Recurring / Instalment Extras */}
+          {schedule === "recurring" && (!isRecurring || scope === "forward") && (
+            <div className="grid grid-cols-2 gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3">
+              <div className="space-y-1">
+                <label htmlFor="entry-freq" className="block text-[var(--kg-text-2)]">
+                  Every N Months
+                </label>
+                <input
+                  id="entry-freq"
+                  type="number"
+                  min={1}
+                  max={24}
+                  value={frequencyMonths}
+                  onChange={(e) => setFrequencyMonths(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="entry-end" className="block text-[var(--kg-text-2)]">
+                  End Date (Optional)
+                </label>
+                <input
+                  id="entry-end"
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+                />
+              </div>
+            </div>
+          )}
+
+          {schedule === "instalment" && (!isEditing || scope === "forward") && (
+            <div className="space-y-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3">
+              <label htmlFor="entry-total-months" className="block text-[var(--kg-text-2)]">
+                Number of Instalments
+              </label>
+              <input
+                id="entry-total-months"
+                type="number"
+                min={2}
+                max={60}
+                value={totalMonths}
+                onChange={(e) => setTotalMonths(e.target.value)}
+                className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+              />
+            </div>
+          )}
+
+          {/* Category Picker */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="font-medium text-[var(--kg-text-2)]">Category</span>
+              <span className="text-[var(--kg-text-3)]">
+                {categories.find((c) => c.id === categoryId)?.name ?? "Other"}
+              </span>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
+              {activeCategories.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  data-tooltip={cat.name}
+                  aria-label={cat.name}
+                  aria-pressed={categoryId === cat.id}
+                  onClick={() => setCategoryId(cat.id)}
+                  className={`kg-focus flex h-10 cursor-pointer items-center justify-center rounded-lg border ${
+                    categoryId === cat.id
+                      ? "border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
+                      : "border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
+                  }`}
+                >
+                  <CategoryIcon name={cat.icon} size={16} />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {error && (
+            <p className="rounded-lg border border-[#ff64674d] bg-[#fb2c3626] px-3 py-2 text-xs text-[var(--kg-red)]">
+              {error}
+            </p>
+          )}
+
+          {/* Footer */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--kg-border)] pt-3">
+            <div>
+              {isEditing && editingOccurrence && (
+                confirmDelete ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await onDelete(editingOccurrence.entryId);
+                        onClose();
+                      }}
+                      className="kg-focus h-9 cursor-pointer rounded-lg bg-[#fb2c3633] px-3 font-medium text-[var(--kg-red)] hover:bg-[#fb2c364d]"
+                    >
+                      Confirm Delete
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(false)}
+                      className="kg-focus h-9 cursor-pointer rounded-lg px-2 text-[var(--kg-text-3)] hover:text-[var(--kg-text-1)]"
+                    >
+                      Keep
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 font-medium text-[var(--kg-red)] hover:bg-[#fb2c3620]"
+                  >
+                    <Trash2 size={14} />
+                    <span>Delete Rule</span>
+                  </button>
+                )
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="kg-focus h-9 cursor-pointer rounded-lg px-3.5 text-sm font-medium text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-sig-fill)] px-4 text-sm font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] disabled:opacity-50"
+              >
+                {saving ? "Saving…" : isEditing ? "Save Changes" : "Save Entry"}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

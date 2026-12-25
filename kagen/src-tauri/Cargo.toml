@@ -1,6 +1,6 @@
 [package]
 name = "kagen"
-description = "Kagen Phase 0 spike — Tauri 2 Windows + Android + OAuth."
+description = "Kagen — everyday paycheck-to-paycheck budgeting app."
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
@@ -24,3 +24,6 @@ tauri-plugin-opener = "2"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 tokio = { version = "1", features = ["sync", "time", "net", "io-util"] }
 uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-fuzen-title-bar = { git = "https://github.com/Fuzen777/Fuzen-UI", tag = "v0.4.0" }

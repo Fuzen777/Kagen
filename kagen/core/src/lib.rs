@@ -1,6 +1,16 @@
+pub mod date;
+pub mod merge;
+pub mod model;
+pub mod oauth;
+pub mod periods;
+pub mod projections;
+
+pub use oauth::{
+    OAuthCallbackResult, OAuthParseError, build_google_auth_url, derive_android_redirect_uri,
+    parse_oauth_callback,
+};
+
 use serde::{Deserialize, Serialize};
-use std::fmt;
-use url::Url;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppInfo {
@@ -17,166 +27,285 @@ impl AppInfo {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct OAuthCallbackResult {
-    pub code: String,
-    pub state: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum OAuthParseError {
-    InvalidUrl(String),
-    ProviderError(String),
-    MissingCode,
-    StateMismatch,
-}
-
-impl fmt::Display for OAuthParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::InvalidUrl(msg) => write!(f, "Invalid OAuth callback URL: {msg}"),
-            Self::ProviderError(err) => write!(f, "OAuth provider returned an error: {err}"),
-            Self::MissingCode => write!(f, "OAuth callback URL did not include an authorization code"),
-            Self::StateMismatch => write!(f, "OAuth state mismatch; try signing in again"),
-        }
-    }
-}
-
-impl std::error::Error for OAuthParseError {}
-
-/// Derives Google's reversed client-ID redirect URI for native Android OAuth.
-pub fn derive_android_redirect_uri(client_id: &str) -> Result<String, String> {
-    let prefix = client_id
-        .strip_suffix(".apps.googleusercontent.com")
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| "OAuth client ID must end with .apps.googleusercontent.com".to_string())?;
-    Ok(format!("com.googleusercontent.apps.{prefix}:/oauth2redirect"))
-}
-
-/// Builds the Google OAuth 2.0 authorization URL without any platform dependencies.
-pub fn build_google_auth_url(
-    client_id: &str,
-    redirect_uri: &str,
-    scope: &str,
-    state: &str,
-) -> Result<String, String> {
-    let mut url = Url::parse("https://accounts.google.com/o/oauth2/v2/auth")
-        .map_err(|err| format!("Failed to parse Google auth base URL: {err}"))?;
-    url.query_pairs_mut()
-        .append_pair("client_id", client_id)
-        .append_pair("redirect_uri", redirect_uri)
-        .append_pair("response_type", "code")
-        .append_pair("scope", scope)
-        .append_pair("access_type", "offline")
-        .append_pair("prompt", "consent")
-        .append_pair("state", state);
-    Ok(url.to_string())
-}
-
-/// Parses an OAuth callback URL (loopback HTTP or custom scheme) and validates optional state.
-pub fn parse_oauth_callback(
-    raw_url: &str,
-    expected_state: Option<&str>,
-) -> Result<OAuthCallbackResult, OAuthParseError> {
-    let parsed = Url::parse(raw_url).map_err(|err| OAuthParseError::InvalidUrl(err.to_string()))?;
-
-    let mut code: Option<String> = None;
-    let mut error: Option<String> = None;
-    let mut state: Option<String> = None;
-
-    for (key, value) in parsed.query_pairs() {
-        match key.as_ref() {
-            "code" if !value.is_empty() => code = Some(value.into_owned()),
-            "error" if !value.is_empty() => error = Some(value.into_owned()),
-            "state" if !value.is_empty() => state = Some(value.into_owned()),
-            _ => {}
-        }
-    }
-
-    if let Some(provider_error) = error {
-        return Err(OAuthParseError::ProviderError(provider_error));
-    }
-
-    if let Some(expected) = expected_state
-        && state.as_deref() != Some(expected)
-    {
-        return Err(OAuthParseError::StateMismatch);
-    }
-
-    let code = code.ok_or(OAuthParseError::MissingCode)?;
-    Ok(OAuthCallbackResult { code, state })
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
+mod integration_tests {
+    use crate::merge::merge_data;
+    use crate::model::{
+        Entry, EntryKind, EntrySchedule, KagenData, Tombstone, TombstoneEntity,
+    };
+    use crate::periods::{
+        EntryPatch, OverridePatch, edit_entry_forward, period_for_date, set_entry_override,
+        shift_period, update_default_start_day,
+    };
+    use crate::projections::{compute_insights, compute_period_summary, compute_radar};
 
-    #[test]
-    fn parses_desktop_loopback_callback() {
-        let url = "http://127.0.0.1:45123/callback?code=abc123&state=xyz789&scope=email";
-        let result = parse_oauth_callback(url, Some("xyz789")).expect("should parse callback");
-        assert_eq!(result.code, "abc123");
-        assert_eq!(result.state.as_deref(), Some("xyz789"));
+    fn make_recurring(id: &str, name: &str, amount_minor: i64, date: &str, freq: u32) -> Entry {
+        Entry {
+            id: id.into(),
+            series_id: format!("series-{id}"),
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::Recurring,
+            name: name.into(),
+            category_id: "utilities".into(),
+            amount_minor,
+            date: date.into(),
+            frequency_months: Some(freq),
+            end_date: None,
+            total_months: None,
+            updated_at: 100,
+        }
     }
 
     #[test]
-    fn parses_android_custom_scheme_callback() {
-        let url = "com.googleusercontent.apps.12345-abc:/oauth2redirect?state=s1&code=tok%2F42";
-        let result = parse_oauth_callback(url, Some("s1")).expect("should parse custom scheme");
-        assert_eq!(result.code, "tok/42");
-        assert_eq!(result.state.as_deref(), Some("s1"));
-    }
+    fn edit_forward_preserves_history_for_rent_increase() {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 5;
+        data.entries.push(make_recurring("rent", "Rent", 85_000, "2026-01-06", 1));
 
-    #[test]
-    fn rejects_provider_error() {
-        let url = "http://127.0.0.1:45123/callback?error=access_denied&state=s1";
-        let err = parse_oauth_callback(url, Some("s1")).unwrap_err();
-        assert_eq!(err, OAuthParseError::ProviderError("access_denied".into()));
-    }
+        let feb = period_for_date("2026-02-10", &data).unwrap();
+        let mar = shift_period(&feb.id, 1, &data).unwrap();
 
-    #[test]
-    fn rejects_missing_code() {
-        let url = "http://127.0.0.1:45123/callback?state=s1";
-        let err = parse_oauth_callback(url, Some("s1")).unwrap_err();
-        assert_eq!(err, OAuthParseError::MissingCode);
-    }
-
-    #[test]
-    fn rejects_state_mismatch() {
-        let url = "com.googleusercontent.apps.12345-abc:/oauth2redirect?code=abc&state=wrong";
-        let err = parse_oauth_callback(url, Some("expected")).unwrap_err();
-        assert_eq!(err, OAuthParseError::StateMismatch);
-    }
-
-    #[test]
-    fn rejects_invalid_url() {
-        let err = parse_oauth_callback("not a url", None).unwrap_err();
-        assert!(matches!(err, OAuthParseError::InvalidUrl(_)));
-    }
-
-    #[test]
-    fn derives_android_redirect_uri() {
-        let uri = derive_android_redirect_uri("232884637534-abc.apps.googleusercontent.com")
-            .expect("should derive redirect URI");
-        assert_eq!(uri, "com.googleusercontent.apps.232884637534-abc:/oauth2redirect");
-    }
-
-    #[test]
-    fn builds_google_auth_url_with_expected_params() {
-        let url = build_google_auth_url(
-            "client-id",
-            "http://127.0.0.1:9999/callback",
-            "https://www.googleapis.com/auth/drive.appdata email",
-            "state-123",
+        let successor = edit_entry_forward(
+            &mut data,
+            "rent",
+            &mar.id,
+            EntryPatch {
+                name: None,
+                category_id: None,
+                amount_minor: Some(92_000),
+                date: None,
+                frequency_months: None,
+                end_date: None,
+                total_months: None,
+            },
+            "rent-2026-03".into(),
+            500,
         )
-        .expect("should build URL");
-        let parsed = Url::parse(&url).expect("should be valid URL");
-        assert_eq!(parsed.host_str(), Some("accounts.google.com"));
-        let pairs: Vec<(String, String)> = parsed.query_pairs().into_owned().collect();
-        assert!(pairs.contains(&("client_id".into(), "client-id".into())));
-        assert!(pairs.contains(&("response_type".into(), "code".into())));
-        assert!(pairs.contains(&("access_type".into(), "offline".into())));
-        assert!(pairs.contains(&("prompt".into(), "consent".into())));
-        assert!(pairs.contains(&("state".into(), "state-123".into())));
+        .unwrap();
+
+        assert_eq!(successor.series_id, "series-rent");
+        assert_eq!(successor.amount_minor, 92_000);
+        assert_eq!(successor.date, "2026-03-06");
+
+        let feb_summary = compute_period_summary(&data, &feb.id, "2026-03-10").unwrap();
+        let mar_summary = compute_period_summary(&data, &mar.id, "2026-03-10").unwrap();
+        assert_eq!(feb_summary.total_planned_expenses_minor, 85_000);
+        assert_eq!(mar_summary.total_planned_expenses_minor, 92_000);
+    }
+
+    #[test]
+    fn per_period_override_and_skip_do_not_mutate_neighbors() {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 1;
+        data.entries.push(make_recurring("water", "Water", 4_000, "2026-01-10", 1));
+
+        set_entry_override(
+            &mut data,
+            "water",
+            "2026-02-01",
+            OverridePatch {
+                skipped: Some(false),
+                name: None,
+                category_id: None,
+                amount_minor: Some(Some(6_500)),
+                date: None,
+            },
+            200,
+        )
+        .unwrap();
+
+        set_entry_override(
+            &mut data,
+            "water",
+            "2026-03-01",
+            OverridePatch {
+                skipped: Some(true),
+                name: None,
+                category_id: None,
+                amount_minor: None,
+                date: None,
+            },
+            250,
+        )
+        .unwrap();
+
+        let jan = compute_period_summary(&data, "2026-01-01", "2026-03-15").unwrap();
+        let feb = compute_period_summary(&data, "2026-02-01", "2026-03-15").unwrap();
+        let mar = compute_period_summary(&data, "2026-03-01", "2026-03-15").unwrap();
+        let apr = compute_period_summary(&data, "2026-04-01", "2026-03-15").unwrap();
+
+        assert_eq!(jan.total_planned_expenses_minor, 4_000);
+        assert_eq!(feb.total_planned_expenses_minor, 6_500);
+        assert_eq!(mar.total_planned_expenses_minor, 0);
+        assert_eq!(apr.total_planned_expenses_minor, 4_000);
+    }
+
+    #[test]
+    fn payday_change_preserves_frozen_past_period() {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 5;
+        data.entries.push(Entry {
+            id: "shop".into(),
+            series_id: "shop".into(),
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::OneTime,
+            name: "Lidl".into(),
+            category_id: "groceries".into(),
+            amount_minor: 5_000,
+            date: "2026-02-10".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            updated_at: 100,
+        });
+
+        update_default_start_day(&mut data, "2026-03-20", 15, 300).unwrap();
+
+        let feb_p = period_for_date("2026-02-10", &data).unwrap();
+        assert_eq!(feb_p.start, "2026-02-05");
+        assert_eq!(feb_p.end, "2026-03-04");
+        assert!(feb_p.stored);
+
+        let future_p = period_for_date("2026-06-20", &data).unwrap();
+        assert_eq!(future_p.start, "2026-06-15");
+    }
+
+    #[test]
+    fn safe_to_spend_vs_as_of_today_and_radar() {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 5;
+        data.entries.push(Entry {
+            id: "sal".into(),
+            series_id: "sal".into(),
+            kind: EntryKind::Income,
+            schedule: EntrySchedule::Recurring,
+            name: "Salary".into(),
+            category_id: "income".into(),
+            amount_minor: 200_000,
+            date: "2026-03-05".into(),
+            frequency_months: Some(1),
+            end_date: None,
+            total_months: None,
+            updated_at: 10,
+        });
+        data.entries.push(make_recurring("rail", "Rail Pass", 7_900, "2026-03-25", 1));
+        data.entries.push(make_recurring("ins", "Car Insurance", 14_200, "2026-04-11", 3));
+        data.entries.push(Entry {
+            id: "wash".into(),
+            series_id: "wash".into(),
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::Instalment,
+            name: "Washing Machine".into(),
+            category_id: "housing".into(),
+            amount_minor: 9_500,
+            date: "2026-01-19".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: Some(4),
+            updated_at: 10,
+        });
+
+        let summary = compute_period_summary(&data, "2026-03-05", "2026-03-10").unwrap();
+        // Prior two Washing Machine payments (Jan 1/4, Feb 2/4) carry forward as -19_000.
+        assert_eq!(summary.suggested_starting_balance_minor, -19_000);
+        assert_eq!(summary.as_of_today_minor, 181_000);
+        assert_eq!(summary.safe_to_spend_minor, 181_000 - 7_900 - 9_500);
+
+        let radar = compute_radar(&data, "2026-03-05", "2026-03-10").unwrap();
+        assert_eq!(radar.upcoming.len(), 2);
+        assert_eq!(radar.renewals.len(), 1);
+        assert_eq!(radar.renewals[0].name, "Car Insurance");
+        assert_eq!(radar.ending_instalments.len(), 1);
+        assert_eq!(radar.ending_instalments[0].instalment_index, Some(3));
+
+        let insights = compute_insights(&data, "2026-03-10", 3).unwrap();
+        assert_eq!(insights.points.len(), 3);
+    }
+
+    #[test]
+    fn merge_keeps_old_live_entries_and_honors_newer_tombstone() {
+        let mut local = KagenData::empty();
+        local.entries.push(make_recurring("old", "Old Bill", 1_000, "2024-01-01", 1));
+        local.entries.push(make_recurring("del", "Deleted", 2_000, "2026-03-01", 1));
+
+        let mut remote = KagenData::empty();
+        remote.tombstones.push(Tombstone {
+            id: "del".into(),
+            entity: TombstoneEntity::Entry,
+            deleted_at: 999,
+        });
+        remote.settings.currency = "USD".into();
+        remote.settings_timestamps.insert("currency".into(), 500);
+
+        let merged_ab = merge_data(&local, &remote, 1_000);
+        let merged_ba = merge_data(&remote, &local, 1_000);
+
+        assert_eq!(merged_ab.entries.len(), 1);
+        assert_eq!(merged_ab.entries[0].id, "old");
+        assert_eq!(merged_ab.settings.currency, "USD");
+        assert_eq!(merged_ab, merged_ba);
+    }
+
+    #[test]
+    fn entry_patch_distinguishes_omitted_null_and_value_end_date() {
+        let omitted: EntryPatch = serde_json::from_str(r#"{"name":"Rent"}"#).unwrap();
+        assert_eq!(omitted.end_date, None);
+
+        let cleared: EntryPatch = serde_json::from_str(r#"{"endDate":null}"#).unwrap();
+        assert_eq!(cleared.end_date, Some(None));
+
+        let set: EntryPatch = serde_json::from_str(r#"{"endDate":"2026-12-31"}"#).unwrap();
+        assert_eq!(set.end_date, Some(Some("2026-12-31".to_string())));
+    }
+
+    #[test]
+    fn edit_forward_on_instalment_keeps_only_remaining_count() {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 1;
+        data.entries.push(Entry {
+            id: "wash".into(),
+            series_id: "series-wash".into(),
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::Instalment,
+            name: "Washing Machine".into(),
+            category_id: "housing".into(),
+            amount_minor: 9_500,
+            date: "2026-01-15".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: Some(4),
+            updated_at: 100,
+        });
+
+        let successor = edit_entry_forward(
+            &mut data,
+            "wash",
+            "2026-03-01",
+            EntryPatch {
+                name: None,
+                category_id: None,
+                amount_minor: Some(10_000),
+                date: None,
+                frequency_months: None,
+                end_date: None,
+                total_months: Some(4),
+            },
+            "wash-2026-03".into(),
+            500,
+        )
+        .unwrap();
+
+        assert_eq!(successor.total_months, Some(2));
+        let jan = compute_period_summary(&data, "2026-01-01", "2026-03-10").unwrap();
+        let feb = compute_period_summary(&data, "2026-02-01", "2026-03-10").unwrap();
+        let mar = compute_period_summary(&data, "2026-03-01", "2026-03-10").unwrap();
+        let apr = compute_period_summary(&data, "2026-04-01", "2026-03-10").unwrap();
+        let may = compute_period_summary(&data, "2026-05-01", "2026-03-10").unwrap();
+
+        assert_eq!(jan.total_planned_expenses_minor, 9_500);
+        assert_eq!(feb.total_planned_expenses_minor, 9_500);
+        assert_eq!(mar.total_planned_expenses_minor, 10_000);
+        assert_eq!(apr.total_planned_expenses_minor, 10_000);
+        assert_eq!(may.total_planned_expenses_minor, 0);
     }
 }

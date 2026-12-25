@@ -1,0 +1,1 @@
+C:/Users/Fuzen/Coding/Apps/Kagen/CLAUDE.md

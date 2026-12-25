@@ -1,0 +1,244 @@
+export type EntryKind = "expense" | "income";
+export type EntrySchedule = "one_time" | "recurring" | "instalment";
+export type PeriodStatus = "past" | "current" | "future";
+export type TombstoneEntity =
+  | "entry"
+  | "period_override"
+  | "category"
+  | "template"
+  | "period";
+
+export interface Settings {
+  defaultStartDay: number;
+  currency: string;
+  allowedOverdraftMinor: number;
+  renewalsCount: number;
+  renewalsMinFrequency: number;
+}
+
+export interface PeriodRecord {
+  id: string;
+  start: string;
+  end: string;
+  startingBalanceMinor: number | null;
+  startingBalanceConfirmed: boolean;
+  updatedAt: number;
+}
+
+export interface Entry {
+  id: string;
+  seriesId: string;
+  kind: EntryKind;
+  schedule: EntrySchedule;
+  name: string;
+  categoryId: string;
+  amountMinor: number;
+  date: string;
+  frequencyMonths: number | null;
+  endDate: string | null;
+  totalMonths: number | null;
+  updatedAt: number;
+}
+
+export interface PeriodOverride {
+  id: string;
+  entryId: string;
+  periodId: string;
+  skipped: boolean;
+  name: string | null;
+  categoryId: string | null;
+  amountMinor: number | null;
+  date: string | null;
+  updatedAt: number;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  icon: string;
+  sortOrder: number;
+  archived: boolean;
+  updatedAt: number;
+}
+
+export interface Template {
+  id: string;
+  kind: EntryKind;
+  schedule: EntrySchedule;
+  name: string;
+  categoryId: string;
+  amountMinor: number;
+  frequencyMonths: number | null;
+  totalMonths: number | null;
+  updatedAt: number;
+}
+
+export interface Tombstone {
+  id: string;
+  entity: TombstoneEntity;
+  deletedAt: number;
+}
+
+export interface UiState {
+  insightsExcludeEmpty: boolean;
+  insightsMinEntries: number;
+  insightsStartPeriod: string;
+  balancePromptDismissedPeriod: string | null;
+  entriesGroupByCategory: boolean;
+  entriesSort: string;
+}
+
+export interface KagenData {
+  schemaVersion: number;
+  settings: Settings;
+  settingsTimestamps: Record<string, number>;
+  periods: PeriodRecord[];
+  entries: Entry[];
+  periodOverrides: PeriodOverride[];
+  categories: Category[];
+  templates: Template[];
+  tombstones: Tombstone[];
+  uiState: UiState;
+  uiStateTimestamps: Record<string, number>;
+}
+
+export interface OccurrenceView {
+  entryId: string;
+  seriesId: string;
+  periodId: string;
+  kind: EntryKind;
+  schedule: EntrySchedule;
+  name: string;
+  categoryId: string;
+  amountMinor: number;
+  date: string;
+  baseDate: string;
+  frequencyMonths: number | null;
+  instalmentIndex: number | null;
+  totalMonths: number | null;
+  skipped: boolean;
+  overridden: boolean;
+  projected: boolean;
+  hasEndDate: boolean;
+}
+
+export interface BalancePoint {
+  date: string;
+  dayIndex: number;
+  balanceMinor: number;
+  isToday: boolean;
+}
+
+export interface CategoryBreakdownItem {
+  categoryId: string;
+  name: string;
+  icon: string;
+  amountMinor: number;
+  sharePct: number;
+  deltaPct: number | null;
+}
+
+export interface PeriodSummary {
+  periodId: string;
+  start: string;
+  end: string;
+  label: string;
+  status: PeriodStatus;
+  startingBalanceMinor: number;
+  suggestedStartingBalanceMinor: number;
+  startingBalanceOverridden: boolean;
+  startingBalanceConfirmed: boolean;
+  totalIncomeMinor: number;
+  totalPlannedExpensesMinor: number;
+  safeToSpendMinor: number;
+  asOfTodayMinor: number;
+  overdraftLimitMinor: number;
+  entries: OccurrenceView[];
+  balanceCurve: BalancePoint[];
+  categories: CategoryBreakdownItem[];
+}
+
+export interface RadarView {
+  upcoming: OccurrenceView[];
+  renewals: OccurrenceView[];
+  endingInstalments: OccurrenceView[];
+}
+
+export interface DashboardPayload {
+  summary: PeriodSummary;
+  radar: RadarView;
+  prevPeriodId: string;
+  nextPeriodId: string;
+}
+
+export interface InsightsPoint {
+  periodId: string;
+  label: string;
+  incomeMinor: number;
+  expenseMinor: number;
+  netMinor: number;
+  entryCount: number;
+}
+
+export interface InsightsView {
+  points: InsightsPoint[];
+  avgIncomeMinor: number;
+  avgExpenseMinor: number;
+  avgNetMinor: number;
+  totalIncomeMinor: number;
+  totalExpenseMinor: number;
+  totalNetMinor: number;
+}
+
+export interface SpikeInfo {
+  app_name: string;
+  core_version: string;
+  platform: "desktop" | "android" | "ios";
+  oauth_configured: boolean;
+  android_redirect_uri: string;
+  signed_in: boolean;
+  user_email: string | null;
+  user_name: string | null;
+  has_refresh_token: boolean;
+  token_expires_at_ms: number | null;
+}
+
+export interface SyncResult {
+  data: KagenData;
+  syncedAtMs: number;
+  createdRemote: boolean;
+}
+
+export interface EntryPatch {
+  name?: string | null;
+  categoryId?: string | null;
+  amountMinor?: number | null;
+  date?: string | null;
+  frequencyMonths?: number | null;
+  endDate?: string | null;
+  totalMonths?: number | null;
+}
+
+export interface OverridePatch {
+  skipped?: boolean;
+  name?: string | null;
+  categoryId?: string | null;
+  amountMinor?: number | null;
+  date?: string | null;
+}
+
+export interface SettingsPatch {
+  currency?: string;
+  allowedOverdraftMinor?: number;
+  renewalsCount?: number;
+  renewalsMinFrequency?: number;
+}
+
+export interface UiStatePatch {
+  insightsExcludeEmpty?: boolean;
+  insightsMinEntries?: number;
+  insightsStartPeriod?: string;
+  balancePromptDismissedPeriod?: string | null;
+  entriesGroupByCategory?: boolean;
+  entriesSort?: string;
+}

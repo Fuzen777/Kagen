@@ -1,0 +1,558 @@
+use crate::date::LocalDate;
+use crate::model::{Category, EntryKind, EntrySchedule, KagenData, PeriodOverride};
+use crate::periods::{PeriodBounds, expand_entry_occurrences, period_by_id, period_for_date, shift_period};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PeriodStatus {
+    Past,
+    Current,
+    Future,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OccurrenceView {
+    pub entry_id: String,
+    pub series_id: String,
+    pub period_id: String,
+    pub kind: EntryKind,
+    pub schedule: EntrySchedule,
+    pub name: String,
+    pub category_id: String,
+    pub amount_minor: i64,
+    pub date: String,
+    pub base_date: String,
+    pub frequency_months: Option<u32>,
+    pub instalment_index: Option<u32>,
+    pub total_months: Option<u32>,
+    pub skipped: bool,
+    pub overridden: bool,
+    pub projected: bool,
+    pub has_end_date: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BalancePoint {
+    pub date: String,
+    pub day_index: u32,
+    pub balance_minor: i64,
+    pub is_today: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryBreakdownItem {
+    pub category_id: String,
+    pub name: String,
+    pub icon: String,
+    pub amount_minor: i64,
+    pub share_pct: f64,
+    pub delta_pct: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeriodSummary {
+    pub period_id: String,
+    pub start: String,
+    pub end: String,
+    pub label: String,
+    pub status: PeriodStatus,
+    pub starting_balance_minor: i64,
+    pub suggested_starting_balance_minor: i64,
+    pub starting_balance_overridden: bool,
+    pub starting_balance_confirmed: bool,
+    pub total_income_minor: i64,
+    pub total_planned_expenses_minor: i64,
+    pub safe_to_spend_minor: i64,
+    pub as_of_today_minor: i64,
+    pub overdraft_limit_minor: i64,
+    pub entries: Vec<OccurrenceView>,
+    pub balance_curve: Vec<BalancePoint>,
+    pub categories: Vec<CategoryBreakdownItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RadarView {
+    pub upcoming: Vec<OccurrenceView>,
+    pub renewals: Vec<OccurrenceView>,
+    pub ending_instalments: Vec<OccurrenceView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InsightsPoint {
+    pub period_id: String,
+    pub label: String,
+    pub income_minor: i64,
+    pub expense_minor: i64,
+    pub net_minor: i64,
+    pub entry_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InsightsView {
+    pub points: Vec<InsightsPoint>,
+    pub avg_income_minor: i64,
+    pub avg_expense_minor: i64,
+    pub avg_net_minor: i64,
+    pub total_income_minor: i64,
+    pub total_expense_minor: i64,
+    pub total_net_minor: i64,
+}
+
+pub fn format_period_label(bounds: &PeriodBounds) -> String {
+    let s = LocalDate::parse(&bounds.start)
+        .map(LocalDate::format_short)
+        .unwrap_or_else(|_| bounds.start.clone());
+    let e = LocalDate::parse(&bounds.end)
+        .map(LocalDate::format_short)
+        .unwrap_or_else(|_| bounds.end.clone());
+    format!("{s} – {e}")
+}
+
+fn override_map(data: &KagenData) -> HashMap<&str, &PeriodOverride> {
+    data.period_overrides
+        .iter()
+        .map(|o| (o.id.as_str(), o))
+        .collect()
+}
+
+fn category_map(data: &KagenData) -> HashMap<&str, &Category> {
+    data.categories
+        .iter()
+        .map(|c| (c.id.as_str(), c))
+        .collect()
+}
+
+/// Resolves all occurrences belonging to `bounds` (with per-period overrides applied).
+pub fn resolve_period_occurrences(
+    data: &KagenData,
+    bounds: &PeriodBounds,
+    today_str: &str,
+) -> Vec<OccurrenceView> {
+    let Ok(end_date) = LocalDate::parse(&bounds.end) else {
+        return Vec::new();
+    };
+    let overrides = override_map(data);
+    let mut rows = Vec::new();
+
+    for entry in &data.entries {
+        for raw in expand_entry_occurrences(entry, data, end_date) {
+            if raw.period_id != bounds.id {
+                continue;
+            }
+            let ov_id = PeriodOverride::make_id(&entry.id, &bounds.id);
+            let ov = overrides.get(ov_id.as_str()).copied();
+            let date = ov
+                .and_then(|o| o.date.clone())
+                .unwrap_or_else(|| raw.date.clone());
+            rows.push(OccurrenceView {
+                entry_id: entry.id.clone(),
+                series_id: entry.series_id.clone(),
+                period_id: bounds.id.clone(),
+                kind: entry.kind,
+                schedule: entry.schedule,
+                name: ov
+                    .and_then(|o| o.name.clone())
+                    .unwrap_or_else(|| entry.name.clone()),
+                category_id: ov
+                    .and_then(|o| o.category_id.clone())
+                    .unwrap_or_else(|| entry.category_id.clone()),
+                amount_minor: ov
+                    .and_then(|o| o.amount_minor)
+                    .unwrap_or(entry.amount_minor),
+                projected: date.as_str() > today_str,
+                date,
+                base_date: entry.date.clone(),
+                frequency_months: entry.frequency_months,
+                instalment_index: raw.instalment_index,
+                total_months: entry.total_months,
+                skipped: ov.is_some_and(|o| o.skipped),
+                overridden: ov.is_some(),
+                has_end_date: entry.end_date.is_some(),
+            });
+        }
+    }
+
+    rows.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.name.cmp(&b.name)));
+    rows
+}
+
+fn period_net(entries: &[OccurrenceView]) -> (i64, i64) {
+    let mut income = 0i64;
+    let mut expenses = 0i64;
+    for e in entries {
+        if e.skipped {
+            continue;
+        }
+        match e.kind {
+            EntryKind::Income => income += e.amount_minor,
+            EntryKind::Expense => expenses += e.amount_minor,
+        }
+    }
+    (income, expenses)
+}
+
+/// Computes the suggested starting balance for `period_id` from the preceding period's ending balance
+/// (bounded safely so we only chain back across stored/occupied periods up to 36 months).
+pub fn suggested_starting_balance(
+    data: &KagenData,
+    period_id: &str,
+    today_str: &str,
+) -> Result<i64, String> {
+    let Ok(earliest_entry) = data
+        .entries
+        .iter()
+        .filter_map(|e| LocalDate::parse(&e.date).ok())
+        .min()
+        .ok_or(())
+    else {
+        return Ok(0);
+    };
+
+    let mut chain: Vec<PeriodBounds> = Vec::new();
+    let mut cursor = shift_period(period_id, -1, data)?;
+    for _ in 0..36 {
+        let has_override = data
+            .periods
+            .iter()
+            .find(|p| p.id == cursor.id)
+            .is_some_and(|p| p.starting_balance_minor.is_some());
+        let cursor_end = LocalDate::parse(&cursor.end)?;
+        chain.push(cursor.clone());
+        if has_override || cursor_end < earliest_entry {
+            break;
+        }
+        cursor = shift_period(&cursor.id, -1, data)?;
+    }
+
+    chain.reverse();
+    let mut running = 0i64;
+    for b in chain {
+        if let Some(rec) = data.periods.iter().find(|p| p.id == b.id)
+            && let Some(explicit) = rec.starting_balance_minor
+        {
+            running = explicit;
+        }
+        let occ = resolve_period_occurrences(data, &b, today_str);
+        let (inc, exp) = period_net(&occ);
+        running += inc - exp;
+    }
+    Ok(running)
+}
+
+fn category_totals(entries: &[OccurrenceView]) -> BTreeMap<String, i64> {
+    let mut map = BTreeMap::new();
+    for e in entries {
+        if e.skipped || e.kind != EntryKind::Expense {
+            continue;
+        }
+        *map.entry(e.category_id.clone()).or_insert(0) += e.amount_minor;
+    }
+    map
+}
+
+pub fn compute_period_summary(
+    data: &KagenData,
+    period_id: &str,
+    today_str: &str,
+) -> Result<PeriodSummary, String> {
+    let bounds = period_by_id(period_id, data)?;
+    let status = if bounds.end.as_str() < today_str {
+        PeriodStatus::Past
+    } else if bounds.start.as_str() > today_str {
+        PeriodStatus::Future
+    } else {
+        PeriodStatus::Current
+    };
+
+    let stored = data.periods.iter().find(|p| p.id == bounds.id);
+    let suggested = suggested_starting_balance(data, &bounds.id, today_str)?;
+    let explicit_start = stored.and_then(|p| p.starting_balance_minor);
+    let starting_balance_minor = explicit_start.unwrap_or(suggested);
+    let entries = resolve_period_occurrences(data, &bounds, today_str);
+    let (total_income_minor, total_planned_expenses_minor) = period_net(&entries);
+    let safe_to_spend_minor =
+        starting_balance_minor + total_income_minor - total_planned_expenses_minor;
+
+    // As of Today balance includes only non-skipped entries dated <= today (or all entries for past periods).
+    let as_of_cutoff = match status {
+        PeriodStatus::Past => bounds.end.as_str(),
+        PeriodStatus::Current => today_str,
+        PeriodStatus::Future => "",
+    };
+    let mut as_of_today_minor = starting_balance_minor;
+    if !as_of_cutoff.is_empty() {
+        for e in &entries {
+            if e.skipped || e.date.as_str() > as_of_cutoff {
+                continue;
+            }
+            match e.kind {
+                EntryKind::Income => as_of_today_minor += e.amount_minor,
+                EntryKind::Expense => as_of_today_minor -= e.amount_minor,
+            }
+        }
+    }
+
+    // Daily balance curve from period start to period end.
+    let start_date = LocalDate::parse(&bounds.start)?;
+    let end_date = LocalDate::parse(&bounds.end)?;
+    let num_days = start_date.days_until(end_date).max(0) as usize + 1;
+    let mut by_day: HashMap<String, i64> = HashMap::new();
+    for e in &entries {
+        if e.skipped {
+            continue;
+        }
+        let delta = match e.kind {
+            EntryKind::Income => e.amount_minor,
+            EntryKind::Expense => -e.amount_minor,
+        };
+        *by_day.entry(e.date.clone()).or_insert(0) += delta;
+    }
+
+    let mut running = starting_balance_minor;
+    let mut balance_curve = Vec::with_capacity(num_days);
+    for i in 0..num_days {
+        let d = start_date.add_days(i as i64);
+        let ds = d.format_iso();
+        if let Some(delta) = by_day.get(&ds) {
+            running += *delta;
+        }
+        balance_curve.push(BalancePoint {
+            is_today: ds == today_str,
+            date: ds,
+            day_index: i as u32,
+            balance_minor: running,
+        });
+    }
+
+    // Category breakdown with % share and delta vs previous period.
+    let prev_bounds = shift_period(&bounds.id, -1, data)?;
+    let prev_entries = resolve_period_occurrences(data, &prev_bounds, today_str);
+    let prev_totals = category_totals(&prev_entries);
+    let cur_totals = category_totals(&entries);
+    let cat_lookup = category_map(data);
+    let grand_total: i64 = cur_totals.values().sum();
+
+    let mut categories: Vec<CategoryBreakdownItem> = cur_totals
+        .into_iter()
+        .map(|(cat_id, amount_minor)| {
+            let meta = cat_lookup.get(cat_id.as_str()).copied();
+            let share_pct = if grand_total > 0 {
+                (amount_minor as f64 / grand_total as f64) * 100.0
+            } else {
+                0.0
+            };
+            let delta_pct = prev_totals.get(&cat_id).and_then(|&prev| {
+                if prev > 0 {
+                    Some(((amount_minor - prev) as f64 / prev as f64) * 100.0)
+                } else {
+                    None
+                }
+            });
+            CategoryBreakdownItem {
+                name: meta
+                    .map(|c| c.name.clone())
+                    .unwrap_or_else(|| cat_id.clone()),
+                icon: meta
+                    .map(|c| c.icon.clone())
+                    .unwrap_or_else(|| "sparkles".to_string()),
+                category_id: cat_id,
+                amount_minor,
+                share_pct,
+                delta_pct,
+            }
+        })
+        .collect();
+    categories.sort_by(|a, b| b.amount_minor.cmp(&a.amount_minor));
+
+    Ok(PeriodSummary {
+        period_id: bounds.id.clone(),
+        label: format_period_label(&bounds),
+        start: bounds.start,
+        end: bounds.end,
+        status,
+        starting_balance_minor,
+        suggested_starting_balance_minor: suggested,
+        starting_balance_overridden: explicit_start.is_some(),
+        starting_balance_confirmed: stored.is_some_and(|p| p.starting_balance_confirmed),
+        total_income_minor,
+        total_planned_expenses_minor,
+        safe_to_spend_minor,
+        as_of_today_minor,
+        overdraft_limit_minor: data.settings.allowed_overdraft_minor,
+        entries,
+        balance_curve,
+        categories,
+    })
+}
+
+/// Computes the Overview Radar segmented widget (Upcoming this period, Renewals, Ending Instalments).
+pub fn compute_radar(
+    data: &KagenData,
+    period_id: &str,
+    today_str: &str,
+) -> Result<RadarView, String> {
+    let bounds = period_by_id(period_id, data)?;
+    let current_entries = resolve_period_occurrences(data, &bounds, today_str);
+    let upcoming: Vec<OccurrenceView> = current_entries
+        .iter()
+        .filter(|e| !e.skipped && e.date.as_str() > today_str)
+        .cloned()
+        .collect();
+
+    let today = LocalDate::parse(today_str)?;
+    let horizon = today.add_months_clamped(13);
+    let overrides = override_map(data);
+    let min_freq = data.settings.renewals_min_frequency.max(2);
+    let mut renewals = Vec::new();
+    let mut ending_instalments = Vec::new();
+
+    for entry in &data.entries {
+        if entry.schedule == EntrySchedule::Recurring
+            && entry.frequency_months.unwrap_or(1) >= min_freq
+        {
+            for raw in expand_entry_occurrences(entry, data, horizon) {
+                if raw.date.as_str() < today_str {
+                    continue;
+                }
+                let ov_id = PeriodOverride::make_id(&entry.id, &raw.period_id);
+                let ov = overrides.get(ov_id.as_str()).copied();
+                if ov.is_some_and(|o| o.skipped) {
+                    continue;
+                }
+                renewals.push(OccurrenceView {
+                    entry_id: entry.id.clone(),
+                    series_id: entry.series_id.clone(),
+                    period_id: raw.period_id,
+                    kind: entry.kind,
+                    schedule: entry.schedule,
+                    name: ov
+                        .and_then(|o| o.name.clone())
+                        .unwrap_or_else(|| entry.name.clone()),
+                    category_id: ov
+                        .and_then(|o| o.category_id.clone())
+                        .unwrap_or_else(|| entry.category_id.clone()),
+                    amount_minor: ov
+                        .and_then(|o| o.amount_minor)
+                        .unwrap_or(entry.amount_minor),
+                    date: raw.date.clone(),
+                    base_date: entry.date.clone(),
+                    frequency_months: entry.frequency_months,
+                    instalment_index: None,
+                    total_months: None,
+                    skipped: false,
+                    overridden: ov.is_some(),
+                    projected: true,
+                    has_end_date: entry.end_date.is_some(),
+                });
+                break;
+            }
+        }
+
+        if entry.schedule == EntrySchedule::Instalment {
+            let total = entry.total_months.unwrap_or(1);
+            let occs = expand_entry_occurrences(entry, data, horizon);
+            if let Some(last) = occs.last()
+                && last.date.as_str() >= bounds.start.as_str()
+            {
+                let next_occ = occs
+                    .iter()
+                    .find(|o| o.date.as_str() >= today_str)
+                    .unwrap_or(last);
+                ending_instalments.push(OccurrenceView {
+                    entry_id: entry.id.clone(),
+                    series_id: entry.series_id.clone(),
+                    period_id: next_occ.period_id.clone(),
+                    kind: entry.kind,
+                    schedule: entry.schedule,
+                    name: entry.name.clone(),
+                    category_id: entry.category_id.clone(),
+                    amount_minor: entry.amount_minor,
+                    date: next_occ.date.clone(),
+                    base_date: entry.date.clone(),
+                    frequency_months: None,
+                    instalment_index: next_occ.instalment_index,
+                    total_months: Some(total),
+                    skipped: false,
+                    overridden: false,
+                    projected: next_occ.date.as_str() > today_str,
+                    has_end_date: true,
+                });
+            }
+        }
+    }
+
+    renewals.sort_by(|a, b| a.date.cmp(&b.date));
+    renewals.truncate(data.settings.renewals_count.max(1));
+    ending_instalments.sort_by(|a, b| a.date.cmp(&b.date));
+
+    Ok(RadarView {
+        upcoming,
+        renewals,
+        ending_instalments,
+    })
+}
+
+/// Computes up to 12 periods of Income-vs-Expenses for the Insights view.
+pub fn compute_insights(
+    data: &KagenData,
+    today_str: &str,
+    count: usize,
+) -> Result<InsightsView, String> {
+    let cur = period_for_date(today_str, data)?;
+    let n = count.clamp(1, 24) as i32;
+    let start_filter = data.ui_state.insights_start_period.as_str();
+    let min_entries = data.ui_state.insights_min_entries as usize;
+    let exclude_empty = data.ui_state.insights_exclude_empty;
+
+    let mut points = Vec::new();
+    for offset in (-(n - 1))..=0 {
+        let b = shift_period(&cur.id, offset, data)?;
+        if !start_filter.is_empty() && b.start.as_str() < start_filter {
+            continue;
+        }
+        let entries = resolve_period_occurrences(data, &b, today_str);
+        let active_count = entries.iter().filter(|e| !e.skipped).count();
+        if exclude_empty && active_count == 0 {
+            continue;
+        }
+        if active_count < min_entries {
+            continue;
+        }
+        let (income_minor, expense_minor) = period_net(&entries);
+        let label = LocalDate::parse(&b.start)
+            .map(LocalDate::format_short)
+            .unwrap_or_else(|_| b.id.clone());
+        points.push(InsightsPoint {
+            period_id: b.id,
+            label,
+            income_minor,
+            expense_minor,
+            net_minor: income_minor - expense_minor,
+            entry_count: active_count,
+        });
+    }
+
+    let total_income_minor: i64 = points.iter().map(|p| p.income_minor).sum();
+    let total_expense_minor: i64 = points.iter().map(|p| p.expense_minor).sum();
+    let total_net_minor = total_income_minor - total_expense_minor;
+    let denom = points.len() as i64;
+
+    Ok(InsightsView {
+        avg_income_minor: if denom > 0 { total_income_minor / denom } else { 0 },
+        avg_expense_minor: if denom > 0 { total_expense_minor / denom } else { 0 },
+        avg_net_minor: if denom > 0 { total_net_minor / denom } else { 0 },
+        total_income_minor,
+        total_expense_minor,
+        total_net_minor,
+        points,
+    })
+}

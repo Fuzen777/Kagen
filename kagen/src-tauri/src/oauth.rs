@@ -247,6 +247,10 @@ async fn store_token_bundle(
     Ok(stored)
 }
 
+pub async fn valid_access_token(app: &AppHandle) -> Result<String, String> {
+    ensure_valid_access_token(app).await
+}
+
 async fn ensure_valid_access_token(app: &AppHandle) -> Result<String, String> {
     let tokens = load_tokens(app)?.ok_or_else(|| "Not signed in yet".to_string())?;
     if now_ms() < tokens.expires_at_ms {
