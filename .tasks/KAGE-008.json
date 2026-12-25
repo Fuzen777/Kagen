@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-008",
+  "aliases": [],
+  "title": "Bank Statement Import (CSV/XLSX), Alias Rules & Smart Matching",
+  "description": "## Goal\n\nSimplify onboarding, also a rules system to alias entries. (e.g. \"Notion - strings of numbers - sum - date\" would need a normalizing rule so Notion entries are aliased. This would also allow repeated imports to update, and open a per-entry assignment to existing expenses, with smart suggestions using sums and approximate dates.)\n\n## Behavior\n\n## Out of Scope\n\n## Notes\n\nQuestion is how to parse it.\n",
+  "type": "feature",
+  "status": "parked",
+  "priority": 5,
+  "labels": [
+    "later"
+  ],
+  "order": 5000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "8c06976a-03b1-4e5a-9ed7-0610723ddcb1",
+      "author": "agent",
+      "author_type": "agent",
+      "body": "**Deferred**\n\n- **Why Deferred:** Deferring until KAGE-007, KAGE-005, and KAGE-003 land so this large UI-heavy workflow can get a dedicated UI Lab + design pass before implementation.\n- **Trigger:** KAGE-007, KAGE-005, and KAGE-003 are shipped and ready to run a dedicated UI Lab design pass (and optional milestone split) for bank statement import.",
+      "created_at": "2026-12-25T12:34:23Z",
+      "updated_at": "2026-12-25T12:34:23Z"
+    },
+    {
+      "id": "c282205c-4695-4193-b5d4-df9de19944a7",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25 — Partial)\n\n1. **Deferred for Dedicated Design Pass**: Parked (`Later`) until `KAGE-007`, `KAGE-005`, and `KAGE-003` ship, so the multi-step import wizard, alias rules editor, and smart match review table can be designed visually in a UI Lab first.\n2. **Parsing Strategy**: Support both **CSV** and **XLSX** locally in Rust (`kagen-core`) with auto-detection (`;` / `,` delimiters, French & English decimal separators, `DD/MM/YYYY`, UTF-8 / Windows-1252, single Amount or Debit/Credit columns) plus interactive column mapping and saved bank presets.\n3. **Alias Rules & Smart Matching Flow**: Pre-import review table that applies contains/regex alias rules (clean name + category) and suggests likely matches against existing entries within ±5 days so each row can be set to **Update Existing** (via `PeriodOverride`), **Skip Duplicate**, or **Add New**.\n\n**Open before implementation**: Visual wizard/review table layout (needs UI Lab), exact alias rule schema & duplicate-fingerprint rules, and whether to split implementation into two sequential milestones (parser/mapper first, alias rules + smart matching second). `agent-ready` intentionally withheld.\n\n**Assumed, not discussed**: All parsing runs locally on device (never uploaded); saved bank presets and alias rules sync across Windows and Android via `KagenData`; matched recurring/instalment rows update via `PeriodOverride` while unmatched rows import as `one_time` entries.\n\n**Effort (`xl`)**: New Rust CSV/XLSX parsing + column mapping + alias rule engine + fuzzy occurrence matcher + synced schema additions + multi-step review UI.",
+      "created_at": "2026-12-25T12:34:23Z",
+      "updated_at": "2026-12-25T12:34:23Z"
+    }
+  ],
+  "effort": "xl",
+  "template": "feature",
+  "created_at": "2026-12-25T12:27:40Z",
+  "updated_at": "2026-12-25T12:34:23Z",
+  "closed_at": null
+}

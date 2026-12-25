@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-006",
+  "aliases": [],
+  "title": "Internationalization (EN & FR)",
+  "description": "",
+  "type": "feature",
+  "status": "parked",
+  "priority": 5,
+  "labels": [
+    "later"
+  ],
+  "order": 3000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "40ff0e72-4d4c-4857-9bfd-ce2aabb98136",
+      "author": "agent",
+      "author_type": "agent",
+      "body": "**Deferred**\n\n- **Why Deferred:** Deferring until Kagen's core screens stabilize so we avoid maintaining and rewriting two translation catalogs during early UI churn.\n- **Trigger:** Core features (categories manager, whole-units toggle, and initial import workflow) have settled and Kagen is ready for EN + FR localization.",
+      "created_at": "2026-12-25T12:35:46Z",
+      "updated_at": "2026-12-25T12:35:46Z"
+    },
+    {
+      "id": "a86c58d8-6e85-48d1-b9c6-04afd656d7fb",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25 — Partial)\n\n1. **Deferred Until Core UI Settles**: Parked (`Later`) to avoid maintaining two translation tables while core views and features are still evolving.\n2. **Target Scope**: Frontend UI strings + locale-aware dates, period labels, and currency formatting (`en-IE` / `fr-FR`) with an `Auto` / `English` / `Français` selector in Settings (keeping Rust backend error strings in English and existing user category names untouched).\n\n**Current state**: ~4,000 lines of hardcoded English UI across 11 React components in `kagen/src/`, hardcoded English month names in `kagen/core/src/date.rs` & `projections.rs`, and hardcoded `\"en-IE\"` currency formatting in `kagen/src/format.ts`.\n\n**Assumed, not discussed**: Zero-dependency typed TypeScript dictionary (`en` / `fr`), synced `Settings.language` (`\"auto\" | \"en\" | \"fr\"`), frontend `Intl.DateTimeFormat` for period labels, and `user-docs` French punctuation conventions for FR copy. `agent-ready` intentionally withheld while parked.\n\n**Effort (`l`)**: Extract all UI copy across 11 React components into typed EN/FR dictionaries, localize period/chart dates and currency formatting, and add synced language setting.",
+      "created_at": "2026-12-25T12:35:46Z",
+      "updated_at": "2026-12-25T12:35:46Z"
+    }
+  ],
+  "effort": "l",
+  "template": "feature",
+  "created_at": "2026-12-25T11:55:45Z",
+  "updated_at": "2026-12-25T12:35:46Z",
+  "closed_at": null
+}
