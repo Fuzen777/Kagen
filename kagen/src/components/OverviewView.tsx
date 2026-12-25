@@ -242,7 +242,10 @@ export function OverviewView({
         ))}
 
       {/* Hero Safe to Spend + Balance Curve */}
-      <section className="space-y-4 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4 sm:p-5">
+      <section
+        id="sec-ov-safe"
+        className="scroll-mt-4 space-y-4 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4 sm:p-5"
+      >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -372,22 +375,27 @@ export function OverviewView({
             </button>
           </div>
         ) : (
-          <BalanceCurve
-            points={summary.balanceCurve}
-            overdraftLimitMinor={summary.overdraftLimitMinor}
-            currency={currency}
-            wholeUnitsOnly={wholeUnitsOnly}
-            suggestedStartingBalanceMinor={summary.suggestedStartingBalanceMinor}
-            startingBalanceAdjustmentMinor={summary.startingBalanceAdjustmentMinor}
-            firstEntryDayIndex={summary.firstEntryDayIndex}
-          />
+          <div id="sec-ov-curve" className="scroll-mt-4">
+            <BalanceCurve
+              points={summary.balanceCurve}
+              overdraftLimitMinor={summary.overdraftLimitMinor}
+              currency={currency}
+              wholeUnitsOnly={wholeUnitsOnly}
+              suggestedStartingBalanceMinor={summary.suggestedStartingBalanceMinor}
+              startingBalanceAdjustmentMinor={summary.startingBalanceAdjustmentMinor}
+              firstEntryDayIndex={summary.firstEntryDayIndex}
+            />
+          </div>
         )}
       </section>
 
       {/* Bento Row: Categories + Radar */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {/* Category Breakdown */}
-        <section className="min-w-0 space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4">
+        <section
+          id="sec-ov-categories"
+          className="min-w-0 scroll-mt-4 space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4"
+        >
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">Category Breakdown</h2>
             <span className="text-xs text-[var(--kg-text-3)]">Vs Prior Period</span>
@@ -464,7 +472,10 @@ export function OverviewView({
         </section>
 
         {/* Radar */}
-        <section className="min-w-0 space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4">
+        <section
+          id="sec-ov-radar"
+          className="min-w-0 scroll-mt-4 space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">Radar</h2>
             <div className="inline-flex gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-0.5">

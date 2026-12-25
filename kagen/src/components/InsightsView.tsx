@@ -19,7 +19,10 @@ export function InsightsView({
 }: Props) {
   return (
     <div className="space-y-4">
-      <section className="space-y-4 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4 sm:p-5">
+      <section
+        id="sec-in-chart"
+        className="scroll-mt-4 space-y-4 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4 sm:p-5"
+      >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold">Income vs Expenses</h2>
@@ -103,7 +106,10 @@ export function InsightsView({
       </section>
 
       {insights && insights.points.length > 0 && (
-        <section className="space-y-2 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4">
+        <section
+          id="sec-in-totals"
+          className="scroll-mt-4 space-y-2 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4"
+        >
           <h3 className="text-sm font-semibold">Period Totals</h3>
           <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
             <div className="rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3">

@@ -461,7 +461,10 @@ export function SettingsView({
   return (
     <div className="space-y-4 pb-6">
       {/* Appearance */}
-      <section className="space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4">
+      <section
+        id="sec-set-appearance"
+        className="scroll-mt-4 space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold">Appearance</h2>
@@ -507,7 +510,10 @@ export function SettingsView({
       </section>
 
       {/* Budget & Paycheck Periods */}
-      <section className="space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4">
+      <section
+        id="sec-set-periods"
+        className="scroll-mt-4 space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4"
+      >
         <h2 className="text-sm font-semibold">Paycheck Periods &amp; Budget</h2>
         <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -749,7 +755,10 @@ export function SettingsView({
       </section>
 
       {/* Cancel Reminder Notifications */}
-      <section className="space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4">
+      <section
+        id="sec-set-reminders"
+        className="scroll-mt-4 space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Bell size={16} className="text-[var(--kg-amber)]" />
@@ -816,7 +825,10 @@ export function SettingsView({
               ? CloudOff
               : Cloud;
         return (
-          <section className="space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4">
+          <section
+            id="sec-set-sync"
+            className="scroll-mt-4 space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <SyncIcon
@@ -905,7 +917,10 @@ export function SettingsView({
       })()}
 
       {/* Categories Manager */}
-      <section className="space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4">
+      <section
+        id="sec-set-categories"
+        className="scroll-mt-4 space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4"
+      >
         <h2 className="text-sm font-semibold">Categories</h2>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1088,7 +1103,10 @@ export function SettingsView({
       </section>
 
       {/* Manual Backup & Reset */}
-      <section className="space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4">
+      <section
+        id="sec-set-backup"
+        className="scroll-mt-4 space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4"
+      >
         <h2 className="text-sm font-semibold">Data &amp; Backup</h2>
         <div className="flex flex-wrap gap-2 text-xs">
           <button
@@ -1154,7 +1172,10 @@ export function SettingsView({
       </section>
 
       {/* About */}
-      <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4 text-xs">
+      <section
+        id="sec-set-about"
+        className="flex scroll-mt-4 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4 text-xs"
+      >
         <div>
           <h2 className="text-sm font-semibold">Kagen (加減)</h2>
           <p className="text-[var(--kg-text-3)]">

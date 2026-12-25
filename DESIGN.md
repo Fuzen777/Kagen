@@ -16,9 +16,11 @@
 
 ## Layout
 
-- **Option B — Two-Column Cockpit**
-  - **Desktop (`>= 768 px`)**: Custom `TitleBar` + `196 px` left sidebar (`Kagen`, `Overview`, `Entries`, `Insights`, `+ Add Entry`, sync status, `Settings` pinned bottom) + Bento main workspace.
-  - **Mobile (`< 768 px` / Android)**: Compact top header (`Kagen`, sync icon, `Settings`), single-column stacked cards, and a touch-friendly bottom navigation bar (`Overview`, `Entries`, `Insights`, `+` button).
+- **Option C — Split Title Bar & Collapsible Sidebar (Tsundoku-Inspired Hybrid)**
+  - **Desktop (`>= 768 px`)**: Seamless two-column split `TitleBar` (`44 px`):
+    - **Left collapsible sidebar** (`w-56` expanded ↔ `w-14` collapsed strip, 200 ms width transition honoring `prefers-reduced-motion`, device-local state): **Kagen** with muted **加減** + collapse/expand button, primary **Add Entry** button, active-view section jump list, and pinned footer ordered **Sync → Templates → Settings**.
+    - **Right main column**: Horizontal `ViewTabs` (`Overview`, `Entries`, `Insights`) with gliding underline, right-aligned `NotificationBell` (with `NotificationHistoryDrawer`) + `ThemeButton` (`Auto` / `Dark` / `Light` cycle) + window controls, above the Bento main workspace.
+  - **Mobile (`< 768 px` / Android)**: Compact top header (`Kagen`, sync icon, `Templates`, `Settings`), single-column stacked cards, and a touch-friendly bottom navigation bar (`Overview`, `Entries`, `Insights`, `+` button).
 
 ## Color Tokens
 

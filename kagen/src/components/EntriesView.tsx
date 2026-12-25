@@ -221,7 +221,7 @@ export function EntriesView({
   return (
     <div className="space-y-3">
       {/* Search & Controls */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div id="sec-en-search" className="flex scroll-mt-4 flex-wrap items-center gap-2">
         <div className="relative min-w-[180px] flex-1">
           <Search
             size={14}
@@ -395,6 +395,7 @@ export function EntriesView({
       )}
 
       {/* List */}
+      <div id="sec-en-list" className="scroll-mt-4 space-y-2">
       {filtered.length === 0 && !showAdjustmentRow ? (
         <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-[var(--kg-border)] bg-[var(--kg-surface)] px-4 py-10 text-center">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--kg-control)] text-[var(--kg-text-3)]">
@@ -448,6 +449,7 @@ export function EntriesView({
       ) : (
         <div className="space-y-1.5">{filtered.map(renderRow)}</div>
       )}
+      </div>
     </div>
   );
 }

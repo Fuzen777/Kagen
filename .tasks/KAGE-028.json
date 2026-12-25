@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-028",
+  "aliases": [],
+  "title": "Tsundoku-Style Title Bar & Collapsible Sidebar",
+  "description": "## Goal\n\nSee attached screenshot.\n\n## Behavior\n\n## Out of Scope\n",
+  "type": "feature",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 3000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "f3c9bd8e-4bae-4bdb-8c60-d14f3e779075",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25)\n\n1. **Option C — Hybrid Layout (Desktop `>= 768 px`)**:\n   - Seamless two-column split `TitleBar`:\n     - **Left column** (`w-56` expanded ↔ `w-14` collapsed strip, 200ms width transition honoring `prefers-reduced-motion`, device-local persistence in `localStorage` defaulting expanded): **Kagen** with muted **加減** (`lang=\"ja\"`) + **Collapse/Expand Sidebar** button (`PanelLeftClose` / `PanelLeftOpen`).\n     - **Right top `TitleBar`**: Horizontal `ViewTabs` with gliding underline for main views (`Overview`, `Entries`, `Insights`) + right-aligned `NotificationBell` (with history drawer) and `ThemeButton` (`Auto`/`Dark`/`Light` cycle via `@fuzen/ui/tauri/react`) + Windows window controls.\n     - **Sidebar body**: Primary **Add Entry** button, active-view chapter/section jumps (scrolling smoothly to sections inside `Overview`, `Entries`, `Insights`, `Templates`, `Settings`), and pinned bottom footer ordered **Sync → Templates → Settings** (honoring `KAGE-027`).\n2. **Mobile / Android (`< 768 px`)**: Keep the existing compact top header and bottom navigation bar unchanged.\n3. **Title Bar Utilities**: Include `@fuzen/ui`'s `NotificationBell` (opening `NotificationHistoryDrawer`) and `ThemeButton` before window controls.\n\n**Current state**: `kagen/src/App.tsx` renders a single full-width `TitleBar` (`icon.svg` + `Kagen · View`) above a fixed `196 px` sidebar containing nav items, `Add Entry`, and bottom `Templates` → `Sync` → `Settings`. Reference layout: `Tsundoku/tsundoku/src/App.tsx`, `Sidebar.tsx`, `ViewTabs.tsx`, `sidebarFold.ts`.\n\n**Assumed, not discussed**: Persist sidebar collapsed state locally per device (expanded by default); show compact icon-only tabs on narrow desktop widths; keep `Settings` **Appearance** 3-way selector in sync with `ThemeButton`.\n\n**Effort (`l`)**: Split `TitleBar` desktop shell, collapsible sidebar with reduced-motion transition, `ViewTabs` gliding underline, chapter scroll/jump hooks across views, `NotificationBell` + `NotificationHistoryDrawer`, and `ThemeButton` wiring.",
+      "created_at": "2026-12-25T23:08:22Z",
+      "updated_at": "2026-12-25T23:08:22Z"
+    },
+    {
+      "id": "a0d0d2ed-35e9-4597-b947-7d71da79d538",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-25)\n\n- **Changes**:\n  - Created `kagen/src/components/ViewTabs.tsx` (top `Overview`, `Entries`, `Insights` tabs with gliding accent underline, narrow-width icon fallback, and click-active-to-scroll-top) and `kagen/src/components/ChapterSidebar.tsx` (active-view section jumps with counts).\n  - Added `#sec-...` + `scroll-mt-4` section anchors across `OverviewView.tsx`, `EntriesView.tsx`, `InsightsView.tsx`, `TemplatesView.tsx`, and `SettingsView.tsx`.\n  - Wired the Option C split `TitleBar` desktop shell in `kagen/src/App.tsx`: collapsible left sidebar (`w-56` <-> `w-14`, persisted in `kagen-sidebar-collapsed`, honoring `prefers-reduced-motion`) with **Kagen 加減**, **Add Entry**, `<ChapterSidebar>`, and pinned **Sync → Templates → Settings** footer; top-right `NotificationBell`, `ThemeButton`, and `NotificationHistoryDrawer` (`titleBarHeight={44}`). Kept mobile compact header and bottom nav untouched, and kept the desktop `TitleBar` mounted at all window widths so window controls stay reachable.\n  - Updated `DESIGN.md` and `FEATURES.md`, and bumped version to `0.0.34`.\n- **Verification**: `cargo fmt --all && Scripts\\Check.cmd && npm run build` passed (5/5 `kagen_lib`, 43/43 `kagen_core`, 12/12 files / 46/46 Vitest, `tsc -b`, `eslint --max-warnings 0`, clippy, `vite build` 949ms, `Bundle check passed: React=1, ReactDOM=1 across 1 asset(s).`).",
+      "created_at": "2026-12-25T23:37:44Z",
+      "updated_at": "2026-12-25T23:37:44Z"
+    }
+  ],
+  "effort": "l",
+  "template": "feature",
+  "review_since": "2026-12-25T23:37:44Z",
+  "changelog_entry": "**Tsundoku-Style Title Bar & Collapsible Sidebar** - Adopted a seamless split title bar with Kagen 加減 branding, top Overview/Entries/Insights view tabs, collapsible sidebar with section jumps and pinned Sync/Templates/Settings footer, plus top-right Notification Bell drawer and quick Theme switcher.",
+  "changelog_icon": "panel-left",
+  "files": [
+    {
+      "path": ".tasks/files/KAGE-028/Screenshot 2026-12-25 234049.png"
+    }
+  ],
+  "created_at": "2026-12-25T22:40:56Z",
+  "updated_at": "2026-12-25T23:37:44Z",
+  "closed_at": null
+}

@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { attachTooltipHost } from "@fuzen/ui/core";
-import { ContextMenuProvider } from "@fuzen/ui/react";
-import { TitleBar } from "@fuzen/ui/tauri/react";
+import {
+  ContextMenuProvider,
+  NotificationBell,
+  NotificationHistoryDrawer,
+} from "@fuzen/ui/react";
+import { ThemeButton, TitleBar } from "@fuzen/ui/tauri/react";
 import {
   Cloud,
   CloudOff,
@@ -10,6 +14,8 @@ import {
   LayoutTemplate,
   LineChart,
   List,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Settings as SettingsIcon,
 } from "lucide-react";
@@ -68,11 +74,35 @@ import { countCategoryReferences } from "./categoryHelpers.ts";
 import { SettingsView } from "./components/SettingsView.tsx";
 import { TemplatesView } from "./components/TemplatesView.tsx";
 import { TemplateEditorModal } from "./components/TemplateEditorModal.tsx";
+import { ViewTabs } from "./components/ViewTabs.tsx";
+import { ChapterSidebar, type ChapterItem } from "./components/ChapterSidebar.tsx";
+
+const SIDEBAR_COLLAPSED_KEY = "kagen-sidebar-collapsed";
+
+function readSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function readReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 type ViewId = "overview" | "entries" | "insights" | "templates" | "settings";
 
 function KagenAppInner() {
-  const { notify } = useToast();
+  const { notify, history, unreadCount, markRead, markAllRead, removeHistory, clearHistory } =
+    useToast();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed);
+  const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
+  const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
+  const mainScrollRef = useRef<HTMLElement | null>(null);
   const [runtime, setRuntime] = useState<SpikeInfo | null>(null);
   const [data, setData] = useState<KagenData | null>(null);
   const [view, setView] = useState<ViewId>("overview");
@@ -1066,134 +1096,194 @@ function KagenAppInner() {
       />
     );
 
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
+      } catch {
+        // Ignore storage errors.
+      }
+      return next;
+    });
+  };
+
+  const navigateToView = (nextView: ViewId) => {
+    if (nextView === view) {
+      mainScrollRef.current?.scrollTo({
+        top: 0,
+        behavior: readReducedMotion() ? "auto" : "smooth",
+      });
+      return;
+    }
+    setView(nextView);
+    setActiveChapterId(null);
+  };
+
+  const handleSelectChapter = (chapterId: string) => {
+    setActiveChapterId(chapterId);
+    const el = document.getElementById(chapterId);
+    el?.scrollIntoView({
+      behavior: readReducedMotion() ? "auto" : "smooth",
+      block: "start",
+    });
+  };
+
+  const viewLabel =
+    view === "overview"
+      ? "Overview"
+      : view === "entries"
+        ? "Entries"
+        : view === "insights"
+          ? "Insights"
+          : view === "templates"
+            ? "Templates"
+            : "Settings";
+
+  const viewChapters: ChapterItem[] = useMemo(() => {
+    if (view === "overview") {
+      const ovEmpty =
+        dashboard &&
+        dashboard.summary.entries.length === 0 &&
+        dashboard.summary.startingBalanceMinor === 0 &&
+        !dashboard.summary.startingBalanceOverridden;
+      return [
+        { id: "sec-ov-safe", label: "Safe to Spend" },
+        ...(!ovEmpty ? [{ id: "sec-ov-curve", label: "Balance Curve" }] : []),
+        {
+          id: "sec-ov-categories",
+          label: "Category Breakdown",
+          count: dashboard?.summary.categories.length,
+        },
+        { id: "sec-ov-radar", label: "Radar" },
+      ];
+    }
+    if (view === "entries") {
+      return [
+        { id: "sec-en-search", label: "Search & Filters" },
+        {
+          id: "sec-en-list",
+          label: "Entries",
+          count: dashboard?.summary.entries.length,
+        },
+      ];
+    }
+    if (view === "insights") {
+      return [
+        { id: "sec-in-chart", label: "Income vs Expenses" },
+        ...(insights && insights.points.length > 0
+          ? [{ id: "sec-in-totals", label: "Period Totals" }]
+          : []),
+      ];
+    }
+    if (view === "templates") {
+      return [
+        {
+          id: "sec-tpl-list",
+          label: "All Templates",
+          count: data?.templates.length,
+        },
+      ];
+    }
+    return [
+      { id: "sec-set-appearance", label: "Appearance" },
+      { id: "sec-set-periods", label: "Paycheck Periods & Budget" },
+      { id: "sec-set-reminders", label: "Cancel Reminders" },
+      { id: "sec-set-sync", label: "Google Drive Sync" },
+      {
+        id: "sec-set-categories",
+        label: "Categories",
+        count: data?.categories.length,
+      },
+      { id: "sec-set-backup", label: "Data & Backup" },
+      { id: "sec-set-about", label: "About" },
+    ];
+  }, [view, dashboard, insights, data?.templates.length, data?.categories.length]);
+
+  const brandBarContent = (
+    <div
+      className={`flex min-w-0 flex-1 items-center ${
+        sidebarCollapsed ? "justify-center px-1" : "justify-between pl-4 pr-2"
+      }`}
+    >
+      {!sidebarCollapsed && (
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span className="truncate text-[15px] font-semibold tracking-tight text-[var(--kg-text-1)]">
+            Kagen
+          </span>
+          <span className="shrink-0 text-xs text-[var(--kg-text-3)]" lang="ja">
+            加減
+          </span>
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={toggleSidebar}
+        aria-expanded={!sidebarCollapsed}
+        aria-label={sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+        data-tooltip={sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+        className="kg-focus flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+      >
+        {sidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+      </button>
+    </div>
+  );
+
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--kg-page)] text-[var(--kg-text-1)]">
-      {/* Desktop Custom Title Bar (Windows / Linux) */}
-      {isDesktop && (
-        <TitleBar
-          height={40}
-          left={
-            <div className="flex items-center gap-2 pl-2">
-              <img src="/icon.svg" alt="" className="h-5 w-5 rounded" />
-              <span className="text-xs font-semibold tracking-tight text-[var(--kg-text-1)]">
-                Kagen
-              </span>
-              <span className="text-xs text-[var(--kg-text-3)]">
-                · {view[0].toUpperCase() + view.slice(1)}
-              </span>
-            </div>
-          }
-        />
-      )}
+    <div className="flex h-full w-full overflow-hidden bg-[var(--kg-page)] text-[var(--kg-text-1)]">
+      {/* Option C Left Collapsible Sidebar (Desktop >= 768px) */}
+      <aside
+        className={`hidden shrink-0 flex-col border-r border-[var(--kg-border-soft)] bg-[var(--kg-surface)] transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex ${
+          sidebarCollapsed ? "w-14 overflow-x-clip" : "w-56"
+        }`}
+      >
+        {isDesktop ? (
+          <TitleBar height={44} windowControls={false} left={brandBarContent} />
+        ) : (
+          <div className="flex h-11 shrink-0 items-center">{brandBarContent}</div>
+        )}
 
-      {/* Mobile Compact Header */}
-      {!isDesktop && (
-        <header className="kg-safe-top flex items-center justify-between border-b border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 py-2.5 md:hidden">
-          <div className="flex items-center gap-2">
-            <img src="/icon.svg" alt="" className="h-6 w-6 rounded-md" />
-            <span className="text-sm font-semibold">Kagen</span>
-          </div>
-          <div className="flex items-center gap-1">
-            {runtime && (
-              <button
-                type="button"
-                disabled={connectingDrive}
-                onClick={() => void triggerSyncClick()}
-                data-tooltip={driveSyncDesc.mobileTooltip}
-                aria-label={driveSyncDesc.mobileTooltip}
-                className="kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg disabled:opacity-50"
-                style={{ color: driveSyncDesc.colorVar }}
-              >
-                <SyncIconComponent
-                  size={17}
-                  className={driveSyncDesc.pulse ? "animate-pulse" : ""}
-                />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setView("templates")}
-              data-tooltip="Templates"
-              aria-label="Templates"
-              aria-current={view === "templates" ? "page" : undefined}
-              className={`kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg ${
-                view === "templates"
-                  ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
-                  : "text-[var(--kg-text-2)]"
-              }`}
-            >
-              <LayoutTemplate size={17} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("settings")}
-              data-tooltip="Settings"
-              aria-label="Settings"
-              className={`kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg ${
-                view === "settings"
-                  ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
-                  : "text-[var(--kg-text-2)]"
-              }`}
-            >
-              <SettingsIcon size={17} />
-            </button>
-          </div>
-        </header>
-      )}
+        <div className="px-2 pb-2.5">
+          <button
+            type="button"
+            onClick={openAdd}
+            aria-label="Add Entry"
+            data-tooltip={sidebarCollapsed ? "Add Entry" : undefined}
+            className={`kg-focus flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[var(--kg-sig-fill)] text-xs font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] ${
+              sidebarCollapsed ? "px-0" : "px-2.5"
+            }`}
+          >
+            <Plus size={15} className="shrink-0" />
+            {!sidebarCollapsed && <span>Add Entry</span>}
+          </button>
+        </div>
 
-      {/* Option B Body: Left Sidebar (Desktop) + Content */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <aside className="hidden w-[196px] shrink-0 flex-col justify-between border-r border-[var(--kg-border)] bg-[var(--kg-surface)] p-3 md:flex">
-          <div className="space-y-4">
-            <nav className="space-y-1">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const active = view === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => setView(item.id)}
-                    className={`kg-focus relative flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-xs font-medium ${
-                      active
-                        ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
-                        : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-                    }`}
-                  >
-                    {active && (
-                      <span className="absolute top-2 bottom-2 left-0 w-[2px] rounded-full bg-[var(--kg-accent)]" />
-                    )}
-                    <Icon size={16} />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
+        {!sidebarCollapsed && (
+          <ChapterSidebar
+            viewLabel={viewLabel}
+            chapters={viewChapters}
+            activeId={activeChapterId}
+            onSelect={handleSelectChapter}
+          />
+        )}
 
-            <button
-              type="button"
-              onClick={openAdd}
-              className="kg-focus flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[var(--kg-sig-fill)] text-xs font-medium text-white hover:bg-[var(--kg-sig-fill-hover)]"
-            >
-              <Plus size={15} />
-              <span>Add Entry</span>
-            </button>
-          </div>
-
-          <div className="space-y-1 border-t border-[var(--kg-border)] pt-3 text-xs">
-            <button
-              type="button"
-              disabled={connectingDrive}
-              onClick={() => void triggerSyncClick()}
-              data-tooltip={driveSyncDesc.mobileTooltip}
-              className="kg-focus flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)] disabled:opacity-60"
-            >
-              <SyncIconComponent
-                size={14}
-                className={driveSyncDesc.pulse ? "shrink-0 animate-pulse" : "shrink-0"}
-                style={{ color: driveSyncDesc.colorVar }}
-              />
+        <div className="mt-auto space-y-1 border-t border-[var(--kg-border-soft)] p-2 text-xs">
+          <button
+            type="button"
+            disabled={connectingDrive}
+            onClick={() => void triggerSyncClick()}
+            aria-label={driveSyncDesc.sidebarLabel}
+            data-tooltip={driveSyncDesc.mobileTooltip}
+            className={`kg-focus flex h-8 w-full cursor-pointer items-center rounded-lg text-left text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)] disabled:opacity-60 ${
+              sidebarCollapsed ? "justify-center px-0" : "gap-2 px-2.5"
+            }`}
+          >
+            <SyncIconComponent
+              size={14}
+              className={driveSyncDesc.pulse ? "shrink-0 animate-pulse" : "shrink-0"}
+              style={{ color: driveSyncDesc.colorVar }}
+            />
+            {!sidebarCollapsed && (
               <span
                 className="truncate"
                 style={
@@ -1204,50 +1294,154 @@ function KagenAppInner() {
               >
                 {driveSyncDesc.sidebarLabel}
               </span>
-            </button>
+            )}
+          </button>
 
-            <button
-              type="button"
-              aria-current={view === "templates" ? "page" : undefined}
-              onClick={() => setView("templates")}
-              className={`kg-focus relative flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 ${
-                view === "templates"
-                  ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
-                  : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-              }`}
-            >
-              {view === "templates" && (
-                <span className="absolute top-1.5 bottom-1.5 left-0 w-[2px] rounded-full bg-[var(--kg-accent)]" />
-              )}
-              <span className="flex items-center gap-2">
-                <LayoutTemplate size={14} />
-                <span>Templates</span>
+          <button
+            type="button"
+            aria-current={view === "templates" ? "page" : undefined}
+            aria-label="Templates"
+            data-tooltip={sidebarCollapsed ? "Templates" : undefined}
+            onClick={() => navigateToView("templates")}
+            className={`kg-focus relative flex h-8 w-full cursor-pointer items-center rounded-lg ${
+              sidebarCollapsed ? "justify-center px-0" : "justify-between gap-2 px-2.5"
+            } ${
+              view === "templates"
+                ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
+                : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+            }`}
+          >
+            {view === "templates" && !sidebarCollapsed && (
+              <span className="absolute top-1.5 bottom-1.5 left-0 w-[2px] rounded-full bg-[var(--kg-accent)]" />
+            )}
+            <span className="flex items-center gap-2">
+              <LayoutTemplate size={14} className="shrink-0" />
+              {!sidebarCollapsed && <span>Templates</span>}
+            </span>
+            {!sidebarCollapsed && data && data.templates.length > 0 && (
+              <span className="rounded bg-[var(--kg-page)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-3)]">
+                {data.templates.length}
               </span>
-              {data && data.templates.length > 0 && (
-                <span className="rounded bg-[var(--kg-page)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-3)]">
-                  {data.templates.length}
-                </span>
-              )}
-            </button>
+            )}
+          </button>
 
-            <button
-              type="button"
-              aria-current={view === "settings" ? "page" : undefined}
-              onClick={() => setView("settings")}
-              className={`kg-focus relative flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 ${
-                view === "settings"
-                  ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
-                  : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-              }`}
-            >
-              <SettingsIcon size={14} />
-              <span>Settings</span>
-            </button>
-          </div>
-        </aside>
+          <button
+            type="button"
+            aria-current={view === "settings" ? "page" : undefined}
+            aria-label="Settings"
+            data-tooltip={sidebarCollapsed ? "Settings" : undefined}
+            onClick={() => navigateToView("settings")}
+            className={`kg-focus relative flex h-8 w-full cursor-pointer items-center rounded-lg ${
+              sidebarCollapsed ? "justify-center px-0" : "gap-2 px-2.5"
+            } ${
+              view === "settings"
+                ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
+                : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+            }`}
+          >
+            {view === "settings" && !sidebarCollapsed && (
+              <span className="absolute top-1.5 bottom-1.5 left-0 w-[2px] rounded-full bg-[var(--kg-accent)]" />
+            )}
+            <SettingsIcon size={14} className="shrink-0" />
+            {!sidebarCollapsed && <span>Settings</span>}
+          </button>
+        </div>
+      </aside>
+
+      {/* Right Column: Top Bar + Scrollable Workspace + Mobile Bottom Nav */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Desktop Custom Title Bar (always mounted on desktop so window controls stay reachable) */}
+        {isDesktop && (
+          <TitleBar
+            height={44}
+            className="border-b border-[var(--kg-border-soft)] bg-[var(--kg-page)]"
+            left={
+              <div className="flex h-full min-w-0 items-center">
+                <div className="flex shrink-0 items-baseline gap-1.5 pl-3 pr-1 md:hidden">
+                  <span className="text-sm font-semibold tracking-tight text-[var(--kg-text-1)]">
+                    Kagen
+                  </span>
+                  <span className="text-[11px] text-[var(--kg-text-3)]" lang="ja">
+                    加減
+                  </span>
+                </div>
+                <ViewTabs
+                  current={view}
+                  entryCount={dashboard?.summary.entries.length}
+                  onSelect={navigateToView}
+                />
+              </div>
+            }
+            right={
+              <div className="flex shrink-0 items-center gap-0.5 pr-1">
+                <NotificationBell
+                  unreadCount={unreadCount}
+                  open={notifDrawerOpen}
+                  onClick={() => setNotifDrawerOpen((o) => !o)}
+                />
+                <ThemeButton theme={themePref} onChange={setThemePref} />
+              </div>
+            }
+          />
+        )}
+
+        {/* Mobile Compact Header */}
+        {!isDesktop && (
+          <header className="kg-safe-top flex items-center justify-between border-b border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 py-2.5 md:hidden">
+            <div className="flex items-center gap-2">
+              <img src="/icon.svg" alt="" className="h-6 w-6 rounded-md" />
+              <span className="text-sm font-semibold">Kagen</span>
+            </div>
+            <div className="flex items-center gap-1">
+              {runtime && (
+                <button
+                  type="button"
+                  disabled={connectingDrive}
+                  onClick={() => void triggerSyncClick()}
+                  data-tooltip={driveSyncDesc.mobileTooltip}
+                  aria-label={driveSyncDesc.mobileTooltip}
+                  className="kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg disabled:opacity-50"
+                  style={{ color: driveSyncDesc.colorVar }}
+                >
+                  <SyncIconComponent
+                    size={17}
+                    className={driveSyncDesc.pulse ? "animate-pulse" : ""}
+                  />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => navigateToView("templates")}
+                data-tooltip="Templates"
+                aria-label="Templates"
+                aria-current={view === "templates" ? "page" : undefined}
+                className={`kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg ${
+                  view === "templates"
+                    ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
+                    : "text-[var(--kg-text-2)]"
+                }`}
+              >
+                <LayoutTemplate size={17} />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToView("settings")}
+                data-tooltip="Settings"
+                aria-label="Settings"
+                className={`kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg ${
+                  view === "settings"
+                    ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
+                    : "text-[var(--kg-text-2)]"
+                }`}
+              >
+                <SettingsIcon size={17} />
+              </button>
+            </div>
+          </header>
+        )}
 
         {/* Scrollable Content Pane */}
-        <main className="kg-scroll min-w-0 flex-1 overflow-y-auto p-3 sm:p-5">
+        <main ref={mainScrollRef} className="kg-scroll min-w-0 flex-1 overflow-y-auto p-3 sm:p-5">
           <div className="mx-auto max-w-[960px] space-y-4">
             {dashboard && (view === "overview" || view === "entries") && (
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1369,7 +1563,7 @@ function KagenAppInner() {
               key={item.id}
               type="button"
               aria-current={active ? "page" : undefined}
-              onClick={() => setView(item.id)}
+              onClick={() => navigateToView(item.id)}
               className={`kg-focus flex min-h-[44px] flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] ${
                 active
                   ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
@@ -1391,6 +1585,19 @@ function KagenAppInner() {
           <Plus size={20} />
         </button>
       </nav>
+
+      {/* Notification History Drawer (Strictly below desktop TitleBar) */}
+      <NotificationHistoryDrawer
+        open={notifDrawerOpen}
+        entries={history}
+        titleBarHeight={44}
+        reducedMotion={readReducedMotion()}
+        onClose={() => setNotifDrawerOpen(false)}
+        onSelect={(entry) => markRead(entry.id)}
+        onRemove={removeHistory}
+        onMarkAllRead={markAllRead}
+        onClearAll={clearHistory}
+      />
 
       {/* Quick-Add / Edit Entry Modal */}
       {data && dashboard && modalOpen && (

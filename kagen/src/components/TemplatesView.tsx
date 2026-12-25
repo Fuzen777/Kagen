@@ -50,7 +50,7 @@ export function TemplatesView({
   }, [templates, search, categories, catMap]);
 
   return (
-    <div className="space-y-4 pb-6">
+    <div id="sec-tpl-list" className="scroll-mt-4 space-y-4 pb-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-base font-semibold text-[var(--kg-text-1)]">Templates</h1>
