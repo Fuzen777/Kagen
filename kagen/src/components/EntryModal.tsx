@@ -12,6 +12,11 @@ import type {
 } from "../types.ts";
 import { exactMoneyTooltip, fmtMoney, inputToMinor, minorToInput, todayIso } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
+import {
+  applyLeadingSignShortcut,
+  resolveFallbackExpenseCategoryId,
+  resolveIncomeCategoryId,
+} from "../leadingSign.ts";
 import { AmountInput } from "./AmountInput.tsx";
 
 export type EditScope = "this_period" | "forward" | "all_details";
@@ -104,6 +109,12 @@ export function EntryModal({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const incomeCatId = resolveIncomeCategoryId(categories);
+  const lastExpenseCatRef = useRef<string>(
+    editingOccurrence?.kind === "expense" && editingOccurrence.categoryId !== incomeCatId
+      ? editingOccurrence.categoryId
+      : resolveFallbackExpenseCategoryId(activeCategories, incomeCatId),
+  );
 
   useEffect(() => {
     if (open && !isEditing && !focusAmount) {
@@ -539,13 +550,38 @@ export function EntryModal({
           {(!isRecurring || scope !== "all_details") && (
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label htmlFor="entry-amount" className="block font-medium text-[var(--kg-text-2)]">
-                  Amount ({currency})
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="entry-amount" className="block font-medium text-[var(--kg-text-2)]">
+                    Amount ({currency})
+                  </label>
+                  {!isRecurring && kind === "income" && (
+                    <span
+                      className="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                      style={{ backgroundColor: "var(--kg-green-soft)", color: "var(--kg-green)" }}
+                    >
+                      Income
+                    </span>
+                  )}
+                </div>
                 <AmountInput
                   id="entry-amount"
                   value={amount}
-                  onChange={setAmount}
+                  onChange={(raw) => {
+                    const res = applyLeadingSignShortcut({
+                      rawValue: raw,
+                      enabled: !isRecurring,
+                      currentKind: kind,
+                      currentCategoryId: categoryId,
+                      lastExpenseCategoryId: lastExpenseCatRef.current,
+                      categories,
+                    });
+                    setAmount(res.nextValue);
+                    if (res.flippedTo) {
+                      setKind(res.nextKind);
+                      setCategoryId(res.nextCategoryId);
+                      lastExpenseCatRef.current = res.nextLastExpenseCategoryId;
+                    }
+                  }}
                   allowNegative={false}
                   wholeUnitsOnly={wholeUnitsOnly}
                   autoFocus={focusAmount}
@@ -632,7 +668,12 @@ export function EntryModal({
                   data-tooltip={cat.name}
                   aria-label={cat.name}
                   aria-pressed={categoryId === cat.id}
-                  onClick={() => setCategoryId(cat.id)}
+                  onClick={() => {
+                    setCategoryId(cat.id);
+                    if (kind === "expense" && cat.id !== incomeCatId) {
+                      lastExpenseCatRef.current = cat.id;
+                    }
+                  }}
                   className={`kg-focus flex h-10 cursor-pointer items-center justify-center rounded-lg border ${
                     categoryId === cat.id
                       ? "border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"

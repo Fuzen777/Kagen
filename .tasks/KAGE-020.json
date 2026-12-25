@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-020",
+  "aliases": [],
+  "title": "Leading Plus Shortcut to Switch Entry to Income",
+  "description": "",
+  "type": "feature",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready",
+    "quick-win"
+  ],
+  "order": 16000.0,
+  "parent": null,
+  "blocked_by": [],
+  "related": [
+    "KAGE-018"
+  ],
+  "comments": [
+    {
+      "id": "257fcb2f-e46e-4ed8-b2f1-325c4995ea9c",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25)\n\n1. **Bidirectional Leading Sign**: Leading `+` flips **Expense → Income** and auto-assigns the `income` category (if unarchived), while leading `-` flips **Income → Expense** and restores the prior Expense category (falling back to default/`other`).\n2. **Composition with Inline Math (`KAGE-018`)**: Leading `+` / `-` is consumed first when switching kind, so `+45+15` flips to Income and evaluates `45+15 = €60.00`.\n\n**Current state**: `EntryModal.tsx` defaults to `Expense`; switching to `Income` currently requires clicking the Type toggle and picking the Income category separately. `AmountInput.tsx` already supports `allowNegative={false}` on Entry amounts.\n\n**Assumed, not discussed**: Active only when Type is editable (Add Entry & one-time Edit Entry; disabled on recurring edits where Type is locked). Manually picking another category afterward always sticks.\n\n**Effort (`xs`)**: Add optional leading-sign handler callback on `AmountInput.tsx` and wire Expense ↔ Income flip + prior-category restore in `EntryModal.tsx` with tests.",
+      "created_at": "2026-12-25T19:13:07Z",
+      "updated_at": "2026-12-25T19:13:07Z"
+    },
+    {
+      "id": "2820cd62-2809-4278-9ecd-c1b0ae07cf25",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-25)\n\n- **Changes**:\n  - Added pure helper `kagen/src/leadingSign.ts` (`resolveIncomeCategoryId`, `resolveFallbackExpenseCategoryId`, `applyLeadingSignShortcut`) and 6 Vitest unit tests in `kagen/src/leadingSign.test.ts`.\n  - Wired leading `+`/`-` detection in `kagen/src/components/EntryModal.tsx` when Type is editable (`!isRecurring`), consuming only the single leading sign so infix math (`+45+15`) stays intact for `KAGE-018`, tracking `lastExpenseCatRef` to restore the prior expense category, and displaying a compact green `Income` pill next to the Amount label when flipped to Income.\n  - Updated `FEATURES.md` and bumped version to `0.0.18`.\n- **Verification**: `cargo fmt --all`, `Scripts\\Check.cmd` (clippy, 32/32 Rust tests, `tsc -b`, `eslint --max-warnings 0`, 18/18 Vitest tests), and `npm run build` all passed.\n- **Decided autonomously**: Kept leading-sign handling inside `EntryModal.tsx`'s `AmountInput` `onChange` wrapper using a pure `leadingSign.ts` helper rather than coupling `AmountInput.tsx` to entry kinds/categories.",
+      "created_at": "2026-12-25T19:45:15Z",
+      "updated_at": "2026-12-25T19:45:15Z"
+    }
+  ],
+  "effort": "xs",
+  "template": "feature",
+  "review_since": "2026-12-25T19:45:15Z",
+  "changelog_entry": "**Quick Income Shortcut** - Typing a leading + in the amount field switches an expense to Income and selects the Income category (and leading - switches back to Expense, restoring your prior category).",
+  "changelog_icon": "plus-circle",
+  "created_at": "2026-12-25T13:17:14Z",
+  "updated_at": "2026-12-25T19:45:15Z",
+  "closed_at": null
+}
