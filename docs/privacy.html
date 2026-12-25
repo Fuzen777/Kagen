@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Kagen (加減)</title>
+  <meta name="description" content="Privacy Policy for Kagen, explaining local storage and optional Google Drive appDataFolder sync." />
+  <style>
+    :root {
+      color-scheme: dark;
+      --page: #111111;
+      --surface: #171717;
+      --control: #262626;
+      --border: #404040;
+      --accent: #a1a1a1;
+      --text-1: #f5f5f5;
+      --text-2: #a1a1a1;
+      --text-3: #737373;
+      --sig-text: #e0bf62;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--page);
+      color: var(--text-1);
+      font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 48px 20px 64px;
+    }
+    .back {
+      display: inline-block;
+      margin-bottom: 20px;
+      font-size: 13px;
+      color: var(--sig-text);
+      text-decoration: none;
+    }
+    .back:hover { text-decoration: underline; }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    .updated {
+      margin: 0 0 28px;
+      font-size: 12.5px;
+      color: var(--text-3);
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 22px;
+      margin-bottom: 14px;
+    }
+    h2 {
+      margin: 0 0 8px;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-1);
+    }
+    p {
+      margin: 0 0 10px;
+      font-size: 14px;
+      color: var(--text-2);
+    }
+    p:last-child { margin-bottom: 0; }
+    ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 14px;
+      color: var(--text-2);
+    }
+    li { margin-bottom: 6px; }
+    li:last-child { margin-bottom: 0; }
+    strong { color: var(--text-1); font-weight: 600; }
+    code {
+      font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+      font-size: 12.5px;
+      background: var(--control);
+      color: var(--text-1);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    a { color: var(--sig-text); }
+    footer {
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-3);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    footer a { color: var(--text-2); text-decoration: none; }
+    footer a:hover { color: var(--text-1); text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <a class="back" href="./">← Back to Kagen</a>
+    <h1>Privacy Policy</h1>
+    <p class="updated">Last updated: December 25, 2026</p>
+
+    <section class="card">
+      <h2>Overview</h2>
+      <p>
+        Kagen (加減) is a local-first personal budgeting app. It operates no backend servers, collects no analytics or telemetry, displays no ads, and never sells or shares your data with third parties.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Google Data Accessed</h2>
+      <p>
+        If you choose to sign in with Google to enable Drive sync, Kagen requests only the minimum scopes needed:
+      </p>
+      <ul>
+        <li><strong>Email &amp; Profile</strong> (<code>email</code>, <code>profile</code>) — Used strictly to display which Google account is connected inside <strong>Settings</strong>.</li>
+        <li><strong>Google Drive App Data</strong> (<code>https://www.googleapis.com/auth/drive.appdata</code>) — Used strictly to read and write one hidden file, <code>kagen-data.json</code>, inside your own Google Drive App Data folder. Kagen cannot see, access, modify, or delete any other files in your Google Drive.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>Storage, Sync &amp; Third Parties</h2>
+      <p>
+        Your budget data lives locally on your device in <code>kagen-data.json</code>. When Google Drive sync is connected, Kagen communicates directly between your device and Google’s APIs to merge changes with your own Google Drive App Data folder.
+      </p>
+      <p>
+        OAuth tokens are stored locally on your device inside Kagen’s app data directory so sync can refresh silently. No budget data, email addresses, or tokens are ever transmitted to the developer or any third party.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Revoking Access &amp; Deleting Data</h2>
+      <ul>
+        <li><strong>Disconnect locally</strong> — Open <strong>Settings → Sign Out Locally</strong> inside Kagen to remove local OAuth tokens from your device.</li>
+        <li><strong>Delete local budget data</strong> — Open <strong>Settings → Reset Local Data</strong> inside Kagen.</li>
+        <li><strong>Revoke Google access</strong> — Visit <a href="https://myaccount.google.com/permissions">Google Account Permissions</a> to remove Kagen’s access at any time.</li>
+        <li><strong>Delete Drive sync data</strong> — Open Google Drive on the web, go to <strong>Settings → Manage Apps</strong>, find <strong>Kagen</strong>, and delete its hidden app data.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>Contact</h2>
+      <p>
+        If you have questions about this privacy policy or how Kagen handles data, open an issue on GitHub at
+        <a href="https://github.com/Fuzen777/Kagen/issues">github.com/Fuzen777/Kagen/issues</a>.
+      </p>
+    </section>
+
+    <footer>
+      <span>Kagen (加減)</span>
+      <nav>
+        <a href="./">Home</a> ·
+        <a href="https://github.com/Fuzen777/Kagen">GitHub</a>
+      </nav>
+    </footer>
+  </main>
+</body>
+</html>

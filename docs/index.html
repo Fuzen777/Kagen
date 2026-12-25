@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kagen (加減) — Paycheck-to-Paycheck Budgeting</title>
+  <meta name="description" content="Kagen is a local-first paycheck-to-paycheck budgeting app for Windows and Android." />
+  <style>
+    :root {
+      color-scheme: dark;
+      --page: #111111;
+      --surface: #171717;
+      --control: #262626;
+      --border: #404040;
+      --accent: #a1a1a1;
+      --text-1: #f5f5f5;
+      --text-2: #a1a1a1;
+      --text-3: #737373;
+      --sig-fill: #8f6b14;
+      --sig-fill-hover: #a67c18;
+      --sig-text: #e0bf62;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--page);
+      color: var(--text-1);
+      font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 48px 20px 64px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .logo {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--page);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    h1 {
+      margin: 0;
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--text-3);
+    }
+    .tagline {
+      margin: 0 0 24px;
+      font-size: 16px;
+      color: var(--sig-text);
+      font-style: italic;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 22px;
+      margin-bottom: 16px;
+    }
+    h2 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    p {
+      margin: 0 0 12px;
+      font-size: 14px;
+      color: var(--text-2);
+    }
+    p:last-child { margin-bottom: 0; }
+    ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 14px;
+      color: var(--text-2);
+    }
+    li { margin-bottom: 6px; }
+    li:last-child { margin-bottom: 0; }
+    strong { color: var(--text-1); font-weight: 600; }
+    code {
+      font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+      font-size: 12.5px;
+      background: var(--control);
+      color: var(--text-1);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 24px;
+    }
+    a.btn {
+      display: inline-flex;
+      align-items: center;
+      height: 36px;
+      padding: 0 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      text-decoration: none;
+      transition: background-color 120ms ease, border-color 120ms ease;
+    }
+    a.btn-primary {
+      background: var(--sig-fill);
+      color: #ffffff;
+    }
+    a.btn-primary:hover { background: var(--sig-fill-hover); }
+    a.btn-secondary {
+      background: var(--control);
+      border: 1px solid var(--border);
+      color: var(--text-1);
+    }
+    a.btn-secondary:hover { border-color: var(--accent); }
+    footer {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-3);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    footer a { color: var(--text-2); text-decoration: none; }
+    footer a:hover { color: var(--text-1); text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <span class="logo" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#e0bf62" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 12h16" />
+          <path d="M12 12v8" />
+          <path d="M8 20h8" />
+          <path d="M7 8v2" />
+          <path d="M6 9h2" />
+          <path d="M16 9h2" />
+        </svg>
+      </span>
+      <div>
+        <h1>Kagen (加減)</h1>
+        <p class="subtitle">Local-first paycheck-to-paycheck budgeting for Windows and Android</p>
+      </div>
+    </header>
+
+    <p class="tagline">
+      Most budgeting apps assume your month starts on the 1st and you have a portfolio to rebalance.<br />
+      I just want to know if I can afford groceries before payday.
+    </p>
+
+    <section class="card">
+      <h2>What Kagen Does</h2>
+      <p>
+        Kagen (加減: adding, subtracting, and keeping balance) is a small cross-platform budgeting app built for everyday month-to-month living. There are no bank connections, investment dashboards, or backend servers.
+      </p>
+      <ul>
+        <li><strong>Paycheck Periods</strong> — Splits your budget around the day you actually get paid, keeping past periods frozen if your payday changes later.</li>
+        <li><strong>Safe to Spend &amp; As of Today</strong> — Shows what is left after upcoming planned bills alongside your current balance curve and allowed overdraft.</li>
+        <li><strong>Edit Forward &amp; Per-Period Overrides</strong> — Price changes on rent, utilities, or subscriptions split forward cleanly so past periods keep what you actually paid.</li>
+        <li><strong>Optional Google Drive Sync</strong> — Keeps Windows and Android in sync via a single file (<code>kagen-data.json</code>) in your own hidden Google Drive app data folder.</li>
+      </ul>
+    </section>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="./privacy.html">Privacy Policy</a>
+      <a class="btn btn-secondary" href="https://github.com/Fuzen777/Kagen">View on GitHub</a>
+    </div>
+
+    <footer>
+      <span>Kagen is open source and stores your budget locally on your device.</span>
+      <nav>
+        <a href="./privacy.html">Privacy Policy</a> ·
+        <a href="https://github.com/Fuzen777/Kagen/issues">Issues</a>
+      </nav>
+    </footer>
+  </main>
+</body>
+</html>
