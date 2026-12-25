@@ -1815,7 +1815,7 @@ dependencies = [
 
 [[package]]
 name = "kagen"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "kagen-core",
  "reqwest 0.12.28",
@@ -1832,7 +1832,7 @@ dependencies = [
 
 [[package]]
 name = "kagen-core"
-version = "0.0.3"
+version = "0.0.4"
 dependencies = [
  "serde",
  "serde_json",
@@ -3521,8 +3521,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-title-bar"
-version = "0.4.0"
-source = "git+https://github.com/Fuzen777/Fuzen-UI?tag=v0.4.0#00686db63612e0f7a8c5da3ca714a81bc4204151"
+version = "0.5.1"
 dependencies = [
  "serde",
  "tauri",

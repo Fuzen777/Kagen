@@ -20,7 +20,8 @@
         "minWidth": 360,
         "minHeight": 560,
         "center": true,
-        "decorations": false
+        "decorations": false,
+        "theme": "Dark"
       }
     ],
     "security": {
