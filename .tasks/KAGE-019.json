@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-019",
+  "aliases": [],
+  "title": "Auto-Focus Name Field When Opening Add Entry",
+  "description": "",
+  "type": "feature",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready",
+    "quick-win"
+  ],
+  "order": 15000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "b2f7dc51-8ec9-4719-b92e-532856bd55d1",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25)\n\n**Already Clear (accepted without grilling)**\n\n**Current state**: `EntryModal.tsx` only passes `autoFocus={focusAmount}` to `AmountInput` when opened from context-menu period edits; opening **Add Entry** leaves focus unset on the Name/Title input.\n\n**Assumed, not discussed**: Auto-focus the Title/Name input on open in Add mode only, without interfering with `focusAmount` (period/forward context-menu edits) or template empty-field focusing (`KAGE-022`).\n\n**Effort (`xs`)**: Single `autoFocus` condition in `EntryModal.tsx` (plus a quick check that it doesn't fight `focusAmount`).",
+      "created_at": "2026-12-25T19:07:56Z",
+      "updated_at": "2026-12-25T19:07:56Z"
+    },
+    {
+      "id": "20ad4ea2-649f-47e6-a249-cfb09ac567b5",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-25)\n\n- **Changes**: Added `nameInputRef` and a `useEffect` in `kagen/src/components/EntryModal.tsx` that focuses `#entry-name` whenever the modal opens in Add mode (`open && !isEditing && !focusAmount`), without interfering with `focusAmount` edits. Updated `FEATURES.md` and bumped version to `0.0.17`.\n- **Verification**: `cargo fmt --all`, `Scripts\\Check.cmd` (clippy, 32/32 Rust tests, `tsc -b`, `eslint --max-warnings 0`, 12/12 Vitest tests), and `npm run build` all passed.",
+      "created_at": "2026-12-25T19:43:18Z",
+      "updated_at": "2026-12-25T19:43:18Z"
+    }
+  ],
+  "effort": "xs",
+  "template": "feature",
+  "review_since": "2026-12-25T19:43:18Z",
+  "changelog_entry": "**Auto-Focus Entry Name** - Opening Add Entry now focuses the name field automatically so you can start typing right away.",
+  "changelog_icon": "text-cursor-input",
+  "created_at": "2026-12-25T13:13:26Z",
+  "updated_at": "2026-12-25T19:43:18Z",
+  "closed_at": null
+}

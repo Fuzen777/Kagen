@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, RotateCcw, Trash2, X } from "lucide-react";
 import type {
   Category,
@@ -103,6 +103,13 @@ export function EntryModal({
   const [confirmDelete, setConfirmDelete] = useState(initialConfirmDelete);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (open && !isEditing && !focusAmount) {
+      nameInputRef.current?.focus();
+    }
+  }, [open, isEditing, focusAmount]);
 
   const historyRows = useMemo(() => {
     const asc = [...seriesEntries].sort(
@@ -518,6 +525,7 @@ export function EntryModal({
               Name
             </label>
             <input
+              ref={nameInputRef}
               id="entry-name"
               type="text"
               value={name}
