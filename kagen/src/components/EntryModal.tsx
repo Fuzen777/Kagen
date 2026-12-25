@@ -10,7 +10,8 @@ import type {
   OverridePatch,
   Template,
 } from "../types.ts";
-import { exactMoneyTooltip, fmtMoney, inputToMinor, minorToInput, todayIso } from "../format.ts";
+import { evaluateAmountExpression } from "../amountMath.ts";
+import { exactMoneyTooltip, fmtMoney, minorToInput, todayIso } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import {
   applyLeadingSignShortcut,
@@ -165,10 +166,15 @@ export function EntryModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = name.trim();
-    const amountMinor = inputToMinor(amount);
+    const evalRes = evaluateAmountExpression(amount, { wholeUnitsOnly });
+    const amountMinor = evalRes.ok && evalRes.minor !== null ? evalRes.minor : 0;
 
     if (!trimmedName) {
       setError("Enter a name for this entry.");
+      return;
+    }
+    if (amount.trim() && !evalRes.ok) {
+      setError(evalRes.error === "Division by zero" ? "Cannot divide by zero." : "Enter a valid amount expression.");
       return;
     }
     if (amountMinor <= 0) {
@@ -589,6 +595,7 @@ export function EntryModal({
                 <AmountInput
                   id="entry-amount"
                   value={amount}
+                  currency={currency}
                   onChange={(raw) => {
                     const res = applyLeadingSignShortcut({
                       rawValue: raw,

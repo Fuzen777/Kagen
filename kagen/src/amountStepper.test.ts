@@ -154,4 +154,10 @@ describe("computeAmountStep", () => {
       }),
     ).toMatchObject({ value: "3", minor: 300, zone: "unit" });
   });
+
+  it("evaluates valid arithmetic expressions before stepping", () => {
+    expect(
+      computeAmountStep({ value: "10+5", selectionStart: 4, direction: 1 }),
+    ).toMatchObject({ value: "16", minor: 1600, zone: "unit" });
+  });
 });

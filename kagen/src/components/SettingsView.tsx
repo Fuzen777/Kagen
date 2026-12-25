@@ -46,6 +46,7 @@ import type {
   Template,
 } from "../types.ts";
 import type { ResolvedTheme, ThemePreference } from "../theme.ts";
+import { evaluateAmountExpression } from "../amountMath.ts";
 import { exactMoneyTooltip, fmtMoney, inputToMinor, minorToInput } from "../format.ts";
 import {
   CATEGORY_COLOR_PRESETS,
@@ -519,17 +520,20 @@ export function SettingsView({
                 id="s-overdraft"
                 value={overdraft}
                 onChange={setOverdraft}
+                currency={data.settings.currency}
                 allowNegative={false}
                 wholeUnitsOnly={wholeUnitsOnly}
                 className="h-9 w-28 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
               />
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  const evalRes = evaluateAmountExpression(overdraft, { wholeUnitsOnly });
+                  if (overdraft.trim() && !evalRes.ok) return;
                   void onUpdateSettings({
-                    allowedOverdraftMinor: -Math.abs(inputToMinor(overdraft)),
-                  })
-                }
+                    allowedOverdraftMinor: -Math.abs(inputToMinor(overdraft, wholeUnitsOnly)),
+                  });
+                }}
                 className="kg-focus h-9 cursor-pointer rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 font-medium text-[var(--kg-text-1)] hover:border-[var(--kg-accent)]"
               >
                 Save
@@ -844,6 +848,7 @@ export function SettingsView({
           <AmountInput
             value={newTplAmount}
             onChange={setNewTplAmount}
+            currency={data.settings.currency}
             allowNegative={false}
             wholeUnitsOnly={wholeUnitsOnly}
             ariaLabel={`Template Amount (${data.settings.currency})`}
@@ -887,7 +892,9 @@ export function SettingsView({
               type="button"
               onClick={() => {
                 const name = newTplName.trim();
-                const amountMinor = inputToMinor(newTplAmount);
+                const evalRes = evaluateAmountExpression(newTplAmount, { wholeUnitsOnly });
+                if (newTplAmount.trim() && !evalRes.ok) return;
+                const amountMinor = evalRes.ok && evalRes.minor !== null ? evalRes.minor : 0;
                 if (!name || amountMinor <= 0) return;
                 const parsedTotal = Number(newTplTotalMonths);
                 const parsedFreq = Number(newTplFreqMonths);

@@ -1,15 +1,18 @@
 import { useEffect, useRef } from "react";
+import { evaluateAmountExpression, formatEvaluatedAmount } from "../amountMath.ts";
 import {
   computeAmountStep,
   detectCaretZone,
   findDecimalSeparatorIndex,
   type AmountZone,
 } from "../amountStepper.ts";
+import { fmtMoney } from "../format.ts";
 
 export interface AmountInputProps {
   id?: string;
   value: string;
   onChange: (nextValue: string) => void;
+  currency?: string;
   placeholder?: string;
   ariaLabel?: string;
   allowNegative?: boolean;
@@ -50,6 +53,7 @@ export function AmountInput({
   id,
   value,
   onChange,
+  currency = "EUR",
   placeholder,
   ariaLabel,
   allowNegative = false,
@@ -130,7 +134,34 @@ export function AmountInput({
     };
   }, []);
 
+  const mathEval = evaluateAmountExpression(value, { wholeUnitsOnly });
+
+  const resolveExpressionIfValid = () => {
+    const res = evaluateAmountExpression(valueRef.current, {
+      wholeUnitsOnly: wholeUnitsOnlyRef.current,
+    });
+    if (
+      res.isExpression &&
+      res.ok &&
+      res.minor !== null &&
+      (allowNegativeRef.current || res.minor >= 0)
+    ) {
+      const formatted = formatEvaluatedAmount(
+        res.minor,
+        valueRef.current,
+        wholeUnitsOnlyRef.current,
+      );
+      valueRef.current = formatted;
+      onChangeRef.current(formatted);
+    }
+  };
+
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "=") {
+      event.preventDefault();
+      resolveExpressionIfValid();
+      return;
+    }
     if (wholeUnitsOnly && (event.key === "." || event.key === ",")) {
       event.preventDefault();
       return;
@@ -161,22 +192,48 @@ export function AmountInput({
     });
   };
 
+  const isInvalidNegative =
+    mathEval.isExpression && mathEval.ok && mathEval.minor !== null && !allowNegative && mathEval.minor < 0;
+
   return (
-    <input
-      ref={inputRef}
-      id={id}
-      type="text"
-      inputMode={wholeUnitsOnly ? "numeric" : "decimal"}
-      autoComplete="off"
-      aria-label={ariaLabel}
-      value={value}
-      placeholder={placeholder ?? (wholeUnitsOnly ? "0" : "0.00")}
-      onChange={(e) =>
-        onChange(wholeUnitsOnly ? e.target.value.replace(/[.,]/g, "") : e.target.value)
-      }
-      onKeyDown={handleKeyDown}
-      data-tooltip="Scroll or Up/Down to step · Shift ×10 · Ctrl ×100"
-      className={className}
-    />
+    <span className={className.includes("w-full") ? "flex w-full flex-col" : "inline-flex flex-col"}>
+      <input
+        ref={inputRef}
+        id={id}
+        type="text"
+        inputMode={wholeUnitsOnly ? "numeric" : "decimal"}
+        autoComplete="off"
+        aria-label={ariaLabel}
+        value={value}
+        placeholder={placeholder ?? (wholeUnitsOnly ? "0" : "0.00")}
+        onChange={(e) =>
+          onChange(wholeUnitsOnly ? e.target.value.replace(/[.,]/g, "") : e.target.value)
+        }
+        onBlur={resolveExpressionIfValid}
+        onKeyDown={handleKeyDown}
+        data-tooltip="Scroll or Up/Down to step · Supports math (+ − × ÷)"
+        className={className}
+      />
+      {mathEval.isExpression && (
+        <span
+          aria-live="polite"
+          className={`mt-1 text-right text-[11px] tabular-nums ${
+            isInvalidNegative || mathEval.error === "Division by zero"
+              ? "text-[var(--kg-red)]"
+              : mathEval.ok
+              ? "text-[var(--kg-sig-text)]"
+              : "text-[var(--kg-text-3)]"
+          }`}
+        >
+          {mathEval.ok && mathEval.minor !== null
+            ? isInvalidNegative
+              ? "Must be ≥ 0"
+              : `= ${fmtMoney(mathEval.minor, currency, wholeUnitsOnly)}`
+            : mathEval.error === "Division by zero"
+            ? "Invalid (÷ 0)"
+            : "…"}
+        </span>
+      )}
+    </span>
   );
 }

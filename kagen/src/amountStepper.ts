@@ -1,3 +1,5 @@
+import { evaluateAmountExpression } from "./amountMath.ts";
+
 export type AmountZone = "unit" | "decimal";
 
 export interface AmountStepInput {
@@ -35,11 +37,8 @@ export function detectCaretZone(value: string, selectionStart: number | null): A
 }
 
 function parseMinor(raw: string): number {
-  const cleaned = raw.trim().replace(/\s+/g, "").replace(",", ".");
-  if (!cleaned || cleaned === "-" || cleaned === "+") return 0;
-  const num = Number(cleaned);
-  if (!Number.isFinite(num)) return 0;
-  return Math.round(num * 100);
+  const res = evaluateAmountExpression(raw);
+  return res.ok && res.minor !== null ? res.minor : 0;
 }
 
 /**

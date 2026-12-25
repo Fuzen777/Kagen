@@ -1,3 +1,5 @@
+import { evaluateAmountExpression } from "./amountMath.ts";
+
 export function todayIso(): string {
   const now = new Date();
   const y = now.getFullYear();
@@ -53,12 +55,9 @@ export function minorToInput(minor: number, wholeUnitsOnly = false): string {
   return (minor / 100).toFixed(2);
 }
 
-export function inputToMinor(raw: string): number {
-  const normalized = raw.replace(",", ".").trim();
-  if (!normalized) return 0;
-  const parsed = Number(normalized);
-  if (!Number.isFinite(parsed)) return 0;
-  return Math.round(parsed * 100);
+export function inputToMinor(raw: string, wholeUnitsOnly = false): number {
+  const res = evaluateAmountExpression(raw, { wholeUnitsOnly });
+  return res.ok && res.minor !== null ? res.minor : 0;
 }
 
 export interface BalanceTone {

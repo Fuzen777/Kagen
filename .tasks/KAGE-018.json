@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-018",
+  "aliases": [],
+  "title": "Inline Math Expressions in Amount Inputs",
+  "description": "## Goal\n\nExample : I have an expense of 7.73 and another of 3.95 for the same title. Instead of adding two entries or pulling a calculator, I could just type 7.73+3.95 and the app would compute the result for this entry.\n\n## Behavior\n\n## Out of Scope\n",
+  "type": "feature",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready",
+    "quick-win"
+  ],
+  "order": 14000.0,
+  "parent": null,
+  "blocked_by": [],
+  "related": [
+    "KAGE-020"
+  ],
+  "comments": [
+    {
+      "id": "dbbb5667-1282-4509-9c72-fe48e46cfbaf",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25)\n\n1. **Supported Operators**: Full basic arithmetic: `+`, `-`, `*`, `/` and parentheses `( )`, also accepting `×`, `÷`, and comma decimals.\n2. **Preview & Enter Behavior (Option A)**: Live `= €11.68` readout under the input while typing an expression; `blur` or `=` resolves in-place, and `Enter` evaluates & submits immediately.\n3. **Scope**: Every `AmountInput` across Kagen (Add/Edit Entry, Starting Balance check-in, Allowed Overdraft, Templates).\n\n**Current state**: `AmountInput.tsx` is reused across all money inputs; `inputToMinor()` in `format.ts` currently parses only plain decimal numbers (so `7.73+3.95` evaluates to `0`). `amountStepper.ts` handles wheel/`ArrowUp`/`ArrowDown` stepping.\n\n**Assumed, not discussed**: Use a safe custom recursive-descent math parser (never `eval`), rounding results cleanly to integer minor units (`Math.round(val * 100)`). Preserve user text on invalid/zero/div-by-zero expressions with inline validation, and evaluate valid expressions before wheel/`ArrowUp`/`ArrowDown` stepping. Cross-linked with `KAGE-020` so leading-sign flipping and infix math compose cleanly (`+45+15`).\n\n**Effort (`s`)**: Add safe math parser helper + unit tests, integrate live preview + `=`/blur/submit resolution in `AmountInput.tsx`, and update `inputToMinor()` / stepper fallback.",
+      "created_at": "2026-12-25T19:13:06Z",
+      "updated_at": "2026-12-25T19:13:06Z"
+    },
+    {
+      "id": "625ac9cb-e492-41ea-bdfd-02b05df6aeb0",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-25)\n\n- **Changes**:\n  - Added safe recursive-descent arithmetic parser `kagen/src/amountMath.ts` (`+`, `-`, `*`, `/`, `( )`, `×`, `÷`, Unicode minus `−`, comma decimals, zero `eval`) and 5 Vitest tests in `kagen/src/amountMath.test.ts`.\n  - Updated `inputToMinor()` (`kagen/src/format.ts`) and `parseMinor()` (`kagen/src/amountStepper.ts`) to evaluate expressions cleanly before saving or wheel/`ArrowUp`/`ArrowDown` stepping, with tests in `format.test.ts` and `amountStepper.test.ts`.\n  - Updated `kagen/src/components/AmountInput.tsx` to display a live `= €XX.XX` readout when an expression is entered, resolve in-place on `blur` or `=`, and let `Enter` submit immediately.\n  - Passed `currency` and added invalid-expression guards across `EntryModal.tsx`, `StartingBalanceEditor.tsx`, and `SettingsView.tsx` (Allowed Overdraft & Templates). Updated `FEATURES.md` and bumped version to `0.0.20`.\n- **Verification**: `cargo fmt --all`, `Scripts\\Check.cmd` (clippy, 33/33 Rust tests, `tsc -b`, `eslint --max-warnings 0`, 24/24 Vitest tests), and `npm run build` all passed (note: Vite printed a >500 kB bundle info note at `501.47 kB`).\n- **Decided autonomously**: Preserved plain integer strings when an expression evaluates to a whole number with no decimal separator typed (e.g. `100/4` → `25`), and preserved comma separator if the user typed commas only.",
+      "created_at": "2026-12-25T19:50:01Z",
+      "updated_at": "2026-12-25T19:50:01Z"
+    }
+  ],
+  "effort": "s",
+  "template": "feature",
+  "review_since": "2026-12-25T19:50:01Z",
+  "changelog_entry": "**Inline Amount Math** - Type arithmetic expressions like 7.73+3.95 or (12.50+4.20)*2 in any amount field with a live result preview that evaluates automatically on blur, =, or save.",
+  "changelog_icon": "calculator",
+  "created_at": "2026-12-25T13:12:36Z",
+  "updated_at": "2026-12-25T19:50:01Z",
+  "closed_at": null
+}

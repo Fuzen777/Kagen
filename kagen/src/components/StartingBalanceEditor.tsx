@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { RotateCcw } from "lucide-react";
-import { exactMoneyTooltip, fmtMoney, inputToMinor, minorToInput } from "../format.ts";
+import { evaluateAmountExpression } from "../amountMath.ts";
+import { exactMoneyTooltip, fmtMoney, minorToInput } from "../format.ts";
 import { AmountInput } from "./AmountInput.tsx";
 
 interface Props {
@@ -25,18 +26,22 @@ export function StartingBalanceEditor({
   onCancel,
 }: Props) {
   const [draft, setDraft] = useState(minorToInput(currentMinor, wholeUnitsOnly));
-  const parsedMinor = inputToMinor(draft);
+  const evalRes = evaluateAmountExpression(draft, { wholeUnitsOnly });
+  const isInvalidDraft = draft.trim().length > 0 && !evalRes.ok;
+  const parsedMinor = evalRes.ok && evalRes.minor !== null ? evalRes.minor : 0;
   const deltaMinor = parsedMinor - suggestedMinor;
 
-  const deltaLabel =
-    deltaMinor === 0
-      ? "Matches Carried Over"
-      : `${deltaMinor > 0 ? "+" : "−"}${fmtMoney(Math.abs(deltaMinor), currency, wholeUnitsOnly)} adjustment`;
+  const deltaLabel = isInvalidDraft
+    ? "Invalid expression"
+    : deltaMinor === 0
+    ? "Matches Carried Over"
+    : `${deltaMinor > 0 ? "+" : "−"}${fmtMoney(Math.abs(deltaMinor), currency, wholeUnitsOnly)} adjustment`;
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        if (isInvalidDraft) return;
         onSave(parsedMinor);
       }}
       className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2.5 text-xs"
@@ -47,6 +52,7 @@ export function StartingBalanceEditor({
           <AmountInput
             value={draft}
             onChange={setDraft}
+            currency={currency}
             ariaLabel={`Starting Balance (${currency})`}
             allowNegative={true}
             wholeUnitsOnly={wholeUnitsOnly}
@@ -68,12 +74,14 @@ export function StartingBalanceEditor({
           <span className="text-[var(--kg-text-3)]">·</span>
           <span
             className={
-              deltaMinor === 0
+              isInvalidDraft
+                ? "font-medium text-[var(--kg-red)]"
+                : deltaMinor === 0
                 ? "text-[var(--kg-text-3)]"
                 : "font-medium text-[var(--kg-amber)]"
             }
             data-tooltip={
-              deltaMinor !== 0
+              !isInvalidDraft && deltaMinor !== 0
                 ? exactMoneyTooltip(deltaMinor, currency, wholeUnitsOnly)
                 : undefined
             }
@@ -103,7 +111,8 @@ export function StartingBalanceEditor({
         </button>
         <button
           type="submit"
-          className="kg-focus h-8 cursor-pointer rounded-md bg-[var(--kg-sig-fill)] px-3 font-medium text-white hover:bg-[var(--kg-sig-fill-hover)]"
+          disabled={isInvalidDraft}
+          className="kg-focus h-8 cursor-pointer rounded-md bg-[var(--kg-sig-fill)] px-3 font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] disabled:opacity-50"
         >
           Save Balance
         </button>

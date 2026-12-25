@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { balanceTone, exactMoneyTooltip, fmtMoney, inputToMinor, minorToInput } from "./format.ts";
 
 describe("format helpers", () => {
-  it("converts decimal inputs to integer minor units", () => {
+  it("converts decimal inputs and arithmetic expressions to integer minor units", () => {
     expect(inputToMinor("12.34")).toBe(1234);
     expect(inputToMinor("12,50")).toBe(1250);
+    expect(inputToMinor("7.73+3.95")).toBe(1168);
+    expect(inputToMinor("(10+5)*2")).toBe(3000);
     expect(inputToMinor("")).toBe(0);
     expect(minorToInput(9500)).toBe("95.00");
     expect(minorToInput(1249, true)).toBe("12");
