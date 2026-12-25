@@ -11,6 +11,12 @@ import type {
   Template,
 } from "../types.ts";
 import type { EntryDraft } from "../entryDraft.ts";
+import {
+  buildRecentVariantsForTitle,
+  buildTitleSuggestions,
+  inferAutoCategory,
+  type EntrySuggestion,
+} from "../entrySuggestions.ts";
 import { evaluateAmountExpression } from "../amountMath.ts";
 import { exactMoneyTooltip, fmtMoney, minorToInput, todayIso } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
@@ -32,6 +38,7 @@ interface Props {
   activePeriodLabel: string;
   categories: Category[];
   templates: Template[];
+  historyEntries?: Entry[];
   editingOccurrence: OccurrenceView | null;
   editingBaseEntry: Entry | null;
   seriesEntries: Entry[];
@@ -66,6 +73,7 @@ export function EntryModal({
   activePeriodLabel,
   categories,
   templates,
+  historyEntries = [],
   editingOccurrence,
   editingBaseEntry,
   seriesEntries,
@@ -179,6 +187,14 @@ export function EntryModal({
   );
   const [historyOpen, setHistoryOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(initialConfirmDelete);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  const [showAllDropdown, setShowAllDropdown] = useState(false);
+  const [showAllVariants, setShowAllVariants] = useState(false);
+  const [categoryLockedByUser, setCategoryLockedByUser] = useState(
+    isEditing || Boolean(initialDraft) || Boolean(initialTemplate?.categoryId),
+  );
+  const [autoCategoryActive, setAutoCategoryActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
@@ -222,14 +238,42 @@ export function EntryModal({
     return enriched.reverse();
   }, [seriesEntries]);
 
+  const titleSuggestions = useMemo(
+    () => (isEditing ? [] : buildTitleSuggestions(name, templates, historyEntries)),
+    [isEditing, name, templates, historyEntries],
+  );
+  const visibleSuggestions = useMemo(
+    () => (showAllDropdown ? titleSuggestions : titleSuggestions.slice(0, 3)),
+    [titleSuggestions, showAllDropdown],
+  );
+  const hiddenSuggestionCount = Math.max(0, titleSuggestions.length - visibleSuggestions.length);
+  const showDropdown = !isEditing && dropdownOpen && visibleSuggestions.length > 0;
+
+  const recentVariants = useMemo(
+    () => (isEditing ? [] : buildRecentVariantsForTitle(name, historyEntries)),
+    [isEditing, name, historyEntries],
+  );
+  const visibleVariants = useMemo(
+    () => (showAllVariants ? recentVariants : recentVariants.slice(0, 3)),
+    [recentVariants, showAllVariants],
+  );
+  const hiddenVariantCount = Math.max(0, recentVariants.length - visibleVariants.length);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        if (showDropdown) {
+          setDropdownOpen(false);
+          setHighlightedIndex(-1);
+          return;
+        }
+        onClose();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, showDropdown, onClose]);
 
   if (!open) return null;
 
@@ -242,6 +286,8 @@ export function EntryModal({
     setSubtitle(tpl.subtitle ?? "");
     if (tpl.categoryId && activeCategories.some((c) => c.id === tpl.categoryId)) {
       setCategoryId(tpl.categoryId);
+      setCategoryLockedByUser(true);
+      setAutoCategoryActive(false);
     }
     setAmount(
       tpl.amountMinor !== null && tpl.amountMinor > 0
@@ -262,6 +308,80 @@ export function EntryModal({
         else if (target === "instalments") totalMonthsRef.current?.focus();
         else if (target === "frequency") frequencyMonthsRef.current?.focus();
       });
+    }
+  };
+
+  const applySuggestion = (item: EntrySuggestion) => {
+    if (item.source === "template" && item.templateId) {
+      setDropdownOpen(false);
+      setHighlightedIndex(-1);
+      setShowAllDropdown(false);
+      setAutoCategoryActive(false);
+      applyTemplate(item.templateId);
+      return;
+    }
+
+    setKind(item.kind);
+    setSchedule(item.schedule);
+    setName(item.name);
+    setSubtitle(item.subtitle ?? "");
+    setAmount(
+      item.amountMinor !== null && item.amountMinor > 0
+        ? minorToInput(item.amountMinor, wholeUnitsOnly)
+        : "",
+    );
+    if (item.schedule === "recurring") {
+      setFrequencyMonths(String(item.frequencyMonths ?? 1));
+    }
+    if (item.schedule === "instalment") {
+      setTotalMonths(String(item.totalMonths ?? 4));
+    }
+    if (activeCategories.some((c) => c.id === item.categoryId)) {
+      setCategoryId(item.categoryId);
+      if (item.kind === "expense" && item.categoryId !== incomeCatId) {
+        lastExpenseCatRef.current = item.categoryId;
+      }
+      if (!categoryLockedByUser) {
+        setAutoCategoryActive(true);
+      }
+    }
+    setDropdownOpen(false);
+    setHighlightedIndex(-1);
+    setShowAllDropdown(false);
+  };
+
+  const handleTitleChange = (next: string) => {
+    setName(next);
+    setShowAllDropdown(false);
+    setShowAllVariants(false);
+    setHighlightedIndex(-1);
+    if (isEditing) return;
+
+    const trimmed = next.trim();
+    setDropdownOpen(trimmed.length > 0);
+    if (!categoryLockedByUser && kind === "expense") {
+      if (!trimmed) {
+        if (autoCategoryActive) {
+          setCategoryId(defaultCat);
+          lastExpenseCatRef.current =
+            defaultCat !== incomeCatId
+              ? defaultCat
+              : resolveFallbackExpenseCategoryId(activeCategories, incomeCatId);
+          setAutoCategoryActive(false);
+        }
+        return;
+      }
+      const inferred = inferAutoCategory(trimmed, historyEntries, activeCategories);
+      if (inferred) {
+        setCategoryId(inferred);
+        if (inferred !== incomeCatId) {
+          lastExpenseCatRef.current = inferred;
+        }
+        setAutoCategoryActive(true);
+      } else if (autoCategoryActive) {
+        setCategoryId(defaultCat);
+        setAutoCategoryActive(false);
+      }
     }
   };
 
@@ -699,7 +819,7 @@ export function EntryModal({
           )}
 
           {/* Title & Optional Subtitle */}
-          <div className="space-y-1.5">
+          <div className="relative space-y-1.5">
             <label htmlFor="entry-name" className="block font-medium text-[var(--kg-text-2)]">
               Title
             </label>
@@ -707,11 +827,136 @@ export function EntryModal({
               ref={nameInputRef}
               id="entry-name"
               type="text"
+              autoComplete="off"
+              role={isEditing ? undefined : "combobox"}
+              aria-expanded={isEditing ? undefined : showDropdown}
+              aria-autocomplete={isEditing ? undefined : "list"}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => handleTitleChange(e.target.value)}
+              onFocus={() => {
+                if (!isEditing && name.trim().length > 0 && titleSuggestions.length > 0) {
+                  setDropdownOpen(true);
+                }
+              }}
+              onBlur={() => {
+                setDropdownOpen(false);
+                setHighlightedIndex(-1);
+              }}
+              onKeyDown={(e) => {
+                if (isEditing) return;
+                if (e.key === "ArrowDown" && visibleSuggestions.length > 0) {
+                  e.preventDefault();
+                  setDropdownOpen(true);
+                  setHighlightedIndex((prev) =>
+                    prev < 0 ? 0 : (prev + 1) % visibleSuggestions.length,
+                  );
+                } else if (e.key === "ArrowUp" && showDropdown) {
+                  e.preventDefault();
+                  setHighlightedIndex((prev) =>
+                    prev <= 0 ? visibleSuggestions.length - 1 : prev - 1,
+                  );
+                } else if (
+                  e.key === "Enter" &&
+                  showDropdown &&
+                  highlightedIndex >= 0 &&
+                  visibleSuggestions[highlightedIndex]
+                ) {
+                  e.preventDefault();
+                  applySuggestion(visibleSuggestions[highlightedIndex]);
+                }
+              }}
               placeholder="e.g. Google One, Apartment Rent, Lidl…"
               className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
             />
+
+            {showDropdown && (
+              <div
+                role="listbox"
+                aria-label="Entry Suggestions"
+                className="overflow-hidden rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] shadow-xl"
+              >
+                {visibleSuggestions.map((item, idx) => {
+                  const catName =
+                    categories.find((c) => c.id === item.categoryId)?.name ??
+                    (item.source === "template" && !item.categoryId ? "Any Category" : "Other");
+                  const scheduleLabel =
+                    item.schedule === "one_time"
+                      ? "One-Time"
+                      : item.schedule === "recurring"
+                        ? item.frequencyMonths && item.frequencyMonths > 1
+                          ? `Every ${item.frequencyMonths} mo`
+                          : "Monthly"
+                        : item.totalMonths
+                          ? `${item.totalMonths}× Instalment`
+                          : "Instalment";
+                  const primary = item.displayLabel || item.name;
+                  const active = idx === highlightedIndex;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => setHighlightedIndex(idx)}
+                      onClick={() => applySuggestion(item)}
+                      className={`kg-focus flex w-full cursor-pointer items-center justify-between gap-2 border-b border-[var(--kg-border-soft)] px-3 py-2 text-left last:border-b-0 ${
+                        active ? "bg-[var(--kg-control)]" : "bg-[var(--kg-surface)] hover:bg-[var(--kg-control)]"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="truncate font-medium text-[var(--kg-text-1)]">
+                            {primary}
+                          </span>
+                          {item.subtitle && (
+                            <span className="truncate text-[var(--kg-text-3)]">
+                              · {item.subtitle}
+                            </span>
+                          )}
+                          {item.source === "template" && (
+                            <span
+                              className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium"
+                              style={{
+                                backgroundColor: "var(--kg-sig-soft)",
+                                color: "var(--kg-sig-text)",
+                              }}
+                            >
+                              Template
+                            </span>
+                          )}
+                        </div>
+                        <div className="truncate text-[11px] text-[var(--kg-text-3)]">
+                          {catName} · {scheduleLabel} ·{" "}
+                          <span className="tabular-nums">
+                            {item.source === "template" ? "Template" : item.date}
+                          </span>
+                        </div>
+                      </div>
+                      {item.amountMinor !== null && item.amountMinor > 0 && (
+                        <span
+                          className="shrink-0 font-semibold tabular-nums text-[var(--kg-text-1)]"
+                          data-tooltip={exactMoneyTooltip(item.amountMinor, currency, wholeUnitsOnly)}
+                        >
+                          {fmtMoney(item.amountMinor, currency, wholeUnitsOnly)}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+                {hiddenSuggestionCount > 0 && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => setShowAllDropdown(true)}
+                    className="kg-focus w-full cursor-pointer bg-[var(--kg-control)] py-1.5 text-center text-xs font-medium hover:bg-[var(--kg-active)]"
+                    style={{ color: "var(--kg-sig-text)" }}
+                  >
+                    Show {hiddenSuggestionCount} More…
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {(!isRecurring || scope !== "all_details") && (
@@ -727,6 +972,42 @@ export function EntryModal({
                 placeholder="e.g. Pro, Ultra, Prorata…"
                 className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
               />
+            </div>
+          )}
+
+          {!isEditing && recentVariants.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-[var(--kg-text-3)]">
+                <span>Recent Variants</span>
+                {hiddenVariantCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllVariants(true)}
+                    className="kg-focus cursor-pointer underline"
+                    style={{ color: "var(--kg-sig-text)" }}
+                  >
+                    Show {hiddenVariantCount} More
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {visibleVariants.map((variant) => (
+                  <button
+                    key={`chip:${variant.key}`}
+                    type="button"
+                    onClick={() => applySuggestion(variant)}
+                    data-tooltip={
+                      variant.amountMinor !== null
+                        ? `${exactMoneyTooltip(variant.amountMinor, currency, wholeUnitsOnly)}${variant.date ? ` · ${variant.date}` : ""}`
+                        : undefined
+                    }
+                    className="kg-focus cursor-pointer rounded-md border border-[var(--kg-border)] bg-[var(--kg-control)] px-2 py-1 text-xs tabular-nums text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
+                  >
+                    {variant.subtitle ? `${variant.subtitle} · ` : ""}
+                    {fmtMoney(variant.amountMinor ?? 0, currency, wholeUnitsOnly)}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
@@ -766,6 +1047,7 @@ export function EntryModal({
                       setKind(res.nextKind);
                       setCategoryId(res.nextCategoryId);
                       lastExpenseCatRef.current = res.nextLastExpenseCategoryId;
+                      setAutoCategoryActive(false);
                     }
                   }}
                   allowNegative={false}
@@ -844,8 +1126,19 @@ export function EntryModal({
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="font-medium text-[var(--kg-text-2)]">Category</span>
-              <span className="text-[var(--kg-text-3)]">
-                {categories.find((c) => c.id === categoryId)?.name ?? "Other"}
+              <span className="flex items-center gap-1.5 text-[var(--kg-text-3)]">
+                <span>{categories.find((c) => c.id === categoryId)?.name ?? "Other"}</span>
+                {autoCategoryActive && (
+                  <span
+                    className="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                    style={{
+                      backgroundColor: "var(--kg-sig-soft)",
+                      color: "var(--kg-sig-text)",
+                    }}
+                  >
+                    Auto
+                  </span>
+                )}
               </span>
             </div>
             <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
@@ -858,6 +1151,8 @@ export function EntryModal({
                   aria-pressed={categoryId === cat.id}
                   onClick={() => {
                     setCategoryId(cat.id);
+                    setCategoryLockedByUser(true);
+                    setAutoCategoryActive(false);
                     if (kind === "expense" && cat.id !== incomeCatId) {
                       lastExpenseCatRef.current = cat.id;
                     }

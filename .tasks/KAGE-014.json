@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-014",
+  "aliases": [],
+  "title": "Smart Entry Suggestions and Auto-Category",
+  "description": "## Goal\n\nFor instance, let’s say I have a Claude Pro subscription in history and a Claude Max, one at ~21€ and the other at 99€, the app should be able to suggest a prefill.\n\nIf there are several entries with the same name and different prices, suggest the most recent n, with a show more button.\n\nAlso smart selection of category based off others with the same title (can be combined with @KAGE-016 to make suggestions even smarter)\n\nOpen to suggestions.\n\n## Behavior\n\n## Out of Scope\n",
+  "type": "feature",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 10000.0,
+  "parent": null,
+  "blocked_by": [
+    "KAGE-016"
+  ],
+  "comments": [
+    {
+      "id": "9669b33d-26f3-4d9a-83cf-17042b088cd1",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25)\n\n1. **Suggestion Experience (Option A)**: Unified dropdown under the **Title** field combining **Templates** (badged) and **History**, showing the top 3 matches + **Show More** button, plus inline recent variant chips (subtitle + amount, top 3 + **Show More**) when the typed Title matches past entries.\n2. **Live Auto-Category**: Typing a Title that matches past entries automatically selects the most recent/frequent matching Category live, with an `Auto` indicator. Stops auto-switching once the user manually clicks a Category.\n3. **Dependency**: Linked as `blocked_by: [\"KAGE-016\"]` so **Title & Subtitle** lands first and Smart Suggestions uses both fields from day one.\n\n**Current state**: `EntryModal.tsx` renders a plain Name input and a separate Template `<select>` dropdown (`App.tsx` already holds all entries and templates in memory, though `EntryModal` currently receives `templates`, `editingBaseEntry`, and `seriesEntries` rather than full entry history).\n\n**Assumed, not discussed**: Deduplicate history suggestions by `(title, subtitle, amount)` sorted by recency (`n = 3` + **Show More**). Selecting a suggestion prefills Title, Subtitle, Amount, Category, Type, and Schedule while leaving Date untouched. Active in Add mode only, with full keyboard navigation (`ArrowUp`/`ArrowDown`, `Enter`, `Escape`).\n\n**Effort (`m`)**: Pass entry history into `EntryModal`, build suggestion matching/deduping + auto-category heuristic helper with tests, and wire the unified dropdown, inline recent chips, and keyboard navigation in `EntryModal.tsx`.",
+      "created_at": "2026-12-25T19:07:57Z",
+      "updated_at": "2026-12-25T19:07:57Z"
+    },
+    {
+      "id": "2bccabde-3002-47bd-acc0-99e96ca5a814",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-25)\n\n- **Changes**: Added `entrySuggestions.ts` helpers (`buildTitleSuggestions`, `buildRecentVariantsForTitle`, `inferAutoCategory`) with unit tests (`entrySuggestions.test.ts`), passed full entry history from `App.tsx` into `EntryModal`, wired the unified keyboard-navigable dropdown under **Title** (Templates badged + deduplicated History, top 3 + **Show More**), added inline **Recent Variants** chips below **Subtitle** (top 3 + **Show More**), and added live auto-category selection with an `Auto` indicator that stops once the user manually chooses a category (or flips type via leading sign). Updated `FEATURES.md` and bumped version to `0.0.25`.\n- **Verification**: `cargo fmt --all`, `Scripts\\Check.cmd` (35/35 Rust tests, 34/34 Vitest tests, clippy/fmt/tsc/eslint clean), and `npm run build` succeeded (harmless Vite >500 kB chunk notice).\n- **Decided autonomously**: Kept the existing `Use Template` `<select>` alongside the unified dropdown so blank/untyped templates remain accessible without typing. Used `onMouseDown={(e) => e.preventDefault()}` on dropdown rows and `Show More` so clicks do not blur-close the menu before firing, and made `Escape` close an open dropdown before closing the modal.",
+      "created_at": "2026-12-25T20:09:25Z",
+      "updated_at": "2026-12-25T20:09:25Z"
+    }
+  ],
+  "effort": "m",
+  "template": "feature",
+  "review_since": "2026-12-25T20:09:25Z",
+  "changelog_entry": "**Smart Entry Suggestions & Auto-Category** - Typing a Title in Add Entry now suggests matching templates and recent history entries, shows quick variant chips for repeated titles, and automatically selects the matching category.",
+  "changelog_icon": "sparkles",
+  "created_at": "2026-12-25T13:01:22Z",
+  "updated_at": "2026-12-25T20:09:25Z",
+  "closed_at": null
+}

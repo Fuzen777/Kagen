@@ -1128,6 +1128,7 @@ function KagenAppInner() {
           activePeriodLabel={dashboard.summary.label}
           categories={data.categories}
           templates={data.templates}
+          historyEntries={data.entries}
           editingOccurrence={editingOcc}
           editingBaseEntry={editingBaseEntry}
           seriesEntries={editingSeriesEntries}
