@@ -2,7 +2,9 @@ use kagen_core::merge::{
     build_import_data, build_reset_data, max_data_timestamp, merge_data, next_timestamp,
     record_tombstone,
 };
-use kagen_core::model::{Category, Entry, KagenData, Template, TombstoneEntity};
+use kagen_core::model::{
+    Category, Entry, KagenData, Template, TombstoneEntity, normalize_optional_text,
+};
 use kagen_core::periods::{
     EntryPatch, NudgePeriodMode, OverridePatch, StartDayScope, clear_entry_override,
     edit_entry_forward, edit_series_details, ensure_period_record, next_series_version,
@@ -414,6 +416,7 @@ pub fn upsert_entry(
             entry.series_id = entry.id.clone();
         }
         entry.series_version = entry.series_version.max(1);
+        entry.subtitle = normalize_optional_text(entry.subtitle);
         entry.updated_at = ts;
 
         if let Some(pos) = data.entries.iter().position(|e| e.id == entry.id) {
@@ -650,6 +653,7 @@ pub fn upsert_template(
         if template.id.trim().is_empty() {
             template.id = Uuid::new_v4().to_string();
         }
+        template.subtitle = normalize_optional_text(template.subtitle);
         template.updated_at = ts;
         if let Some(pos) = data.templates.iter().position(|t| t.id == template.id) {
             data.templates[pos] = template;

@@ -411,8 +411,15 @@ export function OverviewView({
                           className="shrink-0 text-[var(--kg-text-2)]"
                         />
                         <div className="min-w-0">
-                          <div className="truncate font-medium text-[var(--kg-text-1)]">
-                            {item.name}
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate font-medium text-[var(--kg-text-1)]">
+                              {item.name}
+                            </span>
+                            {item.subtitle && (
+                              <span className="truncate text-[var(--kg-text-3)]">
+                                · {item.subtitle}
+                              </span>
+                            )}
                           </div>
                           <div className="text-[var(--kg-text-3)] tabular-nums">
                             {item.date}

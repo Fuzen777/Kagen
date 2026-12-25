@@ -73,6 +73,7 @@ export function EntriesView({
       rows = rows.filter(
         (e) =>
           e.name.toLowerCase().includes(q) ||
+          (e.subtitle ?? "").toLowerCase().includes(q) ||
           (catMap[e.categoryId]?.name ?? "").toLowerCase().includes(q),
       );
     }
@@ -118,10 +119,19 @@ export function EntriesView({
                 className={`truncate font-medium text-[var(--kg-text-1)] ${
                   e.skipped ? "line-through" : ""
                 }`}
-                data-tooltip={e.name}
+                data-tooltip={e.subtitle ? `${e.name} · ${e.subtitle}` : e.name}
               >
                 {e.name}
               </span>
+              {e.subtitle && (
+                <span
+                  className={`truncate text-[var(--kg-text-3)] ${
+                    e.skipped ? "line-through" : ""
+                  }`}
+                >
+                  · {e.subtitle}
+                </span>
+              )}
               {e.skipped && (
                 <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] text-[var(--kg-text-3)]">
                   Skipped

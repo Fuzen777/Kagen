@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-016",
+  "aliases": [],
+  "title": "Entry Title and Optional Subtitle",
+  "description": "## Goal\n\nExample : I got a Google one subscription at 20€, then upgraded to an ultra at 100€ midway. I got 10€ of prorata since I was already a few days in. \n\nAll three could be grouped under Google One, with Pro/Ultra/Prorata subtitles.\n\n## Behavior\n\n## Out of Scope\n",
+  "type": "feature",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 12000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "1b23aa7d-ad7f-47c7-9ec4-1724e292fc67",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25)\n\n1. **Entries Display (Option A)**: Keep **Entries** as flat rows with a muted inline subtitle next to the Title (e.g. `Google One · Pro`, `Google One · Ultra`, `Google One · Prorata`). No collapsible parent grouping or extra toolbar grouping mode.\n2. **Data Model & Scope Edits**: Add optional `subtitle` (`#[serde(default)]`) to `Entry`, `PeriodOverride`, `OccurrenceView`, and `Template` (backward-compatible across Drive sync). Keep the internal `name` field labeled **Title** in the UI alongside **Subtitle (Optional)**.\n   - `This Period Only` and `Edit Forward` can change `subtitle` per period/version (e.g. `Pro` → `Ultra`).\n   - `All Periods (Details Only)` updates Title and Category across the series without overwriting per-version subtitles.\n3. **Display & Search**: Show subtitle muted next to title across **Entries**, **Overview › Radar**, and **Rule History**, and include it in **Entries** search.\n\n**Current state**: `Entry`, `PeriodOverride`, `Template` (`core/src/model.rs`, `src/types.ts`), and `OccurrenceView` (`core/src/projections.rs`) currently store a single `name` field. `EntryModal.tsx` has a single Name input, and `EntriesView.tsx` / `OverviewView.tsx` render only `name`.\n\n**Assumed, not discussed**: Empty/whitespace-only subtitles normalize to `None` / omitted in JSON and UI. Existing data without `subtitle` continues to load and sync cleanly.\n\n**Effort (`m`)**: Add optional `subtitle` across `kagen-core` (`model.rs`, `periods.rs`, `projections.rs`, tests), Tauri/TS types (`src/types.ts`), `EntryModal.tsx`, `EntriesView.tsx`, and `OverviewView.tsx`.",
+      "created_at": "2026-12-25T19:07:56Z",
+      "updated_at": "2026-12-25T19:07:56Z"
+    },
+    {
+      "id": "77f68bf4-7390-4027-b94a-700adc4b8240",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-25)\n\n- **Changes**:\n  - Added `normalize_optional_text` and optional `subtitle` (`#[serde(default, skip_serializing_if = \"Option::is_none\")]`) to `Entry`, `PeriodOverride`, `Template`, and `OccurrenceView` in `kagen-core` (`model.rs`, `periods.rs`, `projections.rs`) and `src-tauri/src/store.rs`.\n  - Supported `subtitle` inside `EntryPatch` and `OverridePatch` so `This Period Only` can change or clear a subtitle without affecting neighbor periods, `Edit Forward` gives each rule version its own subtitle (`Pro` → `Ultra`), and `All Periods (Details Only)` preserves per-version subtitles while renaming Title/Category.\n  - Added Rust test `subtitle_persists_across_edit_forward_override_and_series_details` in `kagen/core/src/lib.rs`.\n  - Updated `src/types.ts`, relabeled `Name` → `Title` + added **Subtitle (Optional)** and Rule History subtitle display in `EntryModal.tsx`, added muted inline subtitle display & search matching in `EntriesView.tsx` and Radar rows in `OverviewView.tsx`, and formatted toast messages in `App.tsx`.\n  - Updated `FEATURES.md` and bumped version to `0.0.21`.\n- **Verification**: `cargo fmt --all`, `Scripts\\Check.cmd` (clippy, 34/34 Rust tests, `tsc -b`, `eslint --max-warnings 0`, 24/24 Vitest tests), and `npm run build` all passed (note: Vite >500 kB info notice at `502.81 kB`).\n- **Decided autonomously**: Used empty-string sentinel (`Some(\"\")`) strictly inside `PeriodOverride.subtitle` when clearing a base entry's subtitle so overrides can distinguish \"inherit base subtitle\" (`None`) from \"explicitly cleared for this period\" (`Some(\"\")`).",
+      "created_at": "2026-12-25T19:56:14Z",
+      "updated_at": "2026-12-25T19:56:14Z"
+    }
+  ],
+  "effort": "m",
+  "template": "feature",
+  "review_since": "2026-12-25T19:56:14Z",
+  "changelog_entry": "**Entry Titles & Subtitles** - Add an optional muted subtitle alongside any entry title (such as Google One · Pro / Ultra / Prorata), displayed across Entries, Radar, and Rule History and included in search.",
+  "changelog_icon": "tag",
+  "created_at": "2026-12-25T13:05:50Z",
+  "updated_at": "2026-12-25T19:56:14Z",
+  "closed_at": null
+}

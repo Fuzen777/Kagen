@@ -2,6 +2,7 @@ use crate::date::{LocalDate, clamped_date};
 use crate::merge::record_tombstone;
 use crate::model::{
     Entry, EntrySchedule, KagenData, PeriodOverride, PeriodRecord, TombstoneEntity,
+    normalize_optional_text,
 };
 use serde::{Deserialize, Serialize};
 
@@ -50,6 +51,8 @@ where
 #[serde(rename_all = "camelCase")]
 pub struct EntryPatch {
     pub name: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub subtitle: Option<Option<String>>,
     pub category_id: Option<String>,
     pub amount_minor: Option<i64>,
     pub date: Option<String>,
@@ -65,6 +68,8 @@ pub struct OverridePatch {
     pub skipped: Option<bool>,
     #[serde(default, deserialize_with = "deserialize_double_option")]
     pub name: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub subtitle: Option<Option<String>>,
     #[serde(default, deserialize_with = "deserialize_double_option")]
     pub category_id: Option<Option<String>>,
     #[serde(default, deserialize_with = "deserialize_double_option")]
@@ -506,9 +511,21 @@ pub fn set_entry_override(
     patch: OverridePatch,
     now_ms: u64,
 ) -> Result<PeriodOverride, String> {
-    if !data.entries.iter().any(|e| e.id == entry_id) {
-        return Err(format!("Entry '{entry_id}' not found"));
-    }
+    let base_has_subtitle = data
+        .entries
+        .iter()
+        .find(|e| e.id == entry_id)
+        .ok_or_else(|| format!("Entry '{entry_id}' not found"))?
+        .subtitle
+        .as_deref()
+        .is_some_and(|s| !s.trim().is_empty());
+    let resolve_override_subtitle = |sub_opt: Option<String>| -> Option<String> {
+        match normalize_optional_text(sub_opt) {
+            Some(trimmed) => Some(trimmed),
+            None if base_has_subtitle => Some(String::new()),
+            None => None,
+        }
+    };
     let id = PeriodOverride::make_id(entry_id, period_id);
     if let Some(existing) = data.period_overrides.iter_mut().find(|o| o.id == id) {
         if let Some(skipped) = patch.skipped {
@@ -516,6 +533,9 @@ pub fn set_entry_override(
         }
         if let Some(name) = patch.name {
             existing.name = name;
+        }
+        if let Some(sub) = patch.subtitle {
+            existing.subtitle = resolve_override_subtitle(sub);
         }
         if let Some(cat) = patch.category_id {
             existing.category_id = cat;
@@ -536,6 +556,7 @@ pub fn set_entry_override(
         period_id: period_id.to_string(),
         skipped: patch.skipped.unwrap_or(false),
         name: patch.name.flatten(),
+        subtitle: patch.subtitle.and_then(resolve_override_subtitle),
         category_id: patch.category_id.flatten(),
         amount_minor: patch.amount_minor.flatten(),
         date: patch.date.flatten(),
@@ -645,6 +666,9 @@ pub fn edit_entry_forward(
         if let Some(name) = patch.name {
             target.name = name;
         }
+        if let Some(sub) = patch.subtitle {
+            target.subtitle = normalize_optional_text(sub);
+        }
         if let Some(cat) = patch.category_id {
             target.category_id = cat;
         }
@@ -712,6 +736,10 @@ pub fn edit_entry_forward(
         kind: old_snapshot.kind,
         schedule: old_snapshot.schedule,
         name: patch.name.unwrap_or(old_snapshot.name),
+        subtitle: match patch.subtitle {
+            Some(sub) => normalize_optional_text(sub),
+            None => old_snapshot.subtitle,
+        },
         category_id: patch.category_id.unwrap_or(old_snapshot.category_id),
         amount_minor: patch.amount_minor.unwrap_or(old_snapshot.amount_minor),
         date: next_start_date.format_iso(),

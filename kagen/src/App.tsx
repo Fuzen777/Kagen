@@ -433,6 +433,7 @@ function KagenAppInner() {
             kind: entry.kind,
             schedule: entry.schedule,
             name: entry.name,
+            subtitle: entry.subtitle ?? null,
             categoryId: entry.categoryId,
             amountMinor: entry.amountMinor,
             date: entry.date,
@@ -1014,12 +1015,20 @@ function KagenAppInner() {
           onCreate={async (entry) => {
             const next = await kagenAdapter.upsertEntry(entry);
             await commitData(next);
-            notify({ tone: "success", title: "Entry Added", message: entry.name });
+            notify({
+              tone: "success",
+              title: "Entry Added",
+              message: entry.subtitle ? `${entry.name} · ${entry.subtitle}` : entry.name,
+            });
           }}
           onUpdateOneTime={async (entry) => {
             const next = await kagenAdapter.upsertEntry(entry);
             await commitData(next);
-            notify({ tone: "success", title: "Entry Updated", message: entry.name });
+            notify({
+              tone: "success",
+              title: "Entry Updated",
+              message: entry.subtitle ? `${entry.name} · ${entry.subtitle}` : entry.name,
+            });
           }}
           onApplyScopeEdit={handleApplyScopeEdit}
           onToggleSkip={handleToggleSkip}

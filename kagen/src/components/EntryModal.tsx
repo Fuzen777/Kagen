@@ -95,6 +95,7 @@ export function EntryModal({
     initialScope ?? (editingOccurrence?.overridden ? "this_period" : "forward"),
   );
   const [name, setName] = useState(editingOccurrence?.name ?? "");
+  const [subtitle, setSubtitle] = useState(editingOccurrence?.subtitle ?? "");
   const [amount, setAmount] = useState(
     editingOccurrence ? minorToInput(editingOccurrence.amountMinor, wholeUnitsOnly) : "",
   );
@@ -153,6 +154,7 @@ export function EntryModal({
     setKind(tpl.kind);
     setSchedule(tpl.schedule);
     setName(tpl.name);
+    setSubtitle(tpl.subtitle ?? "");
     setCategoryId(tpl.categoryId);
     setAmount(minorToInput(tpl.amountMinor, wholeUnitsOnly));
     if (tpl.schedule === "recurring") {
@@ -166,6 +168,7 @@ export function EntryModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = name.trim();
+    const normalizedSubtitle = subtitle.trim() || null;
     const evalRes = evaluateAmountExpression(amount, { wholeUnitsOnly });
     const amountMinor = evalRes.ok && evalRes.minor !== null ? evalRes.minor : 0;
 
@@ -206,6 +209,7 @@ export function EntryModal({
           kind,
           schedule,
           name: trimmedName,
+          subtitle: normalizedSubtitle,
           categoryId,
           amountMinor,
           date,
@@ -223,12 +227,14 @@ export function EntryModal({
           editingOccurrence,
           {
             name: trimmedName,
+            subtitle: normalizedSubtitle,
             categoryId,
             amountMinor,
             date,
           },
           {
             name: trimmedName,
+            subtitle: normalizedSubtitle,
             categoryId,
             amountMinor,
             date,
@@ -246,6 +252,7 @@ export function EntryModal({
           kind,
           schedule,
           name: trimmedName,
+          subtitle: normalizedSubtitle,
           categoryId,
           amountMinor,
           date,
@@ -471,6 +478,11 @@ export function EntryModal({
                             <span className="kg-mono font-medium text-[var(--kg-text-1)]">
                               {entry.id}
                             </span>
+                            {entry.subtitle && (
+                              <span className="truncate text-[var(--kg-text-3)]">
+                                · {entry.subtitle}
+                              </span>
+                            )}
                             {isCurrent && (
                               <span
                                 className="rounded px-1.5 py-0.5 text-[11px] font-medium"
@@ -559,10 +571,10 @@ export function EntryModal({
             </>
           )}
 
-          {/* Name */}
+          {/* Title & Optional Subtitle */}
           <div className="space-y-1.5">
             <label htmlFor="entry-name" className="block font-medium text-[var(--kg-text-2)]">
-              Name
+              Title
             </label>
             <input
               ref={nameInputRef}
@@ -570,10 +582,26 @@ export function EntryModal({
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Apartment Rent, Lidl Shop…"
+              placeholder="e.g. Google One, Apartment Rent, Lidl…"
               className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
             />
           </div>
+
+          {(!isRecurring || scope !== "all_details") && (
+            <div className="space-y-1.5">
+              <label htmlFor="entry-subtitle" className="block font-medium text-[var(--kg-text-2)]">
+                Subtitle <span className="font-normal text-[var(--kg-text-3)]">(Optional)</span>
+              </label>
+              <input
+                id="entry-subtitle"
+                type="text"
+                value={subtitle}
+                onChange={(e) => setSubtitle(e.target.value)}
+                placeholder="e.g. Pro, Ultra, Prorata…"
+                className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
+              />
+            </div>
+          )}
 
           {/* Amount & Date (hidden when editing details only) */}
           {(!isRecurring || scope !== "all_details") && (

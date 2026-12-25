@@ -37,6 +37,7 @@ export interface Entry {
   kind: EntryKind;
   schedule: EntrySchedule;
   name: string;
+  subtitle?: string | null;
   categoryId: string;
   amountMinor: number;
   date: string;
@@ -52,6 +53,7 @@ export interface PeriodOverride {
   periodId: string;
   skipped: boolean;
   name: string | null;
+  subtitle?: string | null;
   categoryId: string | null;
   amountMinor: number | null;
   date: string | null;
@@ -73,6 +75,7 @@ export interface Template {
   kind: EntryKind;
   schedule: EntrySchedule;
   name: string;
+  subtitle?: string | null;
   categoryId: string;
   amountMinor: number;
   frequencyMonths: number | null;
@@ -117,6 +120,7 @@ export interface OccurrenceView {
   kind: EntryKind;
   schedule: EntrySchedule;
   name: string;
+  subtitle?: string | null;
   categoryId: string;
   amountMinor: number;
   date: string;
@@ -224,6 +228,7 @@ export interface SyncResult {
 
 export interface EntryPatch {
   name?: string | null;
+  subtitle?: string | null;
   categoryId?: string | null;
   amountMinor?: number | null;
   date?: string | null;
@@ -235,6 +240,7 @@ export interface EntryPatch {
 export interface OverridePatch {
   skipped?: boolean;
   name?: string | null;
+  subtitle?: string | null;
   categoryId?: string | null;
   amountMinor?: number | null;
   date?: string | null;

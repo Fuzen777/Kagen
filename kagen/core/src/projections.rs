@@ -1,6 +1,7 @@
 use crate::date::LocalDate;
 use crate::model::{
-    Category, EntryKind, EntrySchedule, KagenData, PeriodOverride, resolve_category_color,
+    Category, EntryKind, EntrySchedule, KagenData, PeriodOverride, normalize_optional_text,
+    resolve_category_color,
 };
 use crate::periods::{
     PeriodBounds, expand_entry_occurrences, period_by_id, period_for_date, shift_period,
@@ -26,6 +27,8 @@ pub struct OccurrenceView {
     pub kind: EntryKind,
     pub schedule: EntrySchedule,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
     pub category_id: String,
     pub amount_minor: i64,
     pub date: String,
@@ -168,6 +171,10 @@ pub fn resolve_period_occurrences(
                 name: ov
                     .and_then(|o| o.name.clone())
                     .unwrap_or_else(|| entry.name.clone()),
+                subtitle: match ov.and_then(|o| o.subtitle.as_deref()) {
+                    Some(raw) => normalize_optional_text(Some(raw.to_string())),
+                    None => normalize_optional_text(entry.subtitle.clone()),
+                },
                 category_id: ov
                     .and_then(|o| o.category_id.clone())
                     .unwrap_or_else(|| entry.category_id.clone()),
@@ -470,6 +477,10 @@ pub fn compute_radar(
                     name: ov
                         .and_then(|o| o.name.clone())
                         .unwrap_or_else(|| entry.name.clone()),
+                    subtitle: match ov.and_then(|o| o.subtitle.as_deref()) {
+                        Some(raw) => normalize_optional_text(Some(raw.to_string())),
+                        None => normalize_optional_text(entry.subtitle.clone()),
+                    },
                     category_id: ov
                         .and_then(|o| o.category_id.clone())
                         .unwrap_or_else(|| entry.category_id.clone()),
@@ -508,6 +519,7 @@ pub fn compute_radar(
                     kind: entry.kind,
                     schedule: entry.schedule,
                     name: entry.name.clone(),
+                    subtitle: normalize_optional_text(entry.subtitle.clone()),
                     category_id: entry.category_id.clone(),
                     amount_minor: entry.amount_minor,
                     date: next_occ.date.clone(),

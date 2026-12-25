@@ -52,6 +52,7 @@ mod integration_tests {
             kind: EntryKind::Expense,
             schedule: EntrySchedule::Recurring,
             name: name.into(),
+            subtitle: None,
             category_id: "utilities".into(),
             amount_minor,
             date: date.into(),
@@ -78,6 +79,7 @@ mod integration_tests {
             &mar.id,
             EntryPatch {
                 name: None,
+                subtitle: None,
                 category_id: None,
                 amount_minor: Some(92_000),
                 date: None,
@@ -114,6 +116,7 @@ mod integration_tests {
             OverridePatch {
                 skipped: Some(false),
                 name: None,
+                subtitle: None,
                 category_id: None,
                 amount_minor: Some(Some(6_500)),
                 date: None,
@@ -129,6 +132,7 @@ mod integration_tests {
             OverridePatch {
                 skipped: Some(true),
                 name: None,
+                subtitle: None,
                 category_id: None,
                 amount_minor: None,
                 date: None,
@@ -161,6 +165,7 @@ mod integration_tests {
             kind: EntryKind::Expense,
             schedule: EntrySchedule::OneTime,
             name: "Lidl".into(),
+            subtitle: None,
             category_id: "groceries".into(),
             amount_minor: 5_000,
             date: "2026-02-10".into(),
@@ -194,6 +199,7 @@ mod integration_tests {
             kind: EntryKind::Income,
             schedule: EntrySchedule::Recurring,
             name: "Salary".into(),
+            subtitle: None,
             category_id: "income".into(),
             amount_minor: 200_000,
             date: "2026-03-05".into(),
@@ -220,6 +226,7 @@ mod integration_tests {
             kind: EntryKind::Expense,
             schedule: EntrySchedule::Instalment,
             name: "Washing Machine".into(),
+            subtitle: None,
             category_id: "housing".into(),
             amount_minor: 9_500,
             date: "2026-01-19".into(),
@@ -299,6 +306,7 @@ mod integration_tests {
             kind: EntryKind::Expense,
             schedule: EntrySchedule::Instalment,
             name: "Washing Machine".into(),
+            subtitle: None,
             category_id: "housing".into(),
             amount_minor: 9_500,
             date: "2026-01-15".into(),
@@ -314,6 +322,7 @@ mod integration_tests {
             "2026-03-01",
             EntryPatch {
                 name: None,
+                subtitle: None,
                 category_id: None,
                 amount_minor: Some(10_000),
                 date: None,
@@ -363,6 +372,7 @@ mod integration_tests {
             kind: EntryKind::Expense,
             schedule: EntrySchedule::Recurring,
             name: "Rent".into(),
+            subtitle: None,
             category_id: "housing".into(),
             amount_minor: 85_000,
             date: "2026-01-05".into(),
@@ -378,6 +388,7 @@ mod integration_tests {
             "2026-02-01",
             EntryPatch {
                 name: None,
+                subtitle: None,
                 category_id: None,
                 amount_minor: Some(89_000),
                 date: None,
@@ -411,6 +422,7 @@ mod integration_tests {
             "2026-03-01",
             EntryPatch {
                 name: None,
+                subtitle: None,
                 category_id: None,
                 amount_minor: Some(92_000),
                 date: None,
@@ -483,6 +495,7 @@ mod integration_tests {
             kind: EntryKind::Expense,
             schedule: EntrySchedule::OneTime,
             name: "Coffee".into(),
+            subtitle: None,
             category_id: "dining".into(),
             amount_minor: 450,
             frequency_months: None,
@@ -558,6 +571,7 @@ mod integration_tests {
             kind: EntryKind::Expense,
             schedule: EntrySchedule::OneTime,
             name: "Gym".into(),
+            subtitle: None,
             category_id: "health".into(),
             amount_minor: 3_500,
             date: "2026-01-10".into(),
@@ -661,6 +675,7 @@ mod integration_tests {
             kind: EntryKind::Expense,
             schedule: EntrySchedule::OneTime,
             name: "Lidl".into(),
+            subtitle: None,
             category_id: "groceries".into(),
             amount_minor: 4_500,
             date: "2026-03-10".into(),
@@ -678,6 +693,7 @@ mod integration_tests {
             kind: EntryKind::Expense,
             schedule: EntrySchedule::OneTime,
             name: "Rent".into(),
+            subtitle: None,
             category_id: "housing".into(),
             amount_minor: 80_000,
             date: "2026-03-05".into(),
@@ -715,6 +731,7 @@ mod integration_tests {
             kind: EntryKind::Income,
             schedule: EntrySchedule::OneTime,
             name: "Pay".into(),
+            subtitle: None,
             category_id: "income".into(),
             amount_minor: 50_000,
             date: "2026-01-10".into(),
@@ -732,6 +749,7 @@ mod integration_tests {
             kind: EntryKind::Expense,
             schedule: EntrySchedule::OneTime,
             name: "Groceries".into(),
+            subtitle: None,
             category_id: "groceries".into(),
             amount_minor: 10_000,
             date: "2026-02-06".into(),
@@ -931,6 +949,7 @@ mod integration_tests {
             kind: EntryKind::Expense,
             schedule: EntrySchedule::Instalment,
             name: "Laptop Split".into(),
+            subtitle: None,
             category_id: "other".into(),
             amount_minor: 20_000,
             frequency_months: None,
@@ -942,6 +961,7 @@ mod integration_tests {
             kind: EntryKind::Expense,
             schedule: EntrySchedule::Instalment,
             name: "PayPal Split".into(),
+            subtitle: None,
             category_id: "other".into(),
             amount_minor: 5_000,
             frequency_months: None,
@@ -953,6 +973,7 @@ mod integration_tests {
             kind: EntryKind::Expense,
             schedule: EntrySchedule::Recurring,
             name: "Car Insurance".into(),
+            subtitle: None,
             category_id: "transport".into(),
             amount_minor: 14_200,
             frequency_months: Some(3),
@@ -983,5 +1004,88 @@ mod integration_tests {
             .find(|t| t.id == "tpl-rec-3")
             .unwrap();
         assert_eq!(rec_3.frequency_months, Some(3));
+    }
+
+    #[test]
+    fn subtitle_persists_across_edit_forward_override_and_series_details() {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 1;
+        let mut sub = make_recurring("g1-1", "Google One", 2_000, "2026-01-06", 1);
+        sub.series_id = "g1".into();
+        sub.subtitle = Some("Pro".into());
+        data.entries.push(sub);
+
+        let v2 = edit_entry_forward(
+            &mut data,
+            "g1-1",
+            "2026-02-01",
+            EntryPatch {
+                name: None,
+                subtitle: Some(Some("Ultra".into())),
+                category_id: None,
+                amount_minor: Some(10_000),
+                date: None,
+                frequency_months: None,
+                end_date: None,
+                total_months: None,
+            },
+            String::new(),
+            200,
+        )
+        .unwrap();
+        assert_eq!(v2.subtitle.as_deref(), Some("Ultra"));
+
+        let jan = compute_period_summary(&data, "2026-01-01", "2026-03-10").unwrap();
+        let feb = compute_period_summary(&data, "2026-02-01", "2026-03-10").unwrap();
+        assert_eq!(jan.entries[0].subtitle.as_deref(), Some("Pro"));
+        assert_eq!(feb.entries[0].subtitle.as_deref(), Some("Ultra"));
+
+        // Per-period override replaces subtitle for March and clears it for April.
+        set_entry_override(
+            &mut data,
+            &v2.id,
+            "2026-03-01",
+            OverridePatch {
+                skipped: None,
+                name: None,
+                subtitle: Some(Some("Prorata".into())),
+                category_id: None,
+                amount_minor: Some(Some(1_000)),
+                date: None,
+            },
+            300,
+        )
+        .unwrap();
+        set_entry_override(
+            &mut data,
+            &v2.id,
+            "2026-04-01",
+            OverridePatch {
+                skipped: None,
+                name: None,
+                subtitle: Some(None),
+                category_id: None,
+                amount_minor: None,
+                date: None,
+            },
+            350,
+        )
+        .unwrap();
+
+        let mar = compute_period_summary(&data, "2026-03-01", "2026-05-10").unwrap();
+        let apr = compute_period_summary(&data, "2026-04-01", "2026-05-10").unwrap();
+        let may = compute_period_summary(&data, "2026-05-01", "2026-05-10").unwrap();
+        assert_eq!(mar.entries[0].subtitle.as_deref(), Some("Prorata"));
+        assert_eq!(apr.entries[0].subtitle, None);
+        assert_eq!(may.entries[0].subtitle.as_deref(), Some("Ultra"));
+
+        // Details Only renames Title across versions without wiping per-version subtitles.
+        crate::periods::edit_series_details(&mut data, "g1", Some("Google AI".into()), None, 400);
+        let jan2 = compute_period_summary(&data, "2026-01-01", "2026-05-10").unwrap();
+        let feb2 = compute_period_summary(&data, "2026-02-01", "2026-05-10").unwrap();
+        assert_eq!(jan2.entries[0].name, "Google AI");
+        assert_eq!(jan2.entries[0].subtitle.as_deref(), Some("Pro"));
+        assert_eq!(feb2.entries[0].name, "Google AI");
+        assert_eq!(feb2.entries[0].subtitle.as_deref(), Some("Ultra"));
     }
 }

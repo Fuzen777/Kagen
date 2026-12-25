@@ -64,6 +64,17 @@ pub struct PeriodRecord {
     pub updated_at: u64,
 }
 
+pub fn normalize_optional_text(raw: Option<String>) -> Option<String> {
+    raw.and_then(|value| {
+        let trimmed = value.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        }
+    })
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
@@ -78,6 +89,8 @@ pub struct Entry {
     pub kind: EntryKind,
     pub schedule: EntrySchedule,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
     pub category_id: String,
     pub amount_minor: i64,
     pub date: String,
@@ -99,6 +112,8 @@ pub struct PeriodOverride {
     pub period_id: String,
     pub skipped: bool,
     pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
     pub category_id: Option<String>,
     pub amount_minor: Option<i64>,
     pub date: Option<String>,
@@ -131,6 +146,8 @@ pub struct Template {
     pub kind: EntryKind,
     pub schedule: EntrySchedule,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
     pub category_id: String,
     pub amount_minor: i64,
     pub frequency_months: Option<u32>,
