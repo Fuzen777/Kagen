@@ -1,23 +1,79 @@
 # Kagen (加減)
 
-Phase 0 technical spike for **Kagen**, a paycheck-to-paycheck budgeting app built on **Tauri 2** with a pure OS-free Rust core (`kagen-core`) and a React + TypeScript + Tailwind frontend.
+*Most budgeting apps assume your month starts on the 1st and you have a portfolio to rebalance.*
+*I just want to know if I can afford groceries before payday.*
 
-## Phase 0 Spike Goals
+My very first app was a small Electron budget tracker I called Budget App. It got the job done, though it didn’t age well. Kagen (加減 : adding, subtracting and keeping balance) is a full rebuild from scratch for living month to month on a regular paycheck, without bank connections, investment dashboards or bloated spreadsheets.
 
-- Build cleanly for **Windows** and **Android** from one Rust workspace.
-- Verify **Google OAuth** sign-in and silent token refresh on both platforms (loopback HTTP on desktop, deep-link custom scheme on Android).
-- Verify strictly **read-only** Google Drive `appDataFolder` listing without modifying any existing files or revoking any existing OAuth grants.
+The whole app revolves around paycheck periods instead of calendar months. Say your rent goes up mid-year, or your water bill spikes for one month : most trackers either overwrite every past month with the new figure or make you delete the rule and start over. Kagen splits changes forward so past periods keep what you actually paid, while one-off tweaks stay contained to that single period.
 
-## Local OAuth Setup
+Open **Overview**, set your paycheck day and starting balance, and explore from there. [FEATURES.md](FEATURES.md) lists everything in detail if you want the full tour.
 
-Copy `kagen/src-tauri/.env.oauth.example` to `kagen/src-tauri/.env.oauth` and fill in your Google Cloud desktop OAuth credentials (`.env.oauth` is gitignored).
+*Kagen is still in early development with no public release yet. So far I’ve only tested it myself on Windows 11 and Android, with no outside user reports.*
 
-## Commands
+## Paycheck Periods
 
-Run inside `kagen/`:
+Pick the day of the month your paycheck lands (1 to 28) and Kagen splits your year into periods around it. Past periods with entries freeze their boundaries, so changing your payday later won’t scramble old months. If a single paycheck arrives a couple of days early or late, you can nudge that one period’s start date on its own.
 
-- `cargo test --workspace` — run `kagen-core` unit tests
-- `npm run check` — run TypeScript, ESLint, and Vitest checks
-- `npm run tauri dev` — run the desktop spike window
-- `npm run tauri android init` — initialize the Android project (requires Android SDK + NDK)
-- `npm run tauri android build -- --apk --debug --target aarch64` — build the ARM64 debug APK
+At the start of a new period, a banner suggests your starting balance from where the previous period ended. Confirm it, adjust it to match your real bank balance, or dismiss it ; adjusting it never rewrites earlier periods.
+
+## Tracking What Comes In and Goes Out
+
+Everything goes through **Add Entry**, split by **Expense** or **Income** and by schedule :
+
+- **One-Time** - Regular purchases and occasional income logged on a single date.
+- **Recurring** - Monthly bills, salaries or multi-month renewals (every 2, 3 or 12 months), with an optional end date.
+- **Instalment** - Fixed-length monthly payments (like a 4-month split on an appliance) that track which payment you’re on (`3/4`) and stop on their own.
+
+When you edit a recurring entry or an instalment, you pick how far the change reaches :
+
+- **From This Period Onward** - Ends the old version the day before the current period and links a new version under the same series ID. Past periods keep their old amounts, instalments keep their continuous numbering, and **Rule History** inside **Edit Entry** shows every version in order.
+- **This Period Only** - Overrides the amount, date or details for one period, or skips it altogether without touching the schedule before or after.
+- **All Periods (Details Only)** - Fixes a name or category typo across the whole series without changing any amounts.
+
+Right-clicking any entry row opens a quick menu to skip the period, override just this month, edit forward or delete. In any amount field, scrolling the mouse wheel (even while just hovered) or pressing **Up**/**Down** steps units or decimals depending on where your cursor sits ; hold **Shift** for ×10 or **Ctrl** for ×100.
+
+## Views
+
+- **Overview** - Leads with **Safe to Spend** (what is left after every planned bill in the period) alongside **As of Today** and a daily balance curve color-coded against your allowed overdraft. Below it sit **Category Breakdown** (with period-over-period deltas) and **Radar**, switching between **Upcoming**, multi-month **Renewals** and ending **Instalments**.
+- **Entries** - Full period ledger with search, type and category filters, sorting and optional grouping by category.
+- **Insights** - Up to 12 paycheck periods of income vs expenses with averages, totals and filters to ignore empty or partial periods.
+- **Settings** - Paycheck start day, currency, allowed overdraft, custom categories (with monochrome icons), reusable entry templates, Google Drive sync and JSON export/import.
+
+## Sync and Backups
+
+Your data lives locally in `kagen-data.json`. Signing in with Google turns on two-way background sync through Google Drive’s hidden `appDataFolder`. Windows and Android stay in sync without touching your regular Drive folders. Manual JSON export and import sit in **Settings**, with a local safety backup taken before any import or reset.
+
+## Technical
+
+### Platforms and Status
+
+- **Windows 11** - Tested and daily-driven in development. Windows 10 should work, though I haven’t tested it.
+- **Android** - Tested via debug ARM64 APK over USB, including Google OAuth deep-link sign-in and Drive sync.
+- **Linux** - Supported by Tauri 2, untested so far.
+- **Browser / iOS** - Not built yet. The core Rust crate (`kagen-core`) has no OS dependencies so a WebAssembly build is possible later ; iOS isn’t planned.
+
+### Known Limitations
+
+- No packaged installers or signed releases yet ; Kagen currently runs from source or a local debug build.
+- Google Drive sync requires your own Google Cloud Desktop OAuth credentials when building from source.
+- Until the next `@fuzen/ui` release is published, building from source expects the [Fuzen-UI](https://github.com/Fuzen777/Fuzen-UI) repository cloned right next to `Kagen`.
+
+### Building
+
+Requires [Rust](https://rustup.rs/), [Node.js](https://nodejs.org/), and for Android builds the Android SDK, NDK and JDK.
+
+1. Clone [Fuzen-UI](https://github.com/Fuzen777/Fuzen-UI) beside `Kagen` (so `../Fuzen-UI` resolves) and build it once (`npm install && npm run build`).
+2. Copy `kagen/src-tauri/.env.oauth.example` to `kagen/src-tauri/.env.oauth` and fill in your Google Cloud Desktop OAuth Client ID and Secret (`.env.oauth` is gitignored).
+3. Run inside `kagen/` :
+
+```bash
+npm install
+npm run tauri dev
+```
+
+Useful checks inside `kagen/` :
+
+- `cargo test --workspace` – run `kagen-core` unit tests
+- `npm run check` – run TypeScript, ESLint and Vitest checks
+- `npx tauri android build --apk --debug --target aarch64` – build the Android ARM64 debug APK
