@@ -19,12 +19,20 @@
       "body": "Implemented items 1–4 in `Fuzen-UI v0.5.2` (`07d7db0`, pushed) and `Kagen v0.0.5`:\n- Edit-Forward series linking: shared-prefix unique IDs (`<8-char-base>-1`, `-2`, ...), `previousEntryId`, `seriesVersion`, `instalmentOffset` (preserving `3/4`, `4/4` across splits), tombstone-safe versioning, `delete_series` command, and collapsible **Rule History** accordion (**Option A**) inside Edit Entry with **This Version** vs **Entire Series** deletion.\n- Reusable `<AmountInput>` across all 4 money fields (Entry Modal, Starting Balance check-in, Overdraft, Templates): caret-aware `ArrowUp`/`ArrowDown` + hover- and focus-aware mouse-wheel stepping (Unit `±1` / Decimal `±0.01`, `Shift ×10`, `Ctrl ×100`), `.`/`,` support, and carryover caret preservation.\n- Reusable `ContextMenu` + native RMB guard in `@fuzen/ui` (**Menu Style A — Comfortable**), preserving native Cut/Copy/Paste inside editable text inputs and dev `Shift+Right-Click`, wired onto entry rows in **Entries** and **Overview › Radar**.\n- Instant **Connect Drive** launch from sidebar and mobile header (with `Connecting…` state and toast feedback) without detouring to Settings.\n\nItem 5 (dedicated \"Kagen\" Google Cloud OAuth project) is waiting on the new Client ID & Secret so `.env.oauth` and `plugins.deep-link.mobile` can be updated and rebuilt.\n\nVerification:\n- `Fuzen-UI v0.5.2`: `npm run check` (107/107 tests, tsc, eslint, build) and `npm run check:rust` (fmt, clippy -D warnings, 12/12 + 8/8 tests) passed.\n- `Kagen v0.0.5`: `npm run check` (6/6 tests, tsc, eslint), `npm run build`, `cargo test --workspace` (20/20), Windows `cargo check`, and Android ARM64 debug APK build passed. (Windows `kagen.exe` PID 69424 was running during link, so restart via TCC **Apps › Kagen › Dev** to run the rebuilt binary.)",
       "created_at": "2026-12-25T08:43:56Z",
       "updated_at": "2026-12-25T08:43:56Z"
+    },
+    {
+      "id": "892e3bdb-4679-4346-bdf4-37265bc4f6da",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "Item 5 complete in `Kagen v0.0.6`:\n- Dedicated **Kagen** Google Cloud OAuth client configured locally in gitignored `kagen/src-tauri/.env.oauth` (kept out of git).\n- Updated Android deep-link scheme in `tauri.conf.json` to `com.googleusercontent.apps.874960392226-bk7ci4j6mvoj16esdbdqbu4mevvjn3hd` and cleaned `tauri-plugin-deep-link` so `AndroidManifest.xml` regenerated with the new scheme only (verified old `232884637534-` scheme removed).\n- All 20 Rust tests passed, Windows debug binary built, Android ARM64 debug APK built and installed via `adb install -r` (`Success` on `674e244d`).\n- Switching Testing → Production is parked separately in `KAGE-002`.",
+      "created_at": "2026-12-25T10:31:46Z",
+      "updated_at": "2026-12-25T10:31:46Z"
     }
   ],
   "template": "task",
   "review_since": "2026-12-25T08:43:56Z",
   "changelog_entry": "**Series History, Amount Stepper & Right-Click Menus** - Linked Edit Forward versions with expandable rule history, added hover- and caret-aware amount stepping, replaced the default browser menu with custom entry actions, and made Connect Drive sign in immediately.",
   "created_at": "2026-12-25T07:42:05Z",
-  "updated_at": "2026-12-25T08:43:56Z",
+  "updated_at": "2026-12-25T10:31:46Z",
   "closed_at": null
 }

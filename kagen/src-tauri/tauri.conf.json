@@ -39,13 +39,13 @@
       "icons/icon.ico"
     ],
     "publisher": "Fuzen777",
-    "shortDescription": "Paycheck-to-paycheck budgeting app (Phase 0 spike)."
+    "shortDescription": "Paycheck-to-paycheck budgeting app for everyday month-to-month living."
   },
   "plugins": {
     "deep-link": {
       "mobile": [
         {
-          "scheme": ["com.googleusercontent.apps.232884637534-9psql07gsco5894mleqqmg2nbftv1510"],
+          "scheme": ["com.googleusercontent.apps.874960392226-bk7ci4j6mvoj16esdbdqbu4mevvjn3hd"],
           "appLink": false
         }
       ]
