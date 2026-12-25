@@ -24,6 +24,8 @@ import {
   Bell,
   Check,
   Cloud,
+  CloudOff,
+  CloudUpload,
   Download,
   GripVertical,
   Monitor,
@@ -59,6 +61,7 @@ import {
   DEFAULT_CATEGORY_COLORS,
   resolveCategoryColor,
 } from "../icons.tsx";
+import { describeDriveSyncState, type DriveSyncState } from "../syncState.ts";
 import { AmountInput } from "./AmountInput.tsx";
 
 interface Props {
@@ -69,6 +72,8 @@ interface Props {
   onChangeTheme: (pref: ThemePreference) => void;
   syncing: boolean;
   connectingDrive: boolean;
+  syncState: DriveSyncState;
+  lastSyncError: string | null;
   lastSyncedAtMs: number | null;
   osRemindersEnabled: boolean;
   osReminderStatus: ReminderOsStatus | null;
@@ -324,6 +329,8 @@ export function SettingsView({
   onChangeTheme,
   syncing,
   connectingDrive,
+  syncState,
+  lastSyncError,
   lastSyncedAtMs,
   osRemindersEnabled,
   osReminderStatus,
@@ -721,65 +728,102 @@ export function SettingsView({
       </section>
 
       {/* Google Drive Sync */}
-      <section className="space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Cloud
-              size={16}
-              className={runtime.signed_in ? "text-[var(--kg-green)]" : "text-[var(--kg-text-3)]"}
-            />
-            <h2 className="text-sm font-semibold">Google Drive Sync</h2>
-          </div>
-          <span className="text-xs text-[var(--kg-text-3)]">
-            {runtime.signed_in
-              ? runtime.user_email ?? "Connected"
-              : "Not Connected"}
-          </span>
-        </div>
+      {(() => {
+        const syncDesc = describeDriveSyncState(syncState, lastSyncError);
+        const SyncIcon =
+          syncDesc.iconKind === "cloud_upload"
+            ? CloudUpload
+            : syncDesc.iconKind === "cloud_off"
+              ? CloudOff
+              : Cloud;
+        return (
+          <section className="space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <SyncIcon
+                  size={16}
+                  className={syncDesc.pulse ? "animate-pulse" : ""}
+                  style={{ color: syncDesc.colorVar }}
+                />
+                <h2 className="text-sm font-semibold">Google Drive Sync</h2>
+                {syncDesc.settingsPill && (
+                  <span
+                    className="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                    style={
+                      syncDesc.settingsTone === "red"
+                        ? { backgroundColor: "var(--kg-red-soft)", color: "var(--kg-red)" }
+                        : { backgroundColor: "var(--kg-amber-soft)", color: "var(--kg-amber)" }
+                    }
+                  >
+                    {syncDesc.settingsPill}
+                  </span>
+                )}
+              </div>
+              <span className="text-xs text-[var(--kg-text-3)]">
+                {runtime.signed_in
+                  ? runtime.user_email ?? "Connected"
+                  : "Not Connected"}
+              </span>
+            </div>
 
-        <p className="text-xs text-[var(--kg-text-3)]">
-          Syncs strictly with <code className="kg-mono text-[var(--kg-text-2)]">kagen-data.json</code>{" "}
-          in your Google Drive app data folder. Legacy Budget App files are never touched.
-        </p>
+            <p className="text-xs text-[var(--kg-text-3)]">
+              Syncs strictly with <code className="kg-mono text-[var(--kg-text-2)]">kagen-data.json</code>{" "}
+              in your Google Drive app data folder. Legacy Budget App files are never touched.
+            </p>
 
-        {lastSyncedAtMs && (
-          <p className="text-xs tabular-nums text-[var(--kg-text-2)]">
-            Last synced: {new Date(lastSyncedAtMs).toLocaleTimeString()}
-          </p>
-        )}
-
-        <div className="flex flex-wrap gap-2 text-xs">
-          {runtime.signed_in ? (
-            <>
-              <button
-                type="button"
-                disabled={syncing}
-                onClick={() => void onSyncNow()}
-                className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--kg-sig-fill)] px-3.5 font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] disabled:opacity-50"
+            {syncState === "failed" && lastSyncError && (
+              <p
+                className="rounded-lg border px-3 py-2 text-xs break-words"
+                style={{
+                  backgroundColor: "var(--kg-red-soft)",
+                  borderColor: "var(--kg-red-border)",
+                  color: "var(--kg-red)",
+                }}
               >
-                <RefreshCw size={14} className={syncing ? "animate-spin" : ""} />
-                <span>{syncing ? "Syncing…" : "Sync Now"}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void onSignOut()}
-                className="kg-focus h-9 cursor-pointer rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 font-medium text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
-              >
-                Sign Out Locally
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              disabled={connectingDrive}
-              onClick={() => void onSignIn()}
-              className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-sig-fill)] px-3.5 font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] disabled:opacity-50"
-            >
-              {connectingDrive ? "Connecting…" : "Sign In With Google"}
-            </button>
-          )}
-        </div>
-      </section>
+                {lastSyncError}
+              </p>
+            )}
+
+            {lastSyncedAtMs && (
+              <p className="text-xs tabular-nums text-[var(--kg-text-2)]">
+                Last synced: {new Date(lastSyncedAtMs).toLocaleTimeString()}
+              </p>
+            )}
+
+            <div className="flex flex-wrap gap-2 text-xs">
+              {runtime.signed_in ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={syncing}
+                    onClick={() => void onSyncNow()}
+                    className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--kg-sig-fill)] px-3.5 font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] disabled:opacity-50"
+                  >
+                    <RefreshCw size={14} className={syncing ? "animate-spin" : ""} />
+                    <span>{syncDesc.settingsActionLabel}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onSignOut()}
+                    className="kg-focus h-9 cursor-pointer rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 font-medium text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
+                  >
+                    Sign Out Locally
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={connectingDrive}
+                  onClick={() => void onSignIn()}
+                  className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-sig-fill)] px-3.5 font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] disabled:opacity-50"
+                >
+                  {connectingDrive ? "Connecting…" : "Sign In With Google"}
+                </button>
+              )}
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Categories Manager */}
       <section className="space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4">

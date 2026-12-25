@@ -31,6 +31,7 @@ use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
 
 const DATA_FILE_NAME: &str = "kagen-data.json";
+const SYNC_META_FILE_NAME: &str = "kagen-sync-meta.json";
 const BACKUP_FILE_NAME: &str = "kagen-data.backup.json";
 const DRIVE_FILE_NAME: &str = "kagen-data.json";
 const DRIVE_API: &str = "https://www.googleapis.com/drive/v3";
@@ -92,6 +93,62 @@ pub struct DashboardPayload {
     pub next_period_id: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncMeta {
+    pub last_synced_data_ts: u64,
+    pub last_synced_at_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncMetaStatus {
+    pub last_synced_data_ts: u64,
+    pub last_synced_at_ms: Option<u64>,
+    pub current_data_ts: u64,
+    pub has_pending_changes: bool,
+}
+
+pub fn compute_has_pending_changes(current_data_ts: u64, last_synced_data_ts: u64) -> bool {
+    current_data_ts > last_synced_data_ts
+}
+
+fn read_sync_meta_from_dir(dir: &Path) -> SyncMeta {
+    let path = dir.join(SYNC_META_FILE_NAME);
+    if !path.exists() {
+        return SyncMeta::default();
+    }
+    fs::read_to_string(&path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<SyncMeta>(&raw).ok())
+        .unwrap_or_default()
+}
+
+fn write_sync_meta_to_dir(dir: &Path, meta: &SyncMeta) -> Result<(), String> {
+    fs::create_dir_all(dir)
+        .map_err(|err| format!("Failed to create sync meta directory: {err}"))?;
+    let path = dir.join(SYNC_META_FILE_NAME);
+    let tmp = dir.join(format!("kagen-sync-meta.{}.tmp", Uuid::new_v4().simple()));
+    let bytes = serde_json::to_vec_pretty(meta)
+        .map_err(|err| format!("Failed to serialize sync meta: {err}"))?;
+    let write_res = (|| -> Result<(), String> {
+        let mut file = fs::File::create(&tmp)
+            .map_err(|err| format!("Failed to create temp sync meta file: {err}"))?;
+        file.write_all(&bytes)
+            .map_err(|err| format!("Failed to write temp sync meta file: {err}"))?;
+        file.sync_all()
+            .map_err(|err| format!("Failed to flush temp sync meta file: {err}"))?;
+        drop(file);
+        fs::rename(&tmp, &path)
+            .map_err(|err| format!("Failed to finalize sync meta file: {err}"))?;
+        Ok(())
+    })();
+    if write_res.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    write_res
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncResult {
@@ -100,6 +157,7 @@ pub struct SyncResult {
     pub created_remote: bool,
     pub local_revision: u64,
     pub changed_local: bool,
+    pub has_pending_changes: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -806,6 +864,23 @@ pub fn save_ui_state_patch(
 }
 
 #[tauri::command]
+pub fn get_sync_meta(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+) -> Result<SyncMetaStatus, String> {
+    let dir = data_dir(&app)?;
+    let (data, _) = store.read_snapshot(&app)?;
+    let meta = read_sync_meta_from_dir(&dir);
+    let current_data_ts = max_data_timestamp(&data);
+    Ok(SyncMetaStatus {
+        last_synced_data_ts: meta.last_synced_data_ts,
+        last_synced_at_ms: meta.last_synced_at_ms,
+        current_data_ts,
+        has_pending_changes: compute_has_pending_changes(current_data_ts, meta.last_synced_data_ts),
+    })
+}
+
+#[tauri::command]
 pub async fn sync_drive_data(
     app: AppHandle,
     store: State<'_, StoreState>,
@@ -840,6 +915,7 @@ pub async fn sync_drive_data(
 
     let mut created_remote = false;
     let mut any_local_change = false;
+    let mut last_confirmed_data_ts = 0u64;
 
     // Fresh-read merge loop (up to 2 passes): if a local edit lands during Drive upload,
     // immediately merge and upload the fresh local copy instead of clobbering it.
@@ -880,21 +956,35 @@ pub async fn sync_drive_data(
                 let _ = delete_drive_file(&client, &token, &dup_id).await;
             }
             primary_remote = Some(merged.clone());
-            remote_folded = Some(merged);
+            remote_folded = Some(merged.clone());
         }
+        last_confirmed_data_ts = max_data_timestamp(&merged);
 
         if store.local_revision.load(Ordering::SeqCst) == rev_after_merge {
             break;
         }
     }
 
+    let synced_at_ms = now_ms();
+    let dir = data_dir(&app)?;
+    let _ = write_sync_meta_to_dir(
+        &dir,
+        &SyncMeta {
+            last_synced_data_ts: last_confirmed_data_ts,
+            last_synced_at_ms: Some(synced_at_ms),
+        },
+    );
+
     let (final_data, final_rev) = store.read_snapshot(&app)?;
+    let has_pending_changes =
+        compute_has_pending_changes(max_data_timestamp(&final_data), last_confirmed_data_ts);
     Ok(SyncResult {
         data: final_data,
-        synced_at_ms: now_ms(),
+        synced_at_ms,
         created_remote,
         local_revision: final_rev,
         changed_local: any_local_change,
+        has_pending_changes,
     })
 }
 
@@ -987,4 +1077,34 @@ pub fn dismiss_cancel_reminder(
         Ok((true, ()))
     })?;
     Ok(data)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compute_has_pending_changes_compares_timestamps() {
+        assert!(!compute_has_pending_changes(0, 0));
+        assert!(!compute_has_pending_changes(100, 100));
+        assert!(!compute_has_pending_changes(90, 100));
+        assert!(compute_has_pending_changes(101, 100));
+        assert!(compute_has_pending_changes(50, 0));
+    }
+
+    #[test]
+    fn sync_meta_sidecar_round_trips_and_defaults_when_missing() {
+        let dir = std::env::temp_dir().join(format!("kagen-sync-meta-test-{}", Uuid::new_v4()));
+        let missing = read_sync_meta_from_dir(&dir);
+        assert_eq!(missing, SyncMeta::default());
+
+        let saved = SyncMeta {
+            last_synced_data_ts: 1_700_000_000_000,
+            last_synced_at_ms: Some(1_700_000_005_000),
+        };
+        write_sync_meta_to_dir(&dir, &saved).unwrap();
+        let loaded = read_sync_meta_from_dir(&dir);
+        assert_eq!(loaded, saved);
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

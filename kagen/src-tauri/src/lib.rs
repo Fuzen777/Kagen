@@ -49,6 +49,7 @@ pub fn run() {
             store::delete_template,
             store::save_settings_patch,
             store::save_ui_state_patch,
+            store::get_sync_meta,
             store::sync_drive_data,
             store::export_backup_json,
             store::import_backup_json,

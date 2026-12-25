@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-026",
+  "aliases": [],
+  "title": "Google Drive Pending and Failed Sync States",
+  "description": "## Goal\n\nShow a clear Google Drive sync state when local storage has staged or unsynced changes waiting for the next sync, so users know their latest changes are still local-only.\n\n## Behavior\n\n- **Full Lifecycle + Persistence Across Restarts**: Track unsynced local changes during the 2-second mutation debounce, after offline/failed sync attempts, and across app restarts until a Google Drive sync succeeds (persisting a lightweight device-local `kagen-sync-meta.json` sidecar storing `lastSyncedDataTs` and `lastSyncedAtMs`, compared against `max_data_timestamp` with no changes to `kagen-data.json` schema).\n- **Option C Visuals (Desktop Sidebar, Mobile Header, and Settings › Google Drive Sync)**:\n  - **Pending Sync**: Amber `CloudUpload` icon + `Pending Sync` label (and amber `Pending` pill in Settings) while local changes wait for the next sync.\n  - **Sync Failed**: Red `CloudOff` icon + `Sync Failed` label (and red `Unsynced` pill + error detail + **Retry Sync** button in Settings) when the last sync attempt failed or was offline.\n  - **Syncing… / Connecting…**: Pulsing gold `Cloud` icon.\n  - **Drive Synced**: Green `Cloud` icon.\n  - **Signed Out**: Keep **Connect Drive** with no pending or local-only badge.\n- **Immediate Trigger**: Clicking the sidebar button or mobile cloud icon while in **Pending Sync** or **Sync Failed** cancels any waiting 2-second debounce timer and runs an immediate sync.\n\n## Out of Scope\n\n- Changing Google Drive merge semantics or `kagen-data.json` schema.\n- Adding local-only indicators when Google Drive is not connected.",
+  "type": "feature",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready",
+    "quick-win"
+  ],
+  "order": 1000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "adb05e1d-cf85-417b-90d7-ce0faf1a4dfb",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25)\n\n1. **Lifecycle & Persistence**: Track pending/unsynced changes across the full lifecycle — during the 2-second edit debounce, after failed/offline syncs, and across app restarts — using a lightweight device-local `kagen-sync-meta.json` sidecar storing `lastSyncedDataTs` (from `max_data_timestamp`) and `lastSyncedAtMs`, leaving `kagen-data.json` unchanged.\n2. **Visual Style (Option C)**: Distinct **Pending Sync** (amber `CloudUpload`, `Pending` badge in Settings) while staged/queued vs **Sync Failed** (red `CloudOff`, `Unsynced` badge + error detail + **Retry Sync** button in Settings) when the last sync failed or was offline. Shared across Desktop Sidebar, Mobile Header, and **Settings › Google Drive Sync**.\n3. **Signed-Out State**: Keep **Connect Drive** with no pending/local-only badge when Google Drive is not connected.\n\n**Current state**: `App.tsx` tracks only `syncing`, `connectingDrive`, and `lastSyncedAtMs` (in memory only); `SettingsView.tsx`, Desktop Sidebar, and Mobile Header show `Drive Synced` (green `Cloud`) whenever signed in and not actively syncing, even during the 2s debounce or after a silent sync failure.\n\n**Assumed, not discussed**: Clicking the sidebar button or mobile cloud icon while in **Pending Sync** or **Sync Failed** cancels any pending 2s debounce and triggers an immediate sync. `syncState.ts` holds pure shared state/visual helpers with unit tests; no native `title=` attributes (`data-tooltip` only).\n\n**Effort (`s`)**: Add `kagen-sync-meta.json` sidecar + `get_sync_meta` command + `hasPendingChanges` on `SyncResult` (with Rust tests), pure `syncState.ts` + tests, and Option C UI wiring in `App.tsx` and `SettingsView.tsx`.",
+      "created_at": "2026-12-25T21:24:14Z",
+      "updated_at": "2026-12-25T21:24:14Z"
+    },
+    {
+      "id": "3f964514-1443-46d9-a3ba-14e95057d9f7",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-25)\n\n- **Changes**:\n  - Added device-local `kagen-sync-meta.json` sidecar persistence (`lastSyncedDataTs`, `lastSyncedAtMs`), `get_sync_meta` Tauri command, `compute_has_pending_changes`, and `hasPendingChanges` on `SyncResult` in `kagen/src-tauri/src/store.rs` and `lib.rs` (leaving `kagen-data.json` untouched).\n  - Added pure shared `kagen/src/syncState.ts` + unit tests (`syncState.test.ts`) implementing Option C visuals (`Pending Sync` amber `CloudUpload` / `Pending` pill, `Sync Failed` red `CloudOff` / `Unsynced` pill + error detail + **Retry Sync**, pulsing gold `Syncing…` / `Connecting…`, green `Drive Synced`, and clean signed-out `Connect Drive`).\n  - Wired hydration, mutation pending marking, error tracking, and immediate debounce-canceling sync clicks across `App.tsx`, `SettingsView.tsx`, `adapter.ts`, and `types.ts`.\n  - Updated `FEATURES.md` and bumped version to `0.0.31`.\n- **Verification**: `cargo fmt --all && Scripts\\Check.cmd` (5/5 `kagen_lib`, 42/42 `kagen_core`, clippy) and `npm run check` (12/12 files, 45/45 Vitest, `tsc -b`, `eslint --max-warnings 0`) passed.",
+      "created_at": "2026-12-25T23:28:53Z",
+      "updated_at": "2026-12-25T23:28:53Z"
+    }
+  ],
+  "effort": "s",
+  "template": "feature",
+  "review_since": "2026-12-25T23:28:53Z",
+  "changelog_entry": "**Google Drive Sync Status** - Shows Pending Sync (amber) while local edits wait to upload and Sync Failed (red) with Retry Sync when offline or failing, persisted across app restarts.",
+  "changelog_icon": "cloud-upload",
+  "created_at": "2026-12-25T21:23:52Z",
+  "updated_at": "2026-12-25T23:28:53Z",
+  "closed_at": null
+}

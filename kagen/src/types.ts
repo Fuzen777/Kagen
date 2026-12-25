@@ -264,12 +264,20 @@ export interface SpikeInfo {
   token_expires_at_ms: number | null;
 }
 
+export interface SyncMetaStatus {
+  lastSyncedDataTs: number;
+  lastSyncedAtMs: number | null;
+  currentDataTs: number;
+  hasPendingChanges: boolean;
+}
+
 export interface SyncResult {
   data: KagenData;
   syncedAtMs: number;
   createdRemote: boolean;
   localRevision: number;
   changedLocal: boolean;
+  hasPendingChanges: boolean;
 }
 
 export interface EntryPatch {

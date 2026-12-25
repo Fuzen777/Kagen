@@ -16,6 +16,7 @@ import type {
   SnoozeMode,
   SpikeInfo,
   StartDayScope,
+  SyncMetaStatus,
   SyncResult,
   Template,
   UiStatePatch,
@@ -191,6 +192,10 @@ export const kagenAdapter = {
 
   saveUiStatePatch(patch: UiStatePatch): Promise<KagenData> {
     return invoke<KagenData>("save_ui_state_patch", { patch });
+  },
+
+  getSyncMeta(): Promise<SyncMetaStatus> {
+    return invoke<SyncMetaStatus>("get_sync_meta");
   },
 
   syncDrive(): Promise<SyncResult> {

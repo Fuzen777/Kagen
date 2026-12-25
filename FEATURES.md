@@ -26,5 +26,5 @@
 ## Sync & Data Safety
 
 - **Local-First Atomic Storage**: Writes `kagen-data.json` safely via temp file + rename.
-- **Google Drive Sync**: Two-way background merge via Google Drive `appDataFolder` (`kagen-data.json`, isolated from legacy `Budget App`), supporting Windows loopback OAuth and Android deep-link OAuth with silent token refresh. Clicking **Connect Drive** starts sign-in immediately without detouring through Settings.
+- **Google Drive Sync**: Two-way background merge via Google Drive `appDataFolder` (`kagen-data.json`, isolated from legacy `Budget App`), supporting Windows loopback OAuth and Android deep-link OAuth with silent token refresh. Clicking **Connect Drive** starts sign-in immediately without detouring through Settings. Shows **Pending Sync** (amber) while local edits await upload and **Sync Failed** (red, with error details and **Retry Sync**) when offline or failing, persisted across restarts via `kagen-sync-meta.json`; clicking either state triggers an immediate sync.
 - **Manual Backup**: JSON export and validated import (with automatic pre-import backup snapshot) plus Reset Data confirmation.

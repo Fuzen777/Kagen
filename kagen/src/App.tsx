@@ -4,6 +4,8 @@ import { ContextMenuProvider } from "@fuzen/ui/react";
 import { TitleBar } from "@fuzen/ui/tauri/react";
 import {
   Cloud,
+  CloudOff,
+  CloudUpload,
   LayoutGrid,
   LayoutTemplate,
   LineChart,
@@ -12,6 +14,7 @@ import {
   Settings as SettingsIcon,
 } from "lucide-react";
 import { isTauriRuntime, kagenAdapter } from "./adapter.ts";
+import { deriveDriveSyncState, describeDriveSyncState } from "./syncState.ts";
 import { todayIso } from "./format.ts";
 import {
   applyTheme,
@@ -79,6 +82,8 @@ function KagenAppInner() {
   const [syncing, setSyncing] = useState(false);
   const [connectingDrive, setConnectingDrive] = useState(false);
   const [lastSyncedAtMs, setLastSyncedAtMs] = useState<number | null>(null);
+  const [hasPendingSync, setHasPendingSync] = useState(false);
+  const [lastSyncError, setLastSyncError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingOcc, setEditingOcc] = useState<OccurrenceView | null>(null);
   const [modalInitialScope, setModalInitialScope] = useState<EditScope | undefined>(undefined);
@@ -179,6 +184,8 @@ function KagenAppInner() {
         const res = await kagenAdapter.syncDrive();
         setLastSyncedAtMs(res.syncedAtMs);
         lastSyncFinishedRef.current = Date.now();
+        setLastSyncError(null);
+        setHasPendingSync(res.hasPendingChanges || localMutationSeqRef.current !== seqBefore);
         if (localMutationSeqRef.current === seqBefore) {
           if (res.changedLocal) {
             setData(res.data);
@@ -198,6 +205,7 @@ function KagenAppInner() {
           });
         }
       } catch (err) {
+        setLastSyncError(String(err));
         if (!silent) {
           notify({
             tone: "error",
@@ -224,6 +232,7 @@ function KagenAppInner() {
 
   const scheduleDriveSync = useCallback(() => {
     if (!runtime?.signed_in) return;
+    setHasPendingSync(true);
     if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
     syncTimerRef.current = window.setTimeout(() => {
       syncTimerRef.current = null;
@@ -234,10 +243,18 @@ function KagenAppInner() {
   // Initial load
   useEffect(() => {
     let active = true;
-    Promise.all([kagenAdapter.getRuntimeInfo(), kagenAdapter.loadData()])
-      .then(async ([info, local]) => {
+    Promise.all([
+      kagenAdapter.getRuntimeInfo(),
+      kagenAdapter.loadData(),
+      kagenAdapter.getSyncMeta().catch(() => null),
+    ])
+      .then(async ([info, local, meta]) => {
         if (!active) return;
         setRuntime(info);
+        if (meta) {
+          setLastSyncedAtMs(meta.lastSyncedAtMs);
+          setHasPendingSync(meta.hasPendingChanges);
+        }
         if (localMutationSeqRef.current === 0) {
           setData(local);
           await refreshProjections(local, todayIso());
@@ -750,6 +767,31 @@ function KagenAppInner() {
   ];
 
   const isDesktop = runtime?.platform === "desktop";
+  const driveSyncState = deriveDriveSyncState({
+    signedIn: Boolean(runtime?.signed_in),
+    connectingDrive,
+    syncing,
+    hasPendingChanges: hasPendingSync,
+    lastSyncError,
+  });
+  const driveSyncDesc = describeDriveSyncState(driveSyncState, lastSyncError);
+  const SyncIconComponent =
+    driveSyncDesc.iconKind === "cloud_upload"
+      ? CloudUpload
+      : driveSyncDesc.iconKind === "cloud_off"
+        ? CloudOff
+        : Cloud;
+  const triggerSyncClick = async () => {
+    if (!runtime?.signed_in) {
+      await handleSignIn();
+      return;
+    }
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+    await runSync(false);
+  };
   const editingBaseEntry = editingOcc
     ? data?.entries.find((e) => e.id === editingOcc.entryId) ?? null
     : null;
@@ -886,6 +928,8 @@ function KagenAppInner() {
         onChangeTheme={setThemePref}
         syncing={syncing}
         connectingDrive={connectingDrive}
+        syncState={driveSyncState}
+        lastSyncError={lastSyncError}
         lastSyncedAtMs={lastSyncedAtMs}
         osRemindersEnabled={osRemindersEnabled}
         osReminderStatus={osReminderStatus}
@@ -988,6 +1032,8 @@ function KagenAppInner() {
           try {
             const updated = await kagenAdapter.clearLocalSession();
             setRuntime(updated);
+            setHasPendingSync(false);
+            setLastSyncError(null);
             notify({ tone: "info", title: "Signed Out Locally" });
           } catch (err) {
             notify({
@@ -997,7 +1043,7 @@ function KagenAppInner() {
             });
           }
         }}
-        onSyncNow={() => runSync(false)}
+        onSyncNow={triggerSyncClick}
         onExportBackup={handleExportBackup}
         onImportBackup={async (json) => {
           try {
@@ -1048,20 +1094,16 @@ function KagenAppInner() {
               <button
                 type="button"
                 disabled={connectingDrive}
-                onClick={() => (runtime.signed_in ? void runSync(false) : void handleSignIn())}
-                data-tooltip={
-                  connectingDrive
-                    ? "Connecting to Google Drive…"
-                    : runtime.signed_in
-                    ? "Sync With Google Drive"
-                    : "Connect Google Drive"
-                }
-                aria-label={runtime.signed_in ? "Sync With Google Drive" : "Connect Google Drive"}
-                className={`kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg disabled:opacity-50 ${
-                  runtime.signed_in ? "text-[var(--kg-green)]" : "text-[var(--kg-text-2)]"
-                }`}
+                onClick={() => void triggerSyncClick()}
+                data-tooltip={driveSyncDesc.mobileTooltip}
+                aria-label={driveSyncDesc.mobileTooltip}
+                className="kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg disabled:opacity-50"
+                style={{ color: driveSyncDesc.colorVar }}
               >
-                <Cloud size={17} className={syncing || connectingDrive ? "animate-pulse" : ""} />
+                <SyncIconComponent
+                  size={17}
+                  className={driveSyncDesc.pulse ? "animate-pulse" : ""}
+                />
               </button>
             )}
             <button
@@ -1139,27 +1181,24 @@ function KagenAppInner() {
             <button
               type="button"
               disabled={connectingDrive}
-              onClick={() => (runtime?.signed_in ? void runSync(false) : void handleSignIn())}
+              onClick={() => void triggerSyncClick()}
+              data-tooltip={driveSyncDesc.mobileTooltip}
               className="kg-focus flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)] disabled:opacity-60"
             >
-              <Cloud
+              <SyncIconComponent
                 size={14}
-                className={
-                  connectingDrive || syncing
-                    ? "animate-pulse text-[var(--kg-sig-text)]"
-                    : runtime?.signed_in
-                    ? "text-[var(--kg-green)]"
-                    : "text-[var(--kg-text-3)]"
-                }
+                className={driveSyncDesc.pulse ? "shrink-0 animate-pulse" : "shrink-0"}
+                style={{ color: driveSyncDesc.colorVar }}
               />
-              <span className="truncate">
-                {connectingDrive
-                  ? "Connecting…"
-                  : syncing
-                  ? "Syncing…"
-                  : runtime?.signed_in
-                  ? "Drive Synced"
-                  : "Connect Drive"}
+              <span
+                className="truncate"
+                style={
+                  driveSyncState === "pending" || driveSyncState === "failed"
+                    ? { color: driveSyncDesc.colorVar }
+                    : undefined
+                }
+              >
+                {driveSyncDesc.sidebarLabel}
               </span>
             </button>
 
