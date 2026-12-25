@@ -109,7 +109,8 @@ fn read_local(app: &AppHandle) -> Result<KagenData, String> {
     if !path.exists() {
         return Ok(KagenData::empty());
     }
-    let raw = fs::read_to_string(&path).map_err(|err| format!("Failed to read local data: {err}"))?;
+    let raw =
+        fs::read_to_string(&path).map_err(|err| format!("Failed to read local data: {err}"))?;
     let data = serde_json::from_str::<KagenData>(&raw)
         .map_err(|err| format!("Local kagen-data.json is invalid: {err}"))?;
     Ok(data)
@@ -137,7 +138,10 @@ fn drive_http() -> Result<reqwest::Client, String> {
         .map_err(|err| format!("Failed to build HTTP client: {err}"))
 }
 
-async fn find_drive_file_id(client: &reqwest::Client, token: &str) -> Result<Option<String>, String> {
+async fn find_drive_file_id(
+    client: &reqwest::Client,
+    token: &str,
+) -> Result<Option<String>, String> {
     let res = client
         .get(format!("{DRIVE_API}/files"))
         .query(&[
@@ -161,7 +165,10 @@ async fn find_drive_file_id(client: &reqwest::Client, token: &str) -> Result<Opt
         .json::<DriveListResp>()
         .await
         .map_err(|err| format!("Failed to parse Drive lookup response: {err}"))?;
-    Ok(list.files.and_then(|mut f| f.drain(..).next()).map(|f| f.id))
+    Ok(list
+        .files
+        .and_then(|mut f| f.drain(..).next())
+        .map(|f| f.id))
 }
 
 async fn download_drive_data(
@@ -483,8 +490,11 @@ pub fn upsert_category(app: AppHandle, mut category: Category) -> Result<KagenDa
     } else {
         data.categories.push(category);
     }
-    data.categories
-        .sort_by(|a, b| a.sort_order.cmp(&b.sort_order).then_with(|| a.id.cmp(&b.id)));
+    data.categories.sort_by(|a, b| {
+        a.sort_order
+            .cmp(&b.sort_order)
+            .then_with(|| a.id.cmp(&b.id))
+    });
     write_local(&app, &data)?;
     Ok(data)
 }
@@ -499,8 +509,11 @@ pub fn reorder_categories(app: AppHandle, ordered_ids: Vec<String>) -> Result<Ka
             cat.updated_at = ts;
         }
     }
-    data.categories
-        .sort_by(|a, b| a.sort_order.cmp(&b.sort_order).then_with(|| a.id.cmp(&b.id)));
+    data.categories.sort_by(|a, b| {
+        a.sort_order
+            .cmp(&b.sort_order)
+            .then_with(|| a.id.cmp(&b.id))
+    });
     write_local(&app, &data)?;
     Ok(data)
 }

@@ -1,0 +1,11 @@
+{
+  "name": "Kagen",
+  "versionFiles": [
+    { "path": "kagen/package.json", "kind": "package-json" },
+    { "path": "kagen/package-lock.json", "kind": "package-lock" },
+    { "path": "kagen/Cargo.toml", "kind": "cargo-toml", "workspace": true }
+  ],
+  "cargoLock": "kagen/Cargo.toml",
+  "build": { "command": "Scripts\\Kagen - Build-Portable.cmd", "shell": "cmd" },
+  "publish": { "kind": "none" }
+}

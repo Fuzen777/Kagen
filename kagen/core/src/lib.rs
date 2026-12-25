@@ -30,9 +30,7 @@ impl AppInfo {
 #[cfg(test)]
 mod integration_tests {
     use crate::merge::merge_data;
-    use crate::model::{
-        Entry, EntryKind, EntrySchedule, KagenData, Tombstone, TombstoneEntity,
-    };
+    use crate::model::{Entry, EntryKind, EntrySchedule, KagenData, Tombstone, TombstoneEntity};
     use crate::periods::{
         EntryPatch, OverridePatch, edit_entry_forward, next_series_version, period_for_date,
         set_entry_override, shift_period, short_series_id, update_default_start_day,
@@ -63,7 +61,8 @@ mod integration_tests {
     fn edit_forward_preserves_history_for_rent_increase() {
         let mut data = KagenData::empty();
         data.settings.default_start_day = 5;
-        data.entries.push(make_recurring("rent", "Rent", 85_000, "2026-01-06", 1));
+        data.entries
+            .push(make_recurring("rent", "Rent", 85_000, "2026-01-06", 1));
 
         let feb = period_for_date("2026-02-10", &data).unwrap();
         let mar = shift_period(&feb.id, 1, &data).unwrap();
@@ -100,7 +99,8 @@ mod integration_tests {
     fn per_period_override_and_skip_do_not_mutate_neighbors() {
         let mut data = KagenData::empty();
         data.settings.default_start_day = 1;
-        data.entries.push(make_recurring("water", "Water", 4_000, "2026-01-10", 1));
+        data.entries
+            .push(make_recurring("water", "Water", 4_000, "2026-01-10", 1));
 
         set_entry_override(
             &mut data,
@@ -197,8 +197,15 @@ mod integration_tests {
             total_months: None,
             updated_at: 10,
         });
-        data.entries.push(make_recurring("rail", "Rail Pass", 7_900, "2026-03-25", 1));
-        data.entries.push(make_recurring("ins", "Car Insurance", 14_200, "2026-04-11", 3));
+        data.entries
+            .push(make_recurring("rail", "Rail Pass", 7_900, "2026-03-25", 1));
+        data.entries.push(make_recurring(
+            "ins",
+            "Car Insurance",
+            14_200,
+            "2026-04-11",
+            3,
+        ));
         data.entries.push(Entry {
             id: "wash".into(),
             series_id: "wash".into(),
@@ -237,8 +244,12 @@ mod integration_tests {
     #[test]
     fn merge_keeps_old_live_entries_and_honors_newer_tombstone() {
         let mut local = KagenData::empty();
-        local.entries.push(make_recurring("old", "Old Bill", 1_000, "2024-01-01", 1));
-        local.entries.push(make_recurring("del", "Deleted", 2_000, "2026-03-01", 1));
+        local
+            .entries
+            .push(make_recurring("old", "Old Bill", 1_000, "2024-01-01", 1));
+        local
+            .entries
+            .push(make_recurring("del", "Deleted", 2_000, "2026-03-01", 1));
 
         let mut remote = KagenData::empty();
         remote.tombstones.push(Tombstone {

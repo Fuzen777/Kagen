@@ -57,20 +57,24 @@ Your data lives locally in `kagen-data.json`. Signing in with Google turns on tw
 
 - No packaged installers or signed releases yet ; Kagen currently runs from source or a local debug build.
 - Google Drive sync requires your own Google Cloud Desktop OAuth credentials when building from source.
-- Until the next `@fuzen/ui` release is published, building from source expects the [Fuzen-UI](https://github.com/Fuzen777/Fuzen-UI) repository cloned right next to `Kagen`.
 
 ### Building
 
 Requires [Rust](https://rustup.rs/), [Node.js](https://nodejs.org/), and for Android builds the Android SDK, NDK and JDK.
 
-1. Clone [Fuzen-UI](https://github.com/Fuzen777/Fuzen-UI) beside `Kagen` (so `../Fuzen-UI` resolves) and build it once (`npm install && npm run build`).
-2. Copy `kagen/src-tauri/.env.oauth.example` to `kagen/src-tauri/.env.oauth` and fill in your Google Cloud Desktop OAuth Client ID and Secret (`.env.oauth` is gitignored).
-3. Run inside `kagen/` :
+1. Copy `kagen/src-tauri/.env.oauth.example` to `kagen/src-tauri/.env.oauth` and fill in your Google Cloud Desktop OAuth Client ID and Secret (`.env.oauth` is gitignored).
+2. Run inside `kagen/` :
 
 ```bash
 npm install
 npm run tauri dev
 ```
+
+Useful scripts from the repo root :
+
+- `Scripts\Check.cmd` – run Rust formatting, Clippy, workspace tests, TypeScript, ESLint and Vitest checks
+- `Scripts\Kagen - Build-Portable.cmd` – build and update the portable Windows app at `D:\Apps\Fuzen\Kagen\Kagen.exe`
+- `Scripts\Build-Android.cmd` – build, align, sign and verify the ARM64 Android release APK (pass `-Install` to install over USB)
 
 Useful checks inside `kagen/` :
 

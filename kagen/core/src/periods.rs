@@ -413,29 +413,28 @@ pub fn edit_entry_forward(
         new_entry_id
     };
 
-    let (successor_total_months, successor_offset) =
-        if old_snapshot.schedule == EntrySchedule::Instalment {
-            let old_local_total = old_snapshot.total_months.unwrap_or(1).max(1);
-            let old_series_total = old_snapshot.instalment_offset + old_local_total;
-            let mut elapsed = 0u32;
-            for i in 0..old_local_total {
-                if old_anchor.add_months_clamped(i as i32) < from_start {
-                    elapsed += 1;
-                }
+    let (successor_total_months, successor_offset) = if old_snapshot.schedule
+        == EntrySchedule::Instalment
+    {
+        let old_local_total = old_snapshot.total_months.unwrap_or(1).max(1);
+        let old_series_total = old_snapshot.instalment_offset + old_local_total;
+        let mut elapsed = 0u32;
+        for i in 0..old_local_total {
+            if old_anchor.add_months_clamped(i as i32) < from_start {
+                elapsed += 1;
             }
-            let new_offset = old_snapshot.instalment_offset + elapsed;
-            let remaining = match patch.total_months {
-                Some(requested)
-                    if requested != old_series_total && requested != old_local_total =>
-                {
-                    requested.saturating_sub(new_offset).max(1)
-                }
-                _ => old_series_total.saturating_sub(new_offset).max(1),
-            };
-            (Some(remaining), new_offset)
-        } else {
-            (patch.total_months.or(old_snapshot.total_months), 0)
+        }
+        let new_offset = old_snapshot.instalment_offset + elapsed;
+        let remaining = match patch.total_months {
+            Some(requested) if requested != old_series_total && requested != old_local_total => {
+                requested.saturating_sub(new_offset).max(1)
+            }
+            _ => old_series_total.saturating_sub(new_offset).max(1),
         };
+        (Some(remaining), new_offset)
+    } else {
+        (patch.total_months.or(old_snapshot.total_months), 0)
+    };
 
     // Cap the old rule cleanly at the day before `from_period` starts.
     data.entries[old_idx].end_date = Some(cutoff.format_iso());

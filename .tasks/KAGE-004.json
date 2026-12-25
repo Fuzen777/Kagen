@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-004",
+  "aliases": [],
+  "title": "Lots of race conditions between sync and local, and often sync overrides local changes, even if local are more recent.",
+  "description": "",
+  "type": "bug",
+  "status": "pending",
+  "priority": 5,
+  "labels": [],
+  "order": 2000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [],
+  "template": "bug",
+  "created_at": "2026-12-25T11:25:02Z",
+  "updated_at": "2026-12-25T11:25:02Z",
+  "closed_at": null
+}

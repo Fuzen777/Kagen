@@ -1,6 +1,8 @@
 use crate::date::LocalDate;
 use crate::model::{Category, EntryKind, EntrySchedule, KagenData, PeriodOverride};
-use crate::periods::{PeriodBounds, expand_entry_occurrences, period_by_id, period_for_date, shift_period};
+use crate::periods::{
+    PeriodBounds, expand_entry_occurrences, period_by_id, period_for_date, shift_period,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
@@ -126,10 +128,7 @@ fn override_map(data: &KagenData) -> HashMap<&str, &PeriodOverride> {
 }
 
 fn category_map(data: &KagenData) -> HashMap<&str, &Category> {
-    data.categories
-        .iter()
-        .map(|c| (c.id.as_str(), c))
-        .collect()
+    data.categories.iter().map(|c| (c.id.as_str(), c)).collect()
 }
 
 /// Resolves all occurrences belonging to `bounds` (with per-period overrides applied).
@@ -377,7 +376,7 @@ pub fn compute_period_summary(
             }
         })
         .collect();
-    categories.sort_by(|a, b| b.amount_minor.cmp(&a.amount_minor));
+    categories.sort_by_key(|a| std::cmp::Reverse(a.amount_minor));
 
     Ok(PeriodSummary {
         period_id: bounds.id.clone(),
@@ -555,9 +554,21 @@ pub fn compute_insights(
     let denom = points.len() as i64;
 
     Ok(InsightsView {
-        avg_income_minor: if denom > 0 { total_income_minor / denom } else { 0 },
-        avg_expense_minor: if denom > 0 { total_expense_minor / denom } else { 0 },
-        avg_net_minor: if denom > 0 { total_net_minor / denom } else { 0 },
+        avg_income_minor: if denom > 0 {
+            total_income_minor / denom
+        } else {
+            0
+        },
+        avg_expense_minor: if denom > 0 {
+            total_expense_minor / denom
+        } else {
+            0
+        },
+        avg_net_minor: if denom > 0 {
+            total_net_minor / denom
+        } else {
+            0
+        },
         total_income_minor,
         total_expense_minor,
         total_net_minor,

@@ -21,7 +21,10 @@ impl fmt::Display for OAuthParseError {
         match self {
             Self::InvalidUrl(msg) => write!(f, "Invalid OAuth callback URL: {msg}"),
             Self::ProviderError(err) => write!(f, "OAuth provider returned an error: {err}"),
-            Self::MissingCode => write!(f, "OAuth callback URL did not include an authorization code"),
+            Self::MissingCode => write!(
+                f,
+                "OAuth callback URL did not include an authorization code"
+            ),
             Self::StateMismatch => write!(f, "OAuth state mismatch; try signing in again"),
         }
     }
@@ -35,7 +38,9 @@ pub fn derive_android_redirect_uri(client_id: &str) -> Result<String, String> {
         .strip_suffix(".apps.googleusercontent.com")
         .filter(|s| !s.is_empty())
         .ok_or_else(|| "OAuth client ID must end with .apps.googleusercontent.com".to_string())?;
-    Ok(format!("com.googleusercontent.apps.{prefix}:/oauth2redirect"))
+    Ok(format!(
+        "com.googleusercontent.apps.{prefix}:/oauth2redirect"
+    ))
 }
 
 /// Builds the Google OAuth 2.0 authorization URL without any platform dependencies.
@@ -143,7 +148,10 @@ mod tests {
     fn derives_android_redirect_uri() {
         let uri = derive_android_redirect_uri("232884637534-abc.apps.googleusercontent.com")
             .expect("should derive redirect URI");
-        assert_eq!(uri, "com.googleusercontent.apps.232884637534-abc:/oauth2redirect");
+        assert_eq!(
+            uri,
+            "com.googleusercontent.apps.232884637534-abc:/oauth2redirect"
+        );
     }
 
     #[test]

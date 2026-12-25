@@ -5,7 +5,7 @@
   "title": "Observations",
   "description": "- From this Period Onward works, but we should link it to the previous version somehow, so the history knows it’s the same \"ID\". (Or the same prefix ID, eg 001-1, 001-2… something like that.)\n- Up/Down on the sum part should have awareness of where we are : if we’re on the decimal, increment the decimal, otherwise increment the unit. Should also take Shift and Ctrl modifiers + scroll controls to increment/decrement.\n- Need to get rid of Tauri default RMB menu. We’ll add our own where it matters. (e.g. RMB an item to skip it for a month, or change the forward amount, etc.\n- Connect drive should open the connect link instantly instead of moving to settings.\n- Google still uses business-app as the identifier, any way I can change that ?",
   "type": "task",
-  "status": "review",
+  "status": "done",
   "priority": 5,
   "labels": [],
   "order": 1000.0,
@@ -33,6 +33,6 @@
   "review_since": "2026-12-25T08:43:56Z",
   "changelog_entry": "**Series History, Amount Stepper & Right-Click Menus** - Linked Edit Forward versions with expandable rule history, added hover- and caret-aware amount stepping, replaced the default browser menu with custom entry actions, and made Connect Drive sign in immediately.",
   "created_at": "2026-12-25T07:42:05Z",
-  "updated_at": "2026-12-25T10:31:46Z",
-  "closed_at": null
+  "updated_at": "2026-12-25T10:54:50Z",
+  "closed_at": "2026-12-25T10:54:50Z"
 }

@@ -37,7 +37,10 @@ fn merge_lww_map<T: Clone>(
         .collect()
 }
 
-fn merge_settings(local: &KagenData, remote: &KagenData) -> (crate::model::Settings, BTreeMap<String, u64>) {
+fn merge_settings(
+    local: &KagenData,
+    remote: &KagenData,
+) -> (crate::model::Settings, BTreeMap<String, u64>) {
     let mut merged = local.settings.clone();
     let mut ts = BTreeMap::new();
 
@@ -66,7 +69,10 @@ fn merge_settings(local: &KagenData, remote: &KagenData) -> (crate::model::Setti
     (merged, ts)
 }
 
-fn merge_ui_state(local: &KagenData, remote: &KagenData) -> (crate::model::UiState, BTreeMap<String, u64>) {
+fn merge_ui_state(
+    local: &KagenData,
+    remote: &KagenData,
+) -> (crate::model::UiState, BTreeMap<String, u64>) {
     let mut merged = local.ui_state.clone();
     let mut ts = BTreeMap::new();
 
@@ -89,7 +95,10 @@ fn merge_ui_state(local: &KagenData, remote: &KagenData) -> (crate::model::UiSta
     field!("insightsExcludeEmpty", insights_exclude_empty);
     field!("insightsMinEntries", insights_min_entries);
     field!("insightsStartPeriod", insights_start_period);
-    field!("balancePromptDismissedPeriod", balance_prompt_dismissed_period);
+    field!(
+        "balancePromptDismissedPeriod",
+        balance_prompt_dismissed_period
+    );
     field!("entriesGroupByCategory", entries_group_by_category);
     field!("entriesSort", entries_sort);
 
@@ -157,7 +166,11 @@ pub fn merge_data(local: &KagenData, remote: &KagenData, now_ms: u64) -> KagenDa
         |c| &c.id,
         |c| c.updated_at,
     );
-    categories.sort_by(|a, b| a.sort_order.cmp(&b.sort_order).then_with(|| a.id.cmp(&b.id)));
+    categories.sort_by(|a, b| {
+        a.sort_order
+            .cmp(&b.sort_order)
+            .then_with(|| a.id.cmp(&b.id))
+    });
 
     let mut templates = merge_lww_map(
         &local.templates,

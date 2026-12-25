@@ -166,7 +166,13 @@ mod tests {
 
     #[test]
     fn round_trips_epoch_days() {
-        for s in ["1970-01-01", "2000-02-29", "2024-12-31", "2026-03-05", "2026-02-28"] {
+        for s in [
+            "1970-01-01",
+            "2000-02-29",
+            "2024-12-31",
+            "2026-03-05",
+            "2026-02-28",
+        ] {
             let d = LocalDate::parse(s).unwrap();
             assert_eq!(from_days_since_epoch(d.to_days_since_epoch()), d);
         }

@@ -1,4 +1,6 @@
-use kagen_core::{AppInfo, build_google_auth_url, derive_android_redirect_uri, parse_oauth_callback};
+use kagen_core::{
+    AppInfo, build_google_auth_url, derive_android_redirect_uri, parse_oauth_callback,
+};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
@@ -368,7 +370,9 @@ pub async fn complete_android_oauth(
             .map_err(|_| "OAuth state lock poisoned".to_string())?;
         guard.take()
     }
-    .ok_or_else(|| "No pending Android sign-in session. Start sign-in from Kagen first.".to_string())?;
+    .ok_or_else(|| {
+        "No pending Android sign-in session. Start sign-in from Kagen first.".to_string()
+    })?;
 
     let callback = parse_oauth_callback(&callback_url, Some(&expected_state))
         .map_err(|err| err.to_string())?;
@@ -411,7 +415,9 @@ pub async fn list_drive_appdata_readonly(app: AppHandle) -> Result<Vec<DriveFile
     let status = response.status();
     if !status.is_success() {
         let body = response.text().await.unwrap_or_default();
-        return Err(format!("Drive read-only listing failed (HTTP {status}): {body}"));
+        return Err(format!(
+            "Drive read-only listing failed (HTTP {status}): {body}"
+        ));
     }
 
     let payload = response
