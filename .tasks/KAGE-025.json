@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-025",
+  "aliases": [],
+  "title": "Fix Startup Black Screen From Duplicate React Bundle",
+  "description": "## Steps to Reproduce\n\nOpens on a black screen, no title bar, no nothing. Happens with the C:\\Users\\Fuzen\\Coding\\Apps\\Kagen\\kagen\\target\\release\\Kagen.exe version too.\n\n## Expected\n\n## Actual\n",
+  "type": "bug",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready",
+    "quick-win"
+  ],
+  "order": 1000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "b39ead53-18a3-4bbd-8855-36137c51a519",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25)\n\n**Current state**: Linking `@fuzen/ui` via `file:../../Fuzen-UI` creates a Windows directory junction (`kagen/node_modules/@fuzen/ui -> Fuzen-UI`). Because `Fuzen-UI` has its own `node_modules/` (`react`, `react-dom`, `@tauri-apps/api`) and `kagen/vite.config.ts` has no `resolve.dedupe`, Vite 8 bundles two copies of React and ReactDOM into `dist/assets/index-*.js`. `<ContextMenuProvider>` crashes immediately on mount when calling `useState` against the second React instance, unmounting the entire tree (including `<TitleBar>`) and leaving a `#111111` black frameless window in both dev and release builds.\n\n**Assumed, not discussed**: Deduplicate `react`, `react-dom`, and `@tauri-apps/api` in `kagen/vite.config.ts` while keeping the local `file:../../Fuzen-UI` link working; add a root `ErrorBoundary` in `src/main.tsx` with a draggable top region, selectable error message, **Reload App**, and **Close Window**; add a `scripts/check-bundle.mjs` build guard enforcing strictly one React and one ReactDOM copy; and rebuild/publish portable via `Scripts\\Kagen - Build-Portable.cmd`.\n\n**Effort (`s`)**: Small Vite config fix, lightweight root `ErrorBoundary`, zero-dependency bundle guard script, patch bump, full verification, and portable rebuild.",
+      "created_at": "2026-12-25T21:22:35Z",
+      "updated_at": "2026-12-25T21:22:35Z"
+    },
+    {
+      "id": "02639b1b-d8c7-464c-8d93-73ac80b0d5db",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-25)\n\n- **Changes**:\n  - Added `resolve: { dedupe: [\"react\", \"react-dom\", \"@tauri-apps/api\"] }` in `kagen/vite.config.ts` so Vite resolves `@fuzen/ui`'s imports from Kagen's own `node_modules/` instead of bundling a second React/ReactDOM copy through the Windows directory junction.\n  - Added `kagen/src/components/AppErrorBoundary.tsx` and wrapped `<App />` in `kagen/src/main.tsx` so any future startup/render crash shows a draggable recovery screen with a selectable error message, **Reload App**, and **Close Window** instead of a blank frameless window.\n  - Added zero-dependency `kagen/scripts/check-bundle.mjs` wired into `npm run build` to assert strictly 1 React and 1 ReactDOM runtime instance in `dist/assets/*.js`.\n  - Bumped patch version from `0.0.27` to `0.0.28` across `kagen/package.json`, `kagen/package-lock.json`, `kagen/Cargo.toml`, and `kagen/Cargo.lock`.\n- **Verification**:\n  - `cargo fmt --all && Scripts\\Check.cmd && npm run build` passed (3/3 `kagen_lib` tests, 42/42 `kagen_core` tests, 41/41 Vitest tests, `tsc -b`, `eslint --max-warnings 0`, clippy, `vite build` 506ms).\n  - Bundle guard confirmed: `Bundle check passed: React=1, ReactDOM=1 across 1 asset(s).` (down from 2 copies; bundle shrank from 556.7 kB to 550.6 kB).\n  - Verified Vite dev-mode resolution from `Fuzen-UI/dist/react/ContextMenu.js` resolves `react`, `react-dom`, `react/jsx-runtime`, and `@tauri-apps/api/core` strictly into `Kagen/kagen/node_modules/.vite/deps/`.\n  - Note: Running `Scripts\\Kagen - Build-Portable.cmd` next to update and launch `D:\\Apps\\Fuzen\\Kagen\\Kagen.exe`.\n- **Decided autonomously**: Used a dynamic import for `@tauri-apps/api/window` inside `AppErrorBoundary` so it stays lazy on error paths (produces a benign Rolldown note since `windowHost.js` already statically imports it).",
+      "created_at": "2026-12-25T21:25:05Z",
+      "updated_at": "2026-12-25T21:25:05Z"
+    }
+  ],
+  "effort": "s",
+  "template": "bug",
+  "review_since": "2026-12-25T21:25:05Z",
+  "changelog_entry": "**Startup Black Screen Fix** - Deduplicated bundled React and ReactDOM instances across local UI package links and added a root crash recovery screen so Kagen starts reliably in both development and release builds.",
+  "changelog_icon": "bug",
+  "created_at": "2026-12-25T21:09:56Z",
+  "updated_at": "2026-12-25T21:25:05Z",
+  "closed_at": null
+}
