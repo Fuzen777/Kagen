@@ -153,6 +153,8 @@ export interface PeriodSummary {
   status: PeriodStatus;
   startingBalanceMinor: number;
   suggestedStartingBalanceMinor: number;
+  startingBalanceAdjustmentMinor: number;
+  firstEntryDayIndex: number | null;
   startingBalanceOverridden: boolean;
   startingBalanceConfirmed: boolean;
   totalIncomeMinor: number;

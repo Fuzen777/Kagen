@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { useContextMenu } from "@fuzen/ui/react";
-import { ArrowUpDown, Layers, List, Plus, Search } from "lucide-react";
+import { ArrowUpDown, Layers, List, Plus, Search, SlidersHorizontal } from "lucide-react";
 import type { Category, OccurrenceView, PeriodSummary } from "../types.ts";
 import { exactMoneyTooltip, fmtMoney } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
+import { StartingBalanceEditor } from "./StartingBalanceEditor.tsx";
 
 interface Props {
   summary: PeriodSummary;
@@ -15,6 +16,8 @@ interface Props {
   sortMode: string;
   onToggleGroup: (next: boolean) => void;
   onChangeSort: (next: string) => void;
+  onSaveStartingBalance: (minor: number) => void;
+  onResetStartingBalance: () => void;
   onOpenAdd: () => void;
   onEditOccurrence: (occ: OccurrenceView) => void;
   menuHandlers: EntryContextMenuHandlers;
@@ -31,6 +34,8 @@ export function EntriesView({
   sortMode,
   onToggleGroup,
   onChangeSort,
+  onSaveStartingBalance,
+  onResetStartingBalance,
   onOpenAdd,
   onEditOccurrence,
   menuHandlers,
@@ -39,6 +44,14 @@ export function EntriesView({
   const [search, setSearch] = useState("");
   const [filterChip, setFilterChip] = useState<FilterChip>("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [editingAdjustment, setEditingAdjustment] = useState(false);
+
+  const showAdjustmentRow =
+    summary.startingBalanceOverridden &&
+    summary.startingBalanceAdjustmentMinor !== 0 &&
+    filterChip === "all" &&
+    categoryFilter === "all" &&
+    !search.trim();
 
   const catMap = useMemo(
     () => Object.fromEntries(categories.map((c) => [c.id, c])),
@@ -262,8 +275,93 @@ export function EntriesView({
         </span>
       </div>
 
+      {/* Balance Adjustment Event (Excluded from Entry Counts & Totals) */}
+      {showAdjustmentRow && (
+        <div className="space-y-1.5">
+          <button
+            type="button"
+            onClick={() => setEditingAdjustment((v) => !v)}
+            aria-expanded={editingAdjustment}
+            className="kg-focus flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-left text-xs transition hover:border-[var(--kg-amber)]"
+            style={{
+              backgroundColor: "var(--kg-surface)",
+              borderColor: "var(--kg-amber-border)",
+            }}
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <span
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                style={{
+                  backgroundColor: "var(--kg-amber-soft)",
+                  color: "var(--kg-amber)",
+                }}
+              >
+                <SlidersHorizontal size={15} />
+              </span>
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="truncate font-medium text-[var(--kg-text-1)]">
+                    Balance Adjustment
+                  </span>
+                  <span
+                    className="rounded px-1.5 py-0.5 text-[11px]"
+                    style={{
+                      backgroundColor: "var(--kg-amber-soft)",
+                      color: "var(--kg-amber)",
+                    }}
+                  >
+                    Untracked Gap
+                  </span>
+                </div>
+                <div className="truncate tabular-nums text-[var(--kg-text-3)]">
+                  Period Start · {summary.start} ·{" "}
+                  {fmtMoney(summary.suggestedStartingBalanceMinor, currency, wholeUnitsOnly)} →{" "}
+                  {fmtMoney(summary.startingBalanceMinor, currency, wholeUnitsOnly)}
+                </div>
+              </div>
+            </div>
+
+            <span
+              className="shrink-0 text-sm font-semibold tabular-nums text-[var(--kg-amber)]"
+              data-tooltip={exactMoneyTooltip(
+                summary.startingBalanceAdjustmentMinor,
+                currency,
+                wholeUnitsOnly,
+              )}
+            >
+              {summary.startingBalanceAdjustmentMinor > 0 ? "+" : "−"}
+              {fmtMoney(
+                Math.abs(summary.startingBalanceAdjustmentMinor),
+                currency,
+                wholeUnitsOnly,
+              )}
+            </span>
+          </button>
+
+          {editingAdjustment && (
+            <StartingBalanceEditor
+              key={`adj-${summary.periodId}-${summary.startingBalanceMinor}`}
+              suggestedMinor={summary.suggestedStartingBalanceMinor}
+              currentMinor={summary.startingBalanceMinor}
+              overridden={summary.startingBalanceOverridden}
+              currency={currency}
+              wholeUnitsOnly={wholeUnitsOnly}
+              onSave={(minor) => {
+                onSaveStartingBalance(minor);
+                setEditingAdjustment(false);
+              }}
+              onResetAuto={() => {
+                onResetStartingBalance();
+                setEditingAdjustment(false);
+              }}
+              onCancel={() => setEditingAdjustment(false)}
+            />
+          )}
+        </div>
+      )}
+
       {/* List */}
-      {filtered.length === 0 ? (
+      {filtered.length === 0 && !showAdjustmentRow ? (
         <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-[var(--kg-border)] bg-[var(--kg-surface)] px-4 py-10 text-center">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--kg-control)] text-[var(--kg-text-3)]">
             <List size={18} />
@@ -281,7 +379,7 @@ export function EntriesView({
             <span>Add Entry</span>
           </button>
         </div>
-      ) : grouped ? (
+      ) : filtered.length === 0 ? null : grouped ? (
         <div className="space-y-4">
           {grouped.map(([catId, rows]) => {
             const cat = catMap[catId];

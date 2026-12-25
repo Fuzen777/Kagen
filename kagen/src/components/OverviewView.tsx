@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
 import { useContextMenu } from "@fuzen/ui/react";
-import { AlertTriangle, Plus } from "lucide-react";
+import { AlertTriangle, Pencil, Plus } from "lucide-react";
 import type { Category, OccurrenceView, PeriodSummary, RadarView } from "../types.ts";
-import { balanceTone, exactMoneyTooltip, fmtMoney, inputToMinor, minorToInput } from "../format.ts";
+import { balanceTone, exactMoneyTooltip, fmtMoney } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
-import { AmountInput } from "./AmountInput.tsx";
 import { BalanceCurve } from "./BalanceCurve.tsx";
+import { StartingBalanceEditor } from "./StartingBalanceEditor.tsx";
 
 interface Props {
   summary: PeriodSummary;
@@ -16,6 +16,7 @@ interface Props {
   wholeUnitsOnly?: boolean;
   checkinDismissed: boolean;
   onConfirmStartingBalance: (minor: number) => void;
+  onResetStartingBalance: () => void;
   onDismissCheckin: () => void;
   onOpenAdd: () => void;
   onEditOccurrence: (occ: OccurrenceView) => void;
@@ -32,6 +33,7 @@ export function OverviewView({
   wholeUnitsOnly = false,
   checkinDismissed,
   onConfirmStartingBalance,
+  onResetStartingBalance,
   onDismissCheckin,
   onOpenAdd,
   onEditOccurrence,
@@ -40,9 +42,7 @@ export function OverviewView({
   const { openContextMenu } = useContextMenu();
   const [radarSeg, setRadarSeg] = useState<RadarSegment>("upcoming");
   const [editingStart, setEditingStart] = useState(false);
-  const [startDraft, setStartDraft] = useState(
-    minorToInput(summary.suggestedStartingBalanceMinor, wholeUnitsOnly),
-  );
+  const [editingHeroStart, setEditingHeroStart] = useState(false);
   const catMap = useMemo(
     () => Object.fromEntries(categories.map((c) => [c.id, c])),
     [categories],
@@ -54,7 +54,10 @@ export function OverviewView({
     !summary.startingBalanceConfirmed &&
     !checkinDismissed;
 
-  const isEmpty = summary.entries.length === 0 && summary.startingBalanceMinor === 0;
+  const isEmpty =
+    summary.entries.length === 0 &&
+    summary.startingBalanceMinor === 0 &&
+    !summary.startingBalanceOverridden;
   const maxCat = Math.max(1, ...summary.categories.map((c) => c.amountMinor));
 
   const radarItems =
@@ -66,23 +69,31 @@ export function OverviewView({
 
   return (
     <div className="space-y-4">
-      {showCheckin && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] px-4 py-3 text-xs">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <AlertTriangle size={15} className="shrink-0 text-[var(--kg-amber)]" />
-            {editingStart ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[var(--kg-text-1)]">Starting Balance ({currency}):</span>
-                <AmountInput
-                  value={startDraft}
-                  onChange={setStartDraft}
-                  ariaLabel={`Starting Balance (${currency})`}
-                  allowNegative={true}
-                  wholeUnitsOnly={wholeUnitsOnly}
-                  className="h-8 w-28 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-xs tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
-                />
-              </div>
-            ) : (
+      {showCheckin &&
+        (editingStart ? (
+          <div className="rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-2">
+            <StartingBalanceEditor
+              key={`checkin-${summary.periodId}-${summary.startingBalanceMinor}`}
+              suggestedMinor={summary.suggestedStartingBalanceMinor}
+              currentMinor={summary.startingBalanceMinor}
+              overridden={summary.startingBalanceOverridden}
+              currency={currency}
+              wholeUnitsOnly={wholeUnitsOnly}
+              onSave={(minor) => {
+                onConfirmStartingBalance(minor);
+                setEditingStart(false);
+              }}
+              onResetAuto={() => {
+                onResetStartingBalance();
+                setEditingStart(false);
+              }}
+              onCancel={() => setEditingStart(false)}
+            />
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] px-4 py-3 text-xs">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <AlertTriangle size={15} className="shrink-0 text-[var(--kg-amber)]" />
               <span className="text-[var(--kg-text-1)]">
                 New period check-in: confirm starting balance{" "}
                 <strong
@@ -93,61 +104,33 @@ export function OverviewView({
                 </strong>
                 ?
               </span>
-            )}
-          </div>
+            </div>
 
-          <div className="flex items-center gap-1.5">
-            {editingStart ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setEditingStart(false)}
-                  className="kg-focus h-8 cursor-pointer rounded-md px-2.5 font-medium text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onConfirmStartingBalance(inputToMinor(startDraft));
-                    setEditingStart(false);
-                  }}
-                  className="kg-focus h-8 cursor-pointer rounded-md bg-[var(--kg-sig-fill)] px-3 font-medium text-white hover:bg-[var(--kg-sig-fill-hover)]"
-                >
-                  Save Balance
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onConfirmStartingBalance(summary.suggestedStartingBalanceMinor)}
-                  className="kg-focus h-8 cursor-pointer rounded-md border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 font-medium text-[var(--kg-text-1)] hover:border-[var(--kg-accent)]"
-                >
-                  Confirm
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStartDraft(minorToInput(summary.startingBalanceMinor, wholeUnitsOnly));
-                    setEditingStart(true);
-                  }}
-                  className="kg-focus h-8 cursor-pointer rounded-md px-2.5 font-medium text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-                >
-                  Adjust…
-                </button>
-                <button
-                  type="button"
-                  onClick={onDismissCheckin}
-                  className="kg-focus h-8 cursor-pointer rounded-md px-2 font-medium text-[var(--kg-text-3)] hover:text-[var(--kg-text-1)]"
-                >
-                  Dismiss
-                </button>
-              </>
-            )}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => onConfirmStartingBalance(summary.suggestedStartingBalanceMinor)}
+                className="kg-focus h-8 cursor-pointer rounded-md border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 font-medium text-[var(--kg-text-1)] hover:border-[var(--kg-accent)]"
+              >
+                Confirm
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingStart(true)}
+                className="kg-focus h-8 cursor-pointer rounded-md px-2.5 font-medium text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+              >
+                Adjust…
+              </button>
+              <button
+                type="button"
+                onClick={onDismissCheckin}
+                className="kg-focus h-8 cursor-pointer rounded-md px-2 font-medium text-[var(--kg-text-3)] hover:text-[var(--kg-text-1)]"
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        ))}
 
       {/* Hero Safe to Spend + Balance Curve */}
       <section className="space-y-4 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4 sm:p-5">
@@ -189,14 +172,42 @@ export function OverviewView({
           </div>
 
           <div className="flex gap-5 text-right text-xs tabular-nums">
-            <div>
-              <div className="text-[var(--kg-text-3)]">Start</div>
+            <button
+              type="button"
+              onClick={() => setEditingHeroStart((v) => !v)}
+              data-tooltip="Edit Starting Balance"
+              aria-expanded={editingHeroStart}
+              className={`kg-focus group -my-1 -ml-2 cursor-pointer rounded-lg px-2 py-1 text-right transition hover:bg-[var(--kg-control)] ${
+                editingHeroStart ? "bg-[var(--kg-control)]" : ""
+              }`}
+            >
+              <div className="flex items-center justify-end gap-1 text-[var(--kg-text-3)]">
+                {summary.startingBalanceOverridden &&
+                  summary.startingBalanceAdjustmentMinor !== 0 && (
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-[var(--kg-amber)]"
+                      aria-hidden="true"
+                    />
+                  )}
+                <span>Start</span>
+                <Pencil
+                  size={10}
+                  className="opacity-50 transition group-hover:opacity-100"
+                  aria-hidden="true"
+                />
+              </div>
               <div className="mt-0.5 font-medium text-[var(--kg-text-1)]">
-                <span data-tooltip={exactMoneyTooltip(summary.startingBalanceMinor, currency, wholeUnitsOnly)}>
+                <span
+                  data-tooltip={exactMoneyTooltip(
+                    summary.startingBalanceMinor,
+                    currency,
+                    wholeUnitsOnly,
+                  )}
+                >
                   {fmtMoney(summary.startingBalanceMinor, currency, wholeUnitsOnly)}
                 </span>
               </div>
-            </div>
+            </button>
             <div>
               <div className="text-[var(--kg-text-3)]">Income</div>
               <div className="mt-0.5 font-medium text-[var(--kg-green)]">
@@ -215,6 +226,26 @@ export function OverviewView({
             </div>
           </div>
         </div>
+
+        {editingHeroStart && (
+          <StartingBalanceEditor
+            key={`hero-${summary.periodId}-${summary.startingBalanceMinor}`}
+            suggestedMinor={summary.suggestedStartingBalanceMinor}
+            currentMinor={summary.startingBalanceMinor}
+            overridden={summary.startingBalanceOverridden}
+            currency={currency}
+            wholeUnitsOnly={wholeUnitsOnly}
+            onSave={(minor) => {
+              onConfirmStartingBalance(minor);
+              setEditingHeroStart(false);
+            }}
+            onResetAuto={() => {
+              onResetStartingBalance();
+              setEditingHeroStart(false);
+            }}
+            onCancel={() => setEditingHeroStart(false)}
+          />
+        )}
 
         {isEmpty ? (
           <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-[var(--kg-border)] bg-[var(--kg-page)] px-4 py-8 text-center">
@@ -237,6 +268,9 @@ export function OverviewView({
             overdraftLimitMinor={summary.overdraftLimitMinor}
             currency={currency}
             wholeUnitsOnly={wholeUnitsOnly}
+            suggestedStartingBalanceMinor={summary.suggestedStartingBalanceMinor}
+            startingBalanceAdjustmentMinor={summary.startingBalanceAdjustmentMinor}
+            firstEntryDayIndex={summary.firstEntryDayIndex}
           />
         )}
       </section>

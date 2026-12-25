@@ -3,7 +3,7 @@
 ## Core Budgeting
 
 - **Paycheck Periods**: Default start day with stored period history so changing your payday later never corrupts past periods, plus optional per-period start-date nudges.
-- **Starting Balance Check-In**: Defaults to the prior period's ending balance with a confirm/adjust banner at the start of a new period without rewriting past periods.
+- **Starting Balance Check-In & Manual Adjustment**: Defaults to the prior period's ending balance with a confirm/adjust banner at the start of a new period. Click **Start** on any period (past, current, or future) to set a manual starting balance or **Reset to Auto**. When an override differs from the carried-over balance, **Entries** logs a clickable **Balance Adjustment** event row (excluded from income/expense totals and Insights) and the Overview balance curve renders a dashed amber gap and pre-first-entry segment explaining the untracked jump.
 - **Safe to Spend & As of Today**: Leads with Safe to Spend (full period including upcoming fixed bills) and shows As of Today secondary, color-coded against your allowed overdraft limit.
 - **Unified Entries**: `Expense` and `Income` across `One-Time`, `Recurring` (every N months, optional end date), and `Instalment` (fixed number of monthly payments). Existing one-time entries can be converted in place into recurring or instalment schedules (or switched between Expense and Income) directly from Edit Entry.
 - **Per-Period Overrides & Skips**: Skip/pause or tweak a single period's amount, date, name, or category without changing past or future periods.

@@ -536,6 +536,15 @@ function KagenAppInner() {
           await commitData(next);
           notify({ tone: "success", title: "Starting Balance Saved" });
         }}
+        onResetStartingBalance={async () => {
+          const next = await kagenAdapter.applyPeriodStartingBalance(
+            dashboard.summary.periodId,
+            null,
+            true,
+          );
+          await commitData(next);
+          notify({ tone: "info", title: "Starting Balance Reset to Auto" });
+        }}
         onDismissCheckin={async () => {
           const next = await kagenAdapter.saveUiStatePatch({
             balancePromptDismissedPeriod: dashboard.summary.periodId,
@@ -561,6 +570,24 @@ function KagenAppInner() {
         onChangeSort={async (sort) => {
           const next = await kagenAdapter.saveUiStatePatch({ entriesSort: sort });
           await commitData(next);
+        }}
+        onSaveStartingBalance={async (minor) => {
+          const next = await kagenAdapter.applyPeriodStartingBalance(
+            dashboard.summary.periodId,
+            minor,
+            true,
+          );
+          await commitData(next);
+          notify({ tone: "success", title: "Starting Balance Saved" });
+        }}
+        onResetStartingBalance={async () => {
+          const next = await kagenAdapter.applyPeriodStartingBalance(
+            dashboard.summary.periodId,
+            null,
+            true,
+          );
+          await commitData(next);
+          notify({ tone: "info", title: "Starting Balance Reset to Auto" });
         }}
         onOpenAdd={openAdd}
         onEditOccurrence={(occ) => openEdit(occ)}

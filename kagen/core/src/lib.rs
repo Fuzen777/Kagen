@@ -700,4 +700,71 @@ mod integration_tests {
         assert_eq!(housing.color.as_deref(), Some("#60a5fa"));
         assert_eq!(groceries.color, None);
     }
+
+    #[test]
+    fn manual_starting_balance_adjustment_excluded_from_totals_and_insights() {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 1;
+        data.entries.push(Entry {
+            id: "jan-inc".into(),
+            series_id: "jan-inc".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Income,
+            schedule: EntrySchedule::OneTime,
+            name: "Pay".into(),
+            category_id: "income".into(),
+            amount_minor: 50_000,
+            date: "2026-01-10".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            updated_at: 100,
+        });
+        data.entries.push(Entry {
+            id: "feb-exp".into(),
+            series_id: "feb-exp".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::OneTime,
+            name: "Groceries".into(),
+            category_id: "groceries".into(),
+            amount_minor: 10_000,
+            date: "2026-02-06".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            updated_at: 110,
+        });
+
+        // Manually override Feb starting balance from carried-over €500 to €800 (+€300 adjustment).
+        let rec = crate::periods::ensure_period_record(&mut data, "2026-02-01", 200).unwrap();
+        rec.starting_balance_minor = Some(80_000);
+        rec.starting_balance_confirmed = true;
+
+        let feb = compute_period_summary(&data, "2026-02-01", "2026-02-15").unwrap();
+        assert_eq!(feb.suggested_starting_balance_minor, 50_000);
+        assert_eq!(feb.starting_balance_minor, 80_000);
+        assert_eq!(feb.starting_balance_adjustment_minor, 30_000);
+        assert!(feb.starting_balance_overridden);
+        assert_eq!(feb.first_entry_day_index, Some(5));
+        assert_eq!(feb.total_income_minor, 0);
+        assert_eq!(feb.total_planned_expenses_minor, 10_000);
+        assert_eq!(feb.safe_to_spend_minor, 70_000);
+
+        let insights = compute_insights(&data, "2026-02-15", 2).unwrap();
+        assert_eq!(insights.total_income_minor, 50_000);
+        assert_eq!(insights.total_expense_minor, 10_000);
+
+        // Clearing override returns to carried-over €500 with zero adjustment.
+        let rec_clear = crate::periods::ensure_period_record(&mut data, "2026-02-01", 300).unwrap();
+        rec_clear.starting_balance_minor = None;
+        let feb_auto = compute_period_summary(&data, "2026-02-01", "2026-02-15").unwrap();
+        assert!(!feb_auto.starting_balance_overridden);
+        assert_eq!(feb_auto.starting_balance_adjustment_minor, 0);
+        assert_eq!(feb_auto.starting_balance_minor, 50_000);
+    }
 }

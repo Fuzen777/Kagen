@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-011",
+  "aliases": [],
+  "title": "Manual Period Starting Balance & Adjustment Event",
+  "description": "## Goal\n\n## Behavior\n\nLogged in History as a special adjustment event, so the curve doesn’t go haywire. Let’s say I finish a period with 500€, but stop logging midway. My next entry is the following period, and I’m suddenly at 800€, we record an adjustment of 300€, with the curve implying that we don’t have the exact values of what happened between the last entry of the last recorded period and the first entry of the newly recorded one.\n\n## Out of Scope\n",
+  "type": "feature",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 7000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "750a5d3f-d34f-4325-843c-6ea30fc03ff4",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25)\n\n1. **Direct Start Editing on Any Period**: Make the **Start** readout in Overview's hero card directly clickable (with clear interactive styling/tooltip) on **any** period (past, current, or future) to set a manual starting balance or **Reset to Auto** (clearing the manual override back to automatic carryover), alongside keeping the existing unconfirmed current-period check-in banner.\n2. **Balance Adjustment Row in Entries (Excluded from Totals)**: Whenever a period's manually set starting balance differs from its carried-over `suggested_starting_balance_minor` (e.g., `€500 → €800`, delta `+€300`), render a distinct **Balance Adjustment** event row in **Entries** showing the previous → adjusted balance and signed delta (clickable to edit or reset to auto), while keeping adjustments **excluded** from `totalIncomeMinor`, `totalPlannedExpensesMinor`, and **Insights** averages/totals.\n3. **Untracked Gap Visual on Overview's Balance Curve**: When a period has a manual balance adjustment, render a dashed/muted gap segment at period start bridging from the carried-over balance (`€500`) to the adjusted balance (`€800`) (and visually distinguishing the pre-first-entry gap) with a start-of-period adjustment marker and tooltip explaining the adjustment (`Balance Adjustment +€300 — untracked gap`).\n\n**Current state**: `PeriodRecord.starting_balance_minor` and `apply_period_starting_balance` already exist in Rust (`core/src/periods.rs`, `src-tauri/src/store.rs`), and `PeriodSummary` already exposes `starting_balance_minor`, `suggested_starting_balance_minor`, and `starting_balance_overridden`. Currently `OverviewView.tsx` only exposes editing inside the one-time current-period check-in banner, `EntriesView.tsx` shows no adjustment event, and `BalanceCurve.tsx` plots a solid line starting directly at `starting_balance_minor`.\n\n**Assumed, not discussed**: Derive adjustment delta (`starting_balance_minor - suggested_starting_balance_minor`) deterministically in Rust (so backfilling older periods automatically keeps the adjustment truthful) and add a `clear_period_starting_balance` command to reset back to auto carryover cleanly across Drive sync.\n\n**Effort (`m`)**: Add `clear_period_starting_balance` backend command + adapter wiring, clickable inline/popover Start editor in `OverviewView`, Balance Adjustment event row in `EntriesView`, dashed untracked-gap segment & tooltip in `BalanceCurve`, and Rust + Vitest tests.",
+      "created_at": "2026-12-25T12:50:03Z",
+      "updated_at": "2026-12-25T12:50:03Z"
+    },
+    {
+      "id": "b15c01fd-e826-4d97-bfbc-caf0abe9ed54",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-25)\n\n- **Changes**:\n  - Derived `startingBalanceAdjustmentMinor` and `firstEntryDayIndex` deterministically in Rust (`kagen/core/src/projections.rs` `PeriodSummary`), mirrored in `kagen/src/types.ts`, keeping income/expense/Insights totals untouched.\n  - Added shared inline `StartingBalanceEditor.tsx` with live carried-over and signed adjustment preview, **Save Balance**, **Reset to Auto** (when overridden), and **Cancel**.\n  - Wired `onResetStartingBalance` in `App.tsx` using existing `applyPeriodStartingBalance(periodId, null, true)` (no new Tauri command needed).\n  - Made the **Start** hero readout in `OverviewView.tsx` directly clickable on any period (past, current, or future) with amber indicator dot when adjusted, reused `StartingBalanceEditor` in both the hero and unconfirmed check-in banner, and updated `isEmpty` so an overridden €0 starting balance still plots the curve.\n  - Updated `BalanceCurve.tsx` to include the carried-over balance in the y-range, draw a dashed amber vertical gap jump with hollow carried-over and filled amber adjusted markers at period start, dash segments before `firstEntryDayIndex`, and display the adjustment explanation on day-0 hover tooltips.\n  - Added a distinct **Balance Adjustment** event row in `EntriesView.tsx` (amber styling, `Untracked Gap` badge, clickable to edit/reset, hidden under narrowing filters, excluded from entry counts and category group nets).\n  - Added Rust test `manual_starting_balance_adjustment_excluded_from_totals_and_insights`, updated `FEATURES.md`, and bumped version to `0.0.15`.\n- **Verification**: `cargo fmt --all && Scripts\\Check.cmd` passed (28/28 Rust tests, 12/12 Vitest tests, `tsc -b`, `eslint --max-warnings 0`, clippy).\n- **Decided autonomously**: Reused existing `apply_period_starting_balance(periodId, null, true)` rather than adding a redundant `clear_period_starting_balance` Tauri command; hid the Balance Adjustment row when search, type chip, or category filters are active so filtered entry lists stay accurate.",
+      "created_at": "2026-12-25T13:28:09Z",
+      "updated_at": "2026-12-25T13:28:09Z"
+    }
+  ],
+  "effort": "m",
+  "template": "feature",
+  "review_since": "2026-12-25T13:28:09Z",
+  "changelog_entry": "**Manual Starting Balance & Adjustment** - Click Start on any period to set a manual starting balance or Reset to Auto; differences from the carried-over balance appear as a Balance Adjustment event in Entries and a dashed untracked-gap jump on the Overview curve without affecting income, expense, or Insights totals.",
+  "changelog_icon": "sliders-horizontal",
+  "created_at": "2026-12-25T12:40:43Z",
+  "updated_at": "2026-12-25T13:28:09Z",
+  "closed_at": null
+}

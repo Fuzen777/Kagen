@@ -70,6 +70,8 @@ pub struct PeriodSummary {
     pub status: PeriodStatus,
     pub starting_balance_minor: i64,
     pub suggested_starting_balance_minor: i64,
+    pub starting_balance_adjustment_minor: i64,
+    pub first_entry_day_index: Option<u32>,
     pub starting_balance_overridden: bool,
     pub starting_balance_confirmed: bool,
     pub total_income_minor: i64,
@@ -285,6 +287,11 @@ pub fn compute_period_summary(
     let suggested = suggested_starting_balance(data, &bounds.id, today_str)?;
     let explicit_start = stored.and_then(|p| p.starting_balance_minor);
     let starting_balance_minor = explicit_start.unwrap_or(suggested);
+    let starting_balance_adjustment_minor = if explicit_start.is_some() {
+        starting_balance_minor - suggested
+    } else {
+        0
+    };
     let entries = resolve_period_occurrences(data, &bounds, today_str);
     let (total_income_minor, total_planned_expenses_minor) = period_net(&entries);
     let safe_to_spend_minor =
@@ -341,6 +348,20 @@ pub fn compute_period_summary(
         });
     }
 
+    let first_entry_day_index = entries
+        .iter()
+        .filter(|e| !e.skipped)
+        .filter_map(|e| LocalDate::parse(&e.date).ok())
+        .min()
+        .and_then(|d| {
+            let idx = start_date.days_until(d);
+            if idx >= 0 && (idx as usize) < num_days {
+                Some(idx as u32)
+            } else {
+                None
+            }
+        });
+
     // Category breakdown with % share and delta vs previous period.
     let prev_bounds = shift_period(&bounds.id, -1, data)?;
     let prev_entries = resolve_period_occurrences(data, &prev_bounds, today_str);
@@ -390,6 +411,8 @@ pub fn compute_period_summary(
         status,
         starting_balance_minor,
         suggested_starting_balance_minor: suggested,
+        starting_balance_adjustment_minor,
+        first_entry_day_index,
         starting_balance_overridden: explicit_start.is_some(),
         starting_balance_confirmed: stored.is_some_and(|p| p.starting_balance_confirmed),
         total_income_minor,

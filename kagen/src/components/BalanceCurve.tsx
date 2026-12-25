@@ -7,6 +7,9 @@ interface Props {
   overdraftLimitMinor: number;
   currency: string;
   wholeUnitsOnly?: boolean;
+  suggestedStartingBalanceMinor?: number;
+  startingBalanceAdjustmentMinor?: number;
+  firstEntryDayIndex?: number | null;
 }
 
 export function BalanceCurve({
@@ -14,6 +17,9 @@ export function BalanceCurve({
   overdraftLimitMinor,
   currency,
   wholeUnitsOnly = false,
+  suggestedStartingBalanceMinor,
+  startingBalanceAdjustmentMinor = 0,
+  firstEntryDayIndex = null,
 }: Props) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
@@ -27,7 +33,13 @@ export function BalanceCurve({
   const padTop = 16;
   const padBot = 20;
 
+  const hasAdjustment =
+    startingBalanceAdjustmentMinor !== 0 && suggestedStartingBalanceMinor !== undefined;
+
   const values = points.map((p) => p.balanceMinor);
+  if (hasAdjustment && suggestedStartingBalanceMinor !== undefined) {
+    values.push(suggestedStartingBalanceMinor);
+  }
   const minV = Math.min(0, overdraftLimitMinor, ...values) - 10_000;
   const maxV = Math.max(10_000, ...values) + 10_000;
   const range = maxV - minV || 1;
@@ -41,7 +53,14 @@ export function BalanceCurve({
   const todayX = todayPoint ? xOf(todayPoint.dayIndex) : null;
   const todayRatio = todayPoint ? todayPoint.dayIndex / denom : null;
 
-  const segments: Array<{ x1: number; y1: number; x2: number; y2: number; color: string }> = [];
+  const segments: Array<{
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+    color: string;
+    dashed: boolean;
+  }> = [];
   for (let i = 0; i < points.length - 1; i++) {
     const a = points[i];
     const b = points[i + 1];
@@ -51,19 +70,27 @@ export function BalanceCurve({
     const y2 = yOf(b.balanceMinor);
     const cA = a.balanceMinor >= 0 ? "var(--kg-green)" : "var(--kg-red)";
     const cB = b.balanceMinor >= 0 ? "var(--kg-green)" : "var(--kg-red)";
+    const dashed =
+      hasAdjustment && firstEntryDayIndex !== null && i < firstEntryDayIndex;
     if ((a.balanceMinor >= 0 && b.balanceMinor >= 0) || (a.balanceMinor < 0 && b.balanceMinor < 0)) {
-      segments.push({ x1, y1, x2, y2, color: cA });
+      segments.push({ x1, y1, x2, y2, color: cA, dashed });
     } else {
       const ratio = a.balanceMinor / (a.balanceMinor - b.balanceMinor);
       const xm = x1 + (x2 - x1) * ratio;
-      segments.push({ x1, y1, x2: xm, y2: zeroY, color: cA });
-      segments.push({ x1: xm, y1: zeroY, x2, y2, color: cB });
+      segments.push({ x1, y1, x2: xm, y2: zeroY, color: cA, dashed });
+      segments.push({ x1: xm, y1: zeroY, x2, y2, color: cB, dashed });
     }
   }
 
   const activePoint = hoverIdx !== null ? points[hoverIdx] : null;
   const showStartLabel = todayRatio === null || todayRatio > 0.1;
   const showEndLabel = todayRatio === null || todayRatio < 0.9;
+  const startX = xOf(0);
+  const startY = yOf(points[0].balanceMinor);
+  const suggestedY =
+    hasAdjustment && suggestedStartingBalanceMinor !== undefined
+      ? yOf(suggestedStartingBalanceMinor)
+      : null;
 
   return (
     <div className="relative w-full">
@@ -105,8 +132,39 @@ export function BalanceCurve({
             stroke={seg.color}
             strokeWidth={2}
             strokeLinecap="round"
+            strokeDasharray={seg.dashed ? "4 3" : undefined}
+            opacity={seg.dashed ? 0.75 : undefined}
           />
         ))}
+        {hasAdjustment && suggestedY !== null && (
+          <g>
+            <line
+              x1={startX}
+              y1={suggestedY}
+              x2={startX}
+              y2={startY}
+              stroke="var(--kg-amber)"
+              strokeWidth={1.75}
+              strokeDasharray="3 2"
+            />
+            <circle
+              cx={startX}
+              cy={suggestedY}
+              r={3.5}
+              fill="var(--kg-surface)"
+              stroke="var(--kg-amber)"
+              strokeWidth={1.75}
+            />
+            <circle
+              cx={startX}
+              cy={startY}
+              r={4}
+              fill="var(--kg-amber)"
+              stroke="var(--kg-surface)"
+              strokeWidth={1.5}
+            />
+          </g>
+        )}
         {activePoint && (
           <>
             <line
@@ -123,7 +181,9 @@ export function BalanceCurve({
               cy={yOf(activePoint.balanceMinor)}
               r={4}
               fill={
-                activePoint.balanceMinor >= 0
+                activePoint.dayIndex === 0 && hasAdjustment
+                  ? "var(--kg-amber)"
+                  : activePoint.balanceMinor >= 0
                   ? "var(--kg-green)"
                   : activePoint.balanceMinor >= overdraftLimitMinor
                   ? "var(--kg-amber)"
@@ -201,6 +261,26 @@ export function BalanceCurve({
           >
             {fmtMoney(activePoint.balanceMinor, currency, wholeUnitsOnly)}
           </div>
+          {activePoint.dayIndex === 0 &&
+            hasAdjustment &&
+            suggestedStartingBalanceMinor !== undefined && (
+              <div className="mt-1 border-t border-[var(--kg-border)] pt-1 text-[11px] tabular-nums">
+                <div className="font-medium text-[var(--kg-amber)]">
+                  Balance Adjustment{" "}
+                  {startingBalanceAdjustmentMinor > 0 ? "+" : "−"}
+                  {fmtMoney(
+                    Math.abs(startingBalanceAdjustmentMinor),
+                    currency,
+                    wholeUnitsOnly,
+                  )}{" "}
+                  — untracked gap
+                </div>
+                <div className="text-[var(--kg-text-3)]">
+                  {fmtMoney(suggestedStartingBalanceMinor, currency, wholeUnitsOnly)} →{" "}
+                  {fmtMoney(activePoint.balanceMinor, currency, wholeUnitsOnly)}
+                </div>
+              </div>
+            )}
         </div>
       )}
     </div>
