@@ -87,8 +87,10 @@ export default function App() {
     };
   }, [pushLog]);
 
+  const platform = info?.platform;
+
   useEffect(() => {
-    if (!info || info.platform === "desktop") return;
+    if (!platform || platform === "desktop") return;
 
     let cleanup: (() => void) | undefined;
     let cancelled = false;
@@ -119,7 +121,7 @@ export default function App() {
       cancelled = true;
       cleanup?.();
     };
-  }, [info, pushLog]);
+  }, [platform, pushLog]);
 
   const handleSignIn = async () => {
     if (!info) return;
