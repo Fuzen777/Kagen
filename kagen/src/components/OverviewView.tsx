@@ -576,7 +576,7 @@ export function OverviewView({
               {effectiveRadarSeg === "upcoming"
                 ? "No upcoming entries left in this period."
                 : effectiveRadarSeg === "renewals"
-                  ? "No multi-month renewals due in the next 13 months."
+                  ? "No multi-month renewals due in the next year."
                   : "No active instalments in this period."}
             </p>
           ) : (
