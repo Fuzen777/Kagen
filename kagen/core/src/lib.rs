@@ -1406,4 +1406,88 @@ mod integration_tests {
             Some(7)
         );
     }
+
+    #[test]
+    fn delete_category_reassigns_entries_overrides_templates_and_records_tombstone() {
+        let mut data = KagenData::empty();
+        let mut entry = make_recurring("sub-1", "Arcade", 999, "2027-01-05", 1);
+        entry.category_id = "games".into();
+        data.entries.push(entry);
+
+        set_entry_override(
+            &mut data,
+            "sub-1",
+            "2027-02-01",
+            OverridePatch {
+                skipped: None,
+                name: None,
+                subtitle: None,
+                category_id: Some(Some("games".into())),
+                amount_minor: None,
+                date: None,
+            },
+            150,
+        )
+        .unwrap();
+
+        data.templates.push(Template {
+            id: "tpl-game".into(),
+            label: None,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::OneTime,
+            name: "Steam".into(),
+            subtitle: None,
+            category_id: "games".into(),
+            amount_minor: Some(2_000),
+            frequency_months: None,
+            total_months: None,
+            updated_at: 150,
+        });
+
+        let remote_before_delete = data.clone();
+        let summary =
+            crate::periods::delete_category_and_reassign(&mut data, "games", 500).unwrap();
+        assert_eq!(summary.reassigned_entries, 1);
+        assert_eq!(summary.reassigned_overrides, 1);
+        assert_eq!(summary.reassigned_templates, 1);
+        assert!(!data.categories.iter().any(|c| c.id == "games"));
+        assert_eq!(data.entries[0].category_id, "other");
+        assert_eq!(
+            data.period_overrides[0].category_id.as_deref(),
+            Some("other")
+        );
+        assert_eq!(data.templates[0].category_id, "other");
+        assert!(
+            data.tombstones
+                .iter()
+                .any(|t| t.entity == TombstoneEntity::Category && t.id == "games")
+        );
+
+        let merged = merge_data(&data, &remote_before_delete, 600);
+        assert!(!merged.categories.iter().any(|c| c.id == "games"));
+        assert_eq!(merged.entries[0].category_id, "other");
+        assert_eq!(merged.templates[0].category_id, "other");
+    }
+
+    #[test]
+    fn delete_category_protects_income_other_and_last_active() {
+        let mut data = KagenData::empty();
+        assert!(crate::periods::delete_category_and_reassign(&mut data, "income", 100).is_err());
+        assert!(crate::periods::delete_category_and_reassign(&mut data, "other", 100).is_err());
+
+        // Archive every category except one custom active category.
+        for cat in &mut data.categories {
+            cat.archived = true;
+        }
+        data.categories.push(crate::model::Category {
+            id: "solo".into(),
+            name: "Solo".into(),
+            icon: "sparkles".into(),
+            color: None,
+            sort_order: 99,
+            archived: false,
+            updated_at: 100,
+        });
+        assert!(crate::periods::delete_category_and_reassign(&mut data, "solo", 200).is_err());
+    }
 }

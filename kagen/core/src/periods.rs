@@ -2,7 +2,7 @@ use crate::date::{LocalDate, clamped_date};
 use crate::merge::record_tombstone;
 use crate::model::{
     CancelReminder, Entry, EntrySchedule, KagenData, PeriodOverride, PeriodRecord, TombstoneEntity,
-    normalize_cancel_reminder, normalize_optional_text,
+    default_categories, normalize_cancel_reminder, normalize_optional_text,
 };
 use serde::{Deserialize, Serialize};
 
@@ -802,6 +802,88 @@ pub fn edit_series_details(
         }
     }
     updated
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryDeleteSummary {
+    pub reassigned_entries: usize,
+    pub reassigned_overrides: usize,
+    pub reassigned_templates: usize,
+}
+
+/// Deletes a non-protected category, reassigning all referencing entries, per-period overrides,
+/// and templates to `"other"` with updated timestamps, and records a permanent category tombstone.
+pub fn delete_category_and_reassign(
+    data: &mut KagenData,
+    category_id: &str,
+    now_ms: u64,
+) -> Result<CategoryDeleteSummary, String> {
+    if category_id == "income" {
+        return Err("Income category cannot be deleted.".to_string());
+    }
+    if category_id == "other" {
+        return Err(
+            "Other category cannot be deleted because deleted items are reassigned to it."
+                .to_string(),
+        );
+    }
+
+    let idx = data
+        .categories
+        .iter()
+        .position(|c| c.id == category_id)
+        .ok_or_else(|| format!("Category '{category_id}' not found"))?;
+
+    let active_count = data.categories.iter().filter(|c| !c.archived).count();
+    if !data.categories[idx].archived && active_count <= 1 {
+        return Err("Keep at least one active category.".to_string());
+    }
+
+    if !data.categories.iter().any(|c| c.id == "other")
+        && let Some(seed_other) = default_categories(now_ms)
+            .into_iter()
+            .find(|c| c.id == "other")
+    {
+        data.categories.push(seed_other);
+    }
+
+    let mut summary = CategoryDeleteSummary::default();
+    for entry in &mut data.entries {
+        if entry.category_id == category_id {
+            entry.category_id = "other".to_string();
+            entry.updated_at = now_ms;
+            summary.reassigned_entries += 1;
+        }
+    }
+    for ov in &mut data.period_overrides {
+        if ov.category_id.as_deref() == Some(category_id) {
+            ov.category_id = Some("other".to_string());
+            ov.updated_at = now_ms;
+            summary.reassigned_overrides += 1;
+        }
+    }
+    for tpl in &mut data.templates {
+        if tpl.category_id == category_id {
+            tpl.category_id = "other".to_string();
+            tpl.updated_at = now_ms;
+            summary.reassigned_templates += 1;
+        }
+    }
+
+    let remove_idx = data
+        .categories
+        .iter()
+        .position(|c| c.id == category_id)
+        .ok_or_else(|| format!("Category '{category_id}' not found"))?;
+    data.categories.remove(remove_idx);
+    record_tombstone(
+        data,
+        TombstoneEntity::Category,
+        category_id.to_string(),
+        now_ms,
+    );
+    Ok(summary)
 }
 
 /// Raw occurrence generated from a single `Entry` rule (before period overrides).

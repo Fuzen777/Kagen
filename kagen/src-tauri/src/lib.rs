@@ -44,6 +44,7 @@ pub fn run() {
             store::apply_period_starting_balance,
             store::upsert_category,
             store::reorder_categories,
+            store::delete_category,
             store::upsert_template,
             store::delete_template,
             store::save_settings_patch,

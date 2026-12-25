@@ -61,6 +61,7 @@ import { EntriesView } from "./components/EntriesView.tsx";
 import { InsightsView } from "./components/InsightsView.tsx";
 import { EntryModal } from "./components/EntryModal.tsx";
 import type { EditScope } from "./components/EntryModal.tsx";
+import { countCategoryReferences } from "./categoryHelpers.ts";
 import { SettingsView } from "./components/SettingsView.tsx";
 import { TemplatesView } from "./components/TemplatesView.tsx";
 import { TemplateEditorModal } from "./components/TemplateEditorModal.tsx";
@@ -959,6 +960,28 @@ function KagenAppInner() {
         onReorderCategories={async (ids) => {
           const next = await kagenAdapter.reorderCategories(ids);
           await commitData(next);
+        }}
+        onDeleteCategory={async (cat) => {
+          const refs = countCategoryReferences(cat.id, data);
+          const fallbackName = data.categories.find((c) => c.id === "other")?.name ?? "Other";
+          try {
+            const next = await kagenAdapter.deleteCategory(cat.id);
+            await commitData(next);
+            notify({
+              tone: "info",
+              title: "Category Deleted",
+              message:
+                refs.total > 0
+                  ? `Moved ${refs.total} ${refs.total === 1 ? "item" : "items"} to ${fallbackName}.`
+                  : `Removed ${cat.name}.`,
+            });
+          } catch (err) {
+            notify({
+              tone: "error",
+              title: "Could Not Delete Category",
+              message: String(err),
+            });
+          }
         }}
         onSignIn={handleSignIn}
         onSignOut={async () => {

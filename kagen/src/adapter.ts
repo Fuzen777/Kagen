@@ -173,6 +173,10 @@ export const kagenAdapter = {
     return invoke<KagenData>("reorder_categories", { orderedIds });
   },
 
+  deleteCategory(categoryId: string): Promise<KagenData> {
+    return invoke<KagenData>("delete_category", { categoryId });
+  },
+
   upsertTemplate(template: Template): Promise<KagenData> {
     return invoke<KagenData>("upsert_template", { template });
   },

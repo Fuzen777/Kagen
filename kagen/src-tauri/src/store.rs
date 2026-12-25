@@ -8,9 +8,9 @@ use kagen_core::model::{
 };
 use kagen_core::periods::{
     EntryPatch, NudgePeriodMode, OverridePatch, StartDayScope, clear_entry_override,
-    edit_entry_forward, edit_series_details, ensure_period_record, next_series_version,
-    nudge_period_start_with_mode, period_by_id, set_entry_override, shift_period, short_series_id,
-    update_default_start_day_with_scope,
+    delete_category_and_reassign, edit_entry_forward, edit_series_details, ensure_period_record,
+    next_series_version, nudge_period_start_with_mode, period_by_id, set_entry_override,
+    shift_period, short_series_id, update_default_start_day_with_scope,
 };
 use kagen_core::projections::{
     InsightsView, PeriodSummary, RadarView, compute_insights, compute_period_summary, compute_radar,
@@ -655,6 +655,19 @@ pub fn reorder_categories(
                 .cmp(&b.sort_order)
                 .then_with(|| a.id.cmp(&b.id))
         });
+        Ok((true, ()))
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn delete_category(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    category_id: String,
+) -> Result<KagenData, String> {
+    let (data, _, _) = store.mutate_local(&app, |data, ts| {
+        delete_category_and_reassign(data, &category_id, ts)?;
         Ok((true, ()))
     })?;
     Ok(data)

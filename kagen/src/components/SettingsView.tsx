@@ -32,9 +32,15 @@ import {
   Plus,
   RefreshCw,
   Sun,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
+import {
+  canDeleteCategory,
+  countCategoryReferences,
+  formatCategoryDeleteTooltip,
+} from "../categoryHelpers.ts";
 import type {
   Category,
   KagenData,
@@ -74,6 +80,7 @@ interface Props {
   onUpdateSettings: (patch: SettingsPatch) => Promise<void>;
   onUpsertCategory: (cat: Category) => Promise<void>;
   onReorderCategories: (ids: string[]) => Promise<void>;
+  onDeleteCategory: (cat: Category) => Promise<void>;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onSyncNow: () => Promise<void>;
@@ -94,6 +101,13 @@ interface SortableCategoryRowProps {
   onOpenIconPicker: (cat: Category, anchor: HTMLElement) => void;
   onOpenColorPicker: (cat: Category, anchor: HTMLElement) => void;
   onToggleArchive: (cat: Category) => void;
+  canDelete: boolean;
+  refCount: number;
+  deleteTooltip: string;
+  isConfirmingDelete: boolean;
+  onRequestDelete: (cat: Category) => void;
+  onConfirmDelete: (cat: Category) => void;
+  onCancelDelete: () => void;
 }
 
 function ColorSwatchDot({ color, size = 14 }: { color: string | null; size?: number }) {
@@ -131,6 +145,13 @@ function SortableCategoryRow({
   onOpenIconPicker,
   onOpenColorPicker,
   onToggleArchive,
+  canDelete,
+  refCount,
+  deleteTooltip,
+  isConfirmingDelete,
+  onRequestDelete,
+  onConfirmDelete,
+  onCancelDelete,
 }: SortableCategoryRowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: cat.id,
@@ -237,26 +258,59 @@ function SortableCategoryRow({
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
-        {!isEditing && (
-          <button
-            type="button"
-            data-tooltip="Rename Category"
-            aria-label={`Rename Category ${cat.name}`}
-            onClick={() => onStartEdit(cat)}
-            className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-          >
-            <Pencil size={13} />
-          </button>
+        {isConfirmingDelete ? (
+          <>
+            <button
+              type="button"
+              data-tooltip={deleteTooltip}
+              onClick={() => onConfirmDelete(cat)}
+              className="kg-focus h-8 cursor-pointer rounded-md bg-[var(--kg-red-soft)] px-2.5 text-xs font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
+            >
+              {refCount > 0 ? `Move ${refCount} & Delete` : "Delete"}
+            </button>
+            <button
+              type="button"
+              onClick={onCancelDelete}
+              className="kg-focus h-8 cursor-pointer rounded-md px-2 text-xs text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+            >
+              Keep
+            </button>
+          </>
+        ) : (
+          <>
+            {!isEditing && (
+              <button
+                type="button"
+                data-tooltip="Rename Category"
+                aria-label={`Rename Category ${cat.name}`}
+                onClick={() => onStartEdit(cat)}
+                className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+              >
+                <Pencil size={13} />
+              </button>
+            )}
+            <button
+              type="button"
+              data-tooltip={cat.archived ? "Unarchive Category" : "Archive Category"}
+              aria-label={cat.archived ? "Unarchive Category" : "Archive Category"}
+              onClick={() => onToggleArchive(cat)}
+              className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+            >
+              {cat.archived ? <ArchiveRestore size={14} /> : <Archive size={13} />}
+            </button>
+            {canDelete && (
+              <button
+                type="button"
+                data-tooltip={deleteTooltip}
+                aria-label={`Delete Category ${cat.name}`}
+                onClick={() => onRequestDelete(cat)}
+                className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--kg-text-3)] hover:bg-[var(--kg-red-soft)] hover:text-[var(--kg-red)]"
+              >
+                <Trash2 size={13} />
+              </button>
+            )}
+          </>
         )}
-        <button
-          type="button"
-          data-tooltip={cat.archived ? "Unarchive Category" : "Archive Category"}
-          aria-label={cat.archived ? "Unarchive Category" : "Archive Category"}
-          onClick={() => onToggleArchive(cat)}
-          className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-        >
-          {cat.archived ? <ArchiveRestore size={14} /> : <Archive size={13} />}
-        </button>
       </div>
     </li>
   );
@@ -281,6 +335,7 @@ export function SettingsView({
   onUpdateSettings,
   onUpsertCategory,
   onReorderCategories,
+  onDeleteCategory,
   onSignIn,
   onSignOut,
   onSyncNow,
@@ -318,6 +373,8 @@ export function SettingsView({
   } | null>(null);
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [editingCatDraft, setEditingCatDraft] = useState("");
+  const [confirmDeleteCatId, setConfirmDeleteCatId] = useState<string | null>(null);
+  const fallbackCatName = data.categories.find((c) => c.id === "other")?.name ?? "Other";
 
   const [confirmReset, setConfirmReset] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -801,6 +858,9 @@ export function SettingsView({
                   previewColor?.target === cat.id
                     ? previewColor.hex
                     : resolveCategoryColor(cat);
+                const refs = countCategoryReferences(cat.id, data);
+                const deletable = canDeleteCategory(cat, data.categories);
+                const deleteTooltip = formatCategoryDeleteTooltip(refs, fallbackCatName);
                 return (
                   <SortableCategoryRow
                     key={cat.id}
@@ -809,6 +869,7 @@ export function SettingsView({
                     isEditing={editingCatId === cat.id}
                     editDraft={editingCatDraft}
                     onStartEdit={(target) => {
+                      setConfirmDeleteCatId(null);
                       setEditingCatId(target.id);
                       setEditingCatDraft(target.name);
                     }}
@@ -829,9 +890,23 @@ export function SettingsView({
                         prev?.target === target.id ? null : { target: target.id, anchor },
                       );
                     }}
-                    onToggleArchive={(target) =>
-                      void onUpsertCategory({ ...target, archived: !target.archived })
-                    }
+                    onToggleArchive={(target) => {
+                      setConfirmDeleteCatId(null);
+                      void onUpsertCategory({ ...target, archived: !target.archived });
+                    }}
+                    canDelete={deletable}
+                    refCount={refs.total}
+                    deleteTooltip={deleteTooltip}
+                    isConfirmingDelete={confirmDeleteCatId === cat.id}
+                    onRequestDelete={(target) => {
+                      setEditingCatId(null);
+                      setConfirmDeleteCatId(target.id);
+                    }}
+                    onConfirmDelete={(target) => {
+                      setConfirmDeleteCatId(null);
+                      void onDeleteCategory(target);
+                    }}
+                    onCancelDelete={() => setConfirmDeleteCatId(null)}
                   />
                 );
               })}
