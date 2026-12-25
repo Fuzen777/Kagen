@@ -4,6 +4,7 @@ pub mod model;
 pub mod oauth;
 pub mod periods;
 pub mod projections;
+pub mod reminders;
 
 pub use oauth::{
     OAuthCallbackResult, OAuthParseError, build_google_auth_url, derive_android_redirect_uri,
@@ -59,6 +60,7 @@ mod integration_tests {
             frequency_months: Some(freq),
             end_date: None,
             total_months: None,
+            cancel_reminder: None,
             updated_at: 100,
         }
     }
@@ -86,6 +88,7 @@ mod integration_tests {
                 frequency_months: None,
                 end_date: None,
                 total_months: None,
+                cancel_reminder: None,
             },
             "rent-2026-03".into(),
             500,
@@ -172,6 +175,7 @@ mod integration_tests {
             frequency_months: None,
             end_date: None,
             total_months: None,
+            cancel_reminder: None,
             updated_at: 100,
         });
 
@@ -206,6 +210,7 @@ mod integration_tests {
             frequency_months: Some(1),
             end_date: None,
             total_months: None,
+            cancel_reminder: None,
             updated_at: 10,
         });
         data.entries
@@ -233,6 +238,7 @@ mod integration_tests {
             frequency_months: None,
             end_date: None,
             total_months: Some(4),
+            cancel_reminder: None,
             updated_at: 10,
         });
 
@@ -313,6 +319,7 @@ mod integration_tests {
             frequency_months: None,
             end_date: None,
             total_months: Some(4),
+            cancel_reminder: None,
             updated_at: 100,
         });
 
@@ -329,6 +336,7 @@ mod integration_tests {
                 frequency_months: None,
                 end_date: None,
                 total_months: Some(4),
+                cancel_reminder: None,
             },
             "wash-2026-03".into(),
             500,
@@ -379,6 +387,7 @@ mod integration_tests {
             frequency_months: Some(1),
             end_date: None,
             total_months: None,
+            cancel_reminder: None,
             updated_at: 100,
         });
 
@@ -395,6 +404,7 @@ mod integration_tests {
                 frequency_months: None,
                 end_date: None,
                 total_months: None,
+                cancel_reminder: None,
             },
             String::new(),
             200,
@@ -429,6 +439,7 @@ mod integration_tests {
                 frequency_months: None,
                 end_date: None,
                 total_months: None,
+                cancel_reminder: None,
             },
             String::new(),
             300,
@@ -579,6 +590,7 @@ mod integration_tests {
             frequency_months: None,
             end_date: None,
             total_months: None,
+            cancel_reminder: None,
             updated_at: 100,
         };
 
@@ -683,6 +695,7 @@ mod integration_tests {
             frequency_months: None,
             end_date: None,
             total_months: None,
+            cancel_reminder: None,
             updated_at: 700,
         });
         summary_data.entries.push(Entry {
@@ -701,6 +714,7 @@ mod integration_tests {
             frequency_months: None,
             end_date: None,
             total_months: None,
+            cancel_reminder: None,
             updated_at: 700,
         });
 
@@ -739,6 +753,7 @@ mod integration_tests {
             frequency_months: None,
             end_date: None,
             total_months: None,
+            cancel_reminder: None,
             updated_at: 100,
         });
         data.entries.push(Entry {
@@ -757,6 +772,7 @@ mod integration_tests {
             frequency_months: None,
             end_date: None,
             total_months: None,
+            cancel_reminder: None,
             updated_at: 110,
         });
 
@@ -1032,6 +1048,7 @@ mod integration_tests {
                 frequency_months: None,
                 end_date: None,
                 total_months: None,
+                cancel_reminder: None,
             },
             String::new(),
             200,
@@ -1140,5 +1157,253 @@ mod integration_tests {
         }"#;
         let zero: Template = serde_json::from_str(zero_json).unwrap();
         assert_eq!(zero.amount_minor, None);
+    }
+
+    #[test]
+    fn cancel_reminder_relative_and_custom_date_computation_and_due_state() {
+        let mut data = KagenData::empty();
+        let mut rel = make_recurring("sub-rel", "Google One", 10_000, "2026-12-18", 1);
+        rel.subtitle = Some("Ultra".into());
+        rel.cancel_reminder = Some(crate::model::CancelReminder {
+            target_renewal_date: Some("2027-03-18".into()),
+            lead_days: Some(5),
+            remind_on_date: None,
+            snoozed_until: None,
+            note: Some("Downgrade to Pro".into()),
+        });
+        data.entries.push(rel);
+
+        let mut custom = make_recurring("sub-custom", "Adobe CC", 6_749, "2026-12-10", 1);
+        custom.cancel_reminder = Some(crate::model::CancelReminder {
+            target_renewal_date: None,
+            lead_days: None,
+            remind_on_date: Some("2027-03-10".into()),
+            snoozed_until: None,
+            note: None,
+        });
+        data.entries.push(custom);
+
+        let reminders = crate::reminders::compute_reminders(&data, "2027-03-12").unwrap();
+        assert_eq!(reminders.len(), 2);
+        // Custom reminder (2027-03-10) is due first.
+        assert_eq!(reminders[0].entry_id, "sub-custom");
+        assert!(reminders[0].is_due);
+        assert_eq!(reminders[0].renewal_date, "2027-03-10");
+        // Relative reminder (2027-03-13) is not due yet.
+        assert_eq!(reminders[1].entry_id, "sub-rel");
+        assert!(!reminders[1].is_due);
+        assert_eq!(reminders[1].scheduled_remind_date, "2027-03-13");
+        assert_eq!(reminders[1].days_until_renewal, 6);
+        assert_eq!(reminders[1].days_until_remind, 1);
+
+        let radar = compute_radar(&data, "2027-03-01", "2027-03-12").unwrap();
+        assert_eq!(radar.reminders.len(), 2);
+        let summary = compute_period_summary(&data, "2027-03-01", "2027-03-12").unwrap();
+        let adobe_occ = summary
+            .entries
+            .iter()
+            .find(|e| e.entry_id == "sub-custom")
+            .unwrap();
+        assert!(adobe_occ.has_cancel_reminder);
+        assert!(adobe_occ.cancel_reminder_due);
+    }
+
+    #[test]
+    fn cancel_reminder_mark_cancelled_sets_end_date_and_preserves_history() {
+        let mut data = KagenData::empty();
+        let mut sub = make_recurring("netflix", "Netflix", 1_599, "2027-01-15", 1);
+        sub.cancel_reminder = Some(crate::model::CancelReminder {
+            target_renewal_date: Some("2027-03-15".into()),
+            lead_days: Some(3),
+            remind_on_date: None,
+            snoozed_until: None,
+            note: None,
+        });
+        data.entries.push(sub);
+
+        let updated =
+            crate::reminders::mark_subscription_cancelled(&mut data, "netflix", "2027-03-15", 500)
+                .unwrap();
+        assert_eq!(updated.end_date.as_deref(), Some("2027-03-14"));
+        assert_eq!(updated.cancel_reminder, None);
+
+        let feb = compute_period_summary(&data, "2027-02-01", "2027-03-12").unwrap();
+        let mar = compute_period_summary(&data, "2027-03-01", "2027-03-12").unwrap();
+        assert_eq!(feb.total_planned_expenses_minor, 1_599);
+        assert_eq!(mar.total_planned_expenses_minor, 0);
+        assert!(
+            crate::reminders::compute_reminders(&data, "2027-03-12")
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn cancel_reminder_snooze_days_and_next_renewal_and_dismiss() {
+        let mut data = KagenData::empty();
+        let mut sub = make_recurring("gym", "Gym", 3_000, "2027-01-18", 1);
+        sub.cancel_reminder = Some(crate::model::CancelReminder {
+            target_renewal_date: Some("2027-03-18".into()),
+            lead_days: Some(5),
+            remind_on_date: None,
+            snoozed_until: None,
+            note: None,
+        });
+        data.entries.push(sub);
+
+        crate::reminders::snooze_cancel_reminder(
+            &mut data,
+            "gym",
+            crate::reminders::SnoozeMode::Days { days: 2 },
+            "2027-03-15",
+            200,
+        )
+        .unwrap();
+        let snoozed = crate::reminders::compute_reminders(&data, "2027-03-15").unwrap();
+        assert!(!snoozed[0].is_due);
+        assert_eq!(snoozed[0].effective_remind_date, "2027-03-17");
+
+        crate::reminders::snooze_cancel_reminder(
+            &mut data,
+            "gym",
+            crate::reminders::SnoozeMode::NextRenewal,
+            "2027-03-15",
+            300,
+        )
+        .unwrap();
+        let next_ren = crate::reminders::compute_reminders(&data, "2027-03-15").unwrap();
+        assert_eq!(next_ren[0].renewal_date, "2027-04-18");
+        assert_eq!(next_ren[0].effective_remind_date, "2027-04-13");
+        assert!(!next_ren[0].is_due);
+
+        crate::reminders::dismiss_cancel_reminder(&mut data, "gym", 400).unwrap();
+        assert!(
+            crate::reminders::compute_reminders(&data, "2027-04-15")
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn cancel_reminder_carries_forward_on_edit_forward_only_when_after_split() {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 1;
+        let mut sub = make_recurring("cloud-1", "Cloud", 2_000, "2027-01-10", 1);
+        sub.series_id = "cloud".into();
+        sub.cancel_reminder = Some(crate::model::CancelReminder {
+            target_renewal_date: Some("2027-04-10".into()),
+            lead_days: Some(3),
+            remind_on_date: None,
+            snoozed_until: None,
+            note: Some("Check promo".into()),
+        });
+        data.entries.push(sub);
+
+        let v2 = edit_entry_forward(
+            &mut data,
+            "cloud-1",
+            "2027-03-01",
+            EntryPatch {
+                name: None,
+                subtitle: None,
+                category_id: None,
+                amount_minor: Some(3_000),
+                date: None,
+                frequency_months: None,
+                end_date: None,
+                total_months: None,
+                cancel_reminder: None,
+            },
+            String::new(),
+            500,
+        )
+        .unwrap();
+        assert!(
+            data.entries
+                .iter()
+                .find(|e| e.id == "cloud-1")
+                .unwrap()
+                .cancel_reminder
+                .is_none()
+        );
+        assert_eq!(
+            v2.cancel_reminder
+                .as_ref()
+                .and_then(|r| r.target_renewal_date.as_deref()),
+            Some("2027-04-10")
+        );
+
+        // Splitting at May (after April reminder) leaves the April reminder on v2.
+        let v3 = edit_entry_forward(
+            &mut data,
+            &v2.id,
+            "2027-05-01",
+            EntryPatch {
+                name: None,
+                subtitle: None,
+                category_id: None,
+                amount_minor: Some(3_500),
+                date: None,
+                frequency_months: None,
+                end_date: None,
+                total_months: None,
+                cancel_reminder: None,
+            },
+            String::new(),
+            600,
+        )
+        .unwrap();
+        assert!(
+            data.entries
+                .iter()
+                .find(|e| e.id == v2.id)
+                .unwrap()
+                .cancel_reminder
+                .is_some()
+        );
+        assert!(v3.cancel_reminder.is_none());
+    }
+
+    #[test]
+    fn cancel_reminder_legacy_json_defaults_none_and_merges_lww() {
+        let legacy = r#"{
+            "id": "legacy-rem",
+            "seriesId": "legacy-rem",
+            "kind": "expense",
+            "schedule": "recurring",
+            "name": "Music",
+            "categoryId": "subscriptions",
+            "amountMinor": 1099,
+            "date": "2027-01-01",
+            "frequencyMonths": 1,
+            "endDate": null,
+            "totalMonths": null,
+            "updatedAt": 100
+        }"#;
+        let parsed: Entry = serde_json::from_str(legacy).unwrap();
+        assert_eq!(parsed.cancel_reminder, None);
+
+        let mut local = KagenData::empty();
+        local.entries.push(parsed.clone());
+        let mut remote = KagenData::empty();
+        let mut updated = parsed;
+        updated.cancel_reminder = Some(crate::model::CancelReminder {
+            target_renewal_date: Some("2027-03-01".into()),
+            lead_days: Some(7),
+            remind_on_date: None,
+            snoozed_until: None,
+            note: Some("Compare plan".into()),
+        });
+        updated.updated_at = 250;
+        remote.entries.push(updated);
+
+        let merged = merge_data(&local, &remote, 300);
+        assert_eq!(
+            merged.entries[0]
+                .cancel_reminder
+                .as_ref()
+                .and_then(|r| r.lead_days),
+            Some(7)
+        );
     }
 }

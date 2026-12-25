@@ -1,8 +1,16 @@
 import { useMemo, useState } from "react";
 import { useContextMenu } from "@fuzen/ui/react";
-import { AlertTriangle, Pencil, Plus } from "lucide-react";
-import type { Category, OccurrenceView, PeriodSummary, RadarView } from "../types.ts";
+import { AlertTriangle, Bell, Pencil, Plus } from "lucide-react";
+import type {
+  CancelReminderView,
+  Category,
+  OccurrenceView,
+  PeriodSummary,
+  RadarView,
+  SnoozeMode,
+} from "../types.ts";
 import { balanceTone, exactMoneyTooltip, fmtMoney } from "../format.ts";
+import { formatReminderCountdown } from "../reminderHelpers.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 import { BalanceCurve } from "./BalanceCurve.tsx";
@@ -20,10 +28,14 @@ interface Props {
   onDismissCheckin: () => void;
   onOpenAdd: () => void;
   onEditOccurrence: (occ: OccurrenceView) => void;
+  onMarkReminderCancelled: (rem: CancelReminderView) => void;
+  onSnoozeReminder: (rem: CancelReminderView, mode: SnoozeMode) => void;
+  onDismissReminder: (rem: CancelReminderView) => void;
+  onEditReminderEntry: (rem: CancelReminderView) => void;
   menuHandlers: EntryContextMenuHandlers;
 }
 
-type RadarSegment = "upcoming" | "renewals" | "instalments";
+type RadarSegment = "upcoming" | "renewals" | "instalments" | "reminders";
 
 export function OverviewView({
   summary,
@@ -37,6 +49,10 @@ export function OverviewView({
   onDismissCheckin,
   onOpenAdd,
   onEditOccurrence,
+  onMarkReminderCancelled,
+  onSnoozeReminder,
+  onDismissReminder,
+  onEditReminderEntry,
   menuHandlers,
 }: Props) {
   const { openContextMenu } = useContextMenu();
@@ -47,6 +63,13 @@ export function OverviewView({
     () => Object.fromEntries(categories.map((c) => [c.id, c])),
     [categories],
   );
+
+  const dueReminders = useMemo(
+    () => radar.reminders.filter((r) => r.isDue),
+    [radar.reminders],
+  );
+  const effectiveRadarSeg: RadarSegment =
+    radarSeg === "reminders" && radar.reminders.length === 0 ? "upcoming" : radarSeg;
 
   const tone = balanceTone(summary.safeToSpendMinor, summary.overdraftLimitMinor);
   const showCheckin =
@@ -61,14 +84,100 @@ export function OverviewView({
   const maxCat = Math.max(1, ...summary.categories.map((c) => c.amountMinor));
 
   const radarItems =
-    radarSeg === "upcoming"
+    effectiveRadarSeg === "upcoming"
       ? radar.upcoming
-      : radarSeg === "renewals"
-      ? radar.renewals
-      : radar.endingInstalments;
+      : effectiveRadarSeg === "renewals"
+        ? radar.renewals
+        : radar.endingInstalments;
 
   return (
     <div className="space-y-4">
+      {dueReminders.length > 0 && (
+        <div className="space-y-2">
+          {dueReminders.map((rem) => {
+            const label = rem.subtitle ? `${rem.name} · ${rem.subtitle}` : rem.name;
+            return (
+              <div
+                key={`due-${rem.entryId}`}
+                className="space-y-2.5 rounded-xl border bg-[var(--kg-surface)] p-3.5 text-xs"
+                style={{ borderColor: "var(--kg-amber-border)" }}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium"
+                        style={{
+                          backgroundColor: "var(--kg-amber-soft)",
+                          color: "var(--kg-amber)",
+                        }}
+                      >
+                        <Bell size={11} />
+                        <span>Cancel Reminder</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onEditReminderEntry(rem)}
+                        className="kg-focus cursor-pointer font-semibold text-[var(--kg-text-1)] hover:underline"
+                      >
+                        {label}
+                      </button>
+                      <span
+                        className="tabular-nums text-[var(--kg-text-3)]"
+                        data-tooltip={exactMoneyTooltip(rem.amountMinor, currency, wholeUnitsOnly)}
+                      >
+                        {fmtMoney(rem.amountMinor, currency, wholeUnitsOnly)}
+                      </span>
+                    </div>
+                    <p className="text-[var(--kg-text-2)]">
+                      {formatReminderCountdown(rem.daysUntilRenewal)}{" "}
+                      <span className="tabular-nums">({rem.renewalDate})</span>
+                      {rem.note ? ` — ${rem.note}` : ""}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onMarkReminderCancelled(rem)}
+                    className="kg-focus h-8 cursor-pointer rounded-md bg-[var(--kg-sig-fill)] px-3 font-medium text-white hover:bg-[var(--kg-sig-fill-hover)]"
+                  >
+                    Mark Cancelled
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSnoozeReminder(rem, { type: "days", days: 1 })}
+                    className="kg-focus h-8 cursor-pointer rounded-md border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 font-medium text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
+                  >
+                    +1d
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSnoozeReminder(rem, { type: "days", days: 2 })}
+                    className="kg-focus h-8 cursor-pointer rounded-md border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 font-medium text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
+                  >
+                    +2d
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSnoozeReminder(rem, { type: "next_renewal" })}
+                    className="kg-focus h-8 cursor-pointer rounded-md border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 font-medium text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
+                  >
+                    Next Renewal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDismissReminder(rem)}
+                    className="kg-focus h-8 cursor-pointer rounded-md px-2.5 font-medium text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+                  >
+                    Keep Sub
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
       {showCheckin &&
         (editingStart ? (
           <div className="rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-2">
@@ -364,32 +473,111 @@ export function OverviewView({
                   { id: "upcoming", label: "Upcoming" },
                   { id: "renewals", label: "Renewals" },
                   { id: "instalments", label: "Instalments" },
+                  ...(radar.reminders.length > 0
+                    ? [{ id: "reminders" as const, label: "Reminders" }]
+                    : []),
                 ] as const
               ).map((seg) => (
                 <button
                   key={seg.id}
                   type="button"
-                  aria-pressed={radarSeg === seg.id}
+                  aria-pressed={effectiveRadarSeg === seg.id}
                   onClick={() => setRadarSeg(seg.id)}
-                  className={`kg-focus h-8 cursor-pointer rounded-md px-2.5 text-xs font-medium ${
-                    radarSeg === seg.id
+                  className={`kg-focus inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium ${
+                    effectiveRadarSeg === seg.id
                       ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
                       : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
                   }`}
                 >
-                  {seg.label}
+                  <span>{seg.label}</span>
+                  {seg.id === "reminders" && (
+                    <span
+                      className="rounded px-1 text-[11px] tabular-nums"
+                      style={{
+                        backgroundColor: "var(--kg-amber-soft)",
+                        color: "var(--kg-amber)",
+                      }}
+                    >
+                      {radar.reminders.length}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
           </div>
 
-          {radarItems.length === 0 ? (
+          {effectiveRadarSeg === "reminders" ? (
+            <ul className="space-y-2">
+              {radar.reminders.map((rem) => {
+                const cat = catMap[rem.categoryId];
+                return (
+                  <li key={`rem-${rem.entryId}`}>
+                    <button
+                      type="button"
+                      onClick={() => onEditReminderEntry(rem)}
+                      className="kg-focus flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <CategoryIcon
+                          name={cat?.icon ?? "sparkles"}
+                          color={resolveCategoryColor(cat)}
+                          size={15}
+                          className="shrink-0 text-[var(--kg-text-2)]"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate font-medium text-[var(--kg-text-1)]">
+                              {rem.name}
+                            </span>
+                            {rem.subtitle && (
+                              <span className="truncate text-[var(--kg-text-3)]">
+                                · {rem.subtitle}
+                              </span>
+                            )}
+                            <span
+                              className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums"
+                              style={
+                                rem.isDue
+                                  ? {
+                                      backgroundColor: "var(--kg-amber-soft)",
+                                      color: "var(--kg-amber)",
+                                    }
+                                  : {
+                                      backgroundColor: "var(--kg-sig-soft)",
+                                      color: "var(--kg-sig-text)",
+                                    }
+                              }
+                            >
+                              {rem.isDue ? "Due" : `In ${rem.daysUntilRemind}d`}
+                            </span>
+                          </div>
+                          <div className="truncate tabular-nums text-[var(--kg-text-3)]">
+                            Renews {rem.renewalDate} ·{" "}
+                            {rem.isDue
+                              ? `Reminded ${rem.effectiveRemindDate}`
+                              : `Remind ${rem.effectiveRemindDate}`}
+                            {rem.note ? ` · ${rem.note}` : ""}
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className="shrink-0 font-semibold tabular-nums text-[var(--kg-text-1)]"
+                        data-tooltip={exactMoneyTooltip(rem.amountMinor, currency, wholeUnitsOnly)}
+                      >
+                        −{fmtMoney(rem.amountMinor, currency, wholeUnitsOnly)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : radarItems.length === 0 ? (
             <p className="py-4 text-xs text-[var(--kg-text-3)]">
-              {radarSeg === "upcoming"
+              {effectiveRadarSeg === "upcoming"
                 ? "No upcoming entries left in this period."
-                : radarSeg === "renewals"
-                ? "No multi-month renewals due in the next 13 months."
-                : "No active instalments in this period."}
+                : effectiveRadarSeg === "renewals"
+                  ? "No multi-month renewals due in the next 13 months."
+                  : "No active instalments in this period."}
             </p>
           ) : (
             <ul className="space-y-2">

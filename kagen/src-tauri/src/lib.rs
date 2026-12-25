@@ -1,5 +1,8 @@
 mod oauth;
+mod reminders_os;
 mod store;
+
+pub use reminders_os::maybe_run_headless_check;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -8,7 +11,8 @@ pub fn run() {
         .manage(oauth::SpikeState::default())
         .manage(store::StoreState::default())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_deep_link::init());
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_notification::init());
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
@@ -48,6 +52,13 @@ pub fn run() {
             store::export_backup_json,
             store::import_backup_json,
             store::reset_all_data,
+            store::set_cancel_reminder,
+            store::mark_subscription_cancelled,
+            store::snooze_cancel_reminder,
+            store::dismiss_cancel_reminder,
+            reminders_os::sync_reminder_notifications,
+            reminders_os::get_reminder_notification_status,
+            reminders_os::send_test_reminder_notification,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kagen");

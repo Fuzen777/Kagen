@@ -28,6 +28,47 @@ export interface PeriodRecord {
   updatedAt: number;
 }
 
+export interface CancelReminder {
+  targetRenewalDate?: string | null;
+  leadDays?: number | null;
+  remindOnDate?: string | null;
+  snoozedUntil?: string | null;
+  note?: string | null;
+}
+
+export interface CancelReminderView {
+  entryId: string;
+  seriesId: string;
+  name: string;
+  subtitle?: string | null;
+  categoryId: string;
+  kind: EntryKind;
+  amountMinor: number;
+  frequencyMonths: number;
+  renewalDate: string;
+  scheduledRemindDate: string;
+  effectiveRemindDate: string;
+  leadDays?: number | null;
+  snoozedUntil?: string | null;
+  note?: string | null;
+  isDue: boolean;
+  daysUntilRenewal: number;
+  daysUntilRemind: number;
+}
+
+export type SnoozeMode =
+  | { type: "days"; days: number }
+  | { type: "next_renewal" };
+
+export interface ReminderOsStatus {
+  platform: string;
+  backgroundSupported: boolean;
+  taskRegistered: boolean;
+  activeCount: number;
+  dueCount: number;
+  detail: string;
+}
+
 export interface Entry {
   id: string;
   seriesId: string;
@@ -44,6 +85,7 @@ export interface Entry {
   frequencyMonths: number | null;
   endDate: string | null;
   totalMonths: number | null;
+  cancelReminder?: CancelReminder | null;
   updatedAt: number;
 }
 
@@ -133,6 +175,8 @@ export interface OccurrenceView {
   overridden: boolean;
   projected: boolean;
   hasEndDate: boolean;
+  hasCancelReminder?: boolean;
+  cancelReminderDue?: boolean;
 }
 
 export interface BalancePoint {
@@ -178,6 +222,7 @@ export interface RadarView {
   upcoming: OccurrenceView[];
   renewals: OccurrenceView[];
   endingInstalments: OccurrenceView[];
+  reminders: CancelReminderView[];
 }
 
 export interface DashboardPayload {
@@ -236,6 +281,7 @@ export interface EntryPatch {
   frequencyMonths?: number | null;
   endDate?: string | null;
   totalMonths?: number | null;
+  cancelReminder?: CancelReminder | null;
 }
 
 export interface OverridePatch {

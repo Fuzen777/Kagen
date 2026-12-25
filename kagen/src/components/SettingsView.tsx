@@ -21,6 +21,7 @@ import { ColorPickerPopover, IconPickerPopover } from "@fuzen/ui/react";
 import {
   Archive,
   ArchiveRestore,
+  Bell,
   Check,
   Cloud,
   Download,
@@ -37,6 +38,7 @@ import {
 import type {
   Category,
   KagenData,
+  ReminderOsStatus,
   SettingsPatch,
   SpikeInfo,
   StartDayScope,
@@ -62,6 +64,12 @@ interface Props {
   syncing: boolean;
   connectingDrive: boolean;
   lastSyncedAtMs: number | null;
+  osRemindersEnabled: boolean;
+  osReminderStatus: ReminderOsStatus | null;
+  osPermissionGranted: boolean | null;
+  onToggleOsReminders: (enabled: boolean) => void;
+  onRequestAndroidNotificationPermission: () => Promise<void>;
+  onSendTestNotification: () => Promise<void>;
   onUpdateStartDay: (day: number, scope: StartDayScope) => Promise<void>;
   onUpdateSettings: (patch: SettingsPatch) => Promise<void>;
   onUpsertCategory: (cat: Category) => Promise<void>;
@@ -263,6 +271,12 @@ export function SettingsView({
   syncing,
   connectingDrive,
   lastSyncedAtMs,
+  osRemindersEnabled,
+  osReminderStatus,
+  osPermissionGranted,
+  onToggleOsReminders,
+  onRequestAndroidNotificationPermission,
+  onSendTestNotification,
   onUpdateStartDay,
   onUpdateSettings,
   onUpsertCategory,
@@ -588,6 +602,64 @@ export function SettingsView({
               </span>
             </span>
           </label>
+        </div>
+      </section>
+
+      {/* Cancel Reminder Notifications */}
+      <section className="space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Bell size={16} className="text-[var(--kg-amber)]" />
+            <h2 className="text-sm font-semibold">Cancel Reminder Notifications</h2>
+          </div>
+          {osReminderStatus && (
+            <span className="text-xs tabular-nums text-[var(--kg-text-3)]">
+              {osReminderStatus.activeCount} active
+              {osReminderStatus.dueCount > 0 ? ` · ${osReminderStatus.dueCount} due` : ""}
+            </span>
+          )}
+        </div>
+
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2.5 text-xs">
+          <input
+            type="checkbox"
+            checked={osRemindersEnabled}
+            onChange={(e) => onToggleOsReminders(e.target.checked)}
+            className="mt-0.5 shrink-0"
+          />
+          <span className="space-y-0.5">
+            <span className="block font-medium text-[var(--kg-text-1)]">
+              Background OS Notifications
+            </span>
+            <span className="block text-[var(--kg-text-3)]">
+              {runtime.platform === "desktop"
+                ? "Registers a silent Windows Task Scheduler check (daily 09:00 and at sign-in) so cancel reminders notify you even when Kagen is closed."
+                : "Schedules native Android notifications so cancel reminders fire even when Kagen is closed."}
+            </span>
+          </span>
+        </label>
+
+        {osReminderStatus && (
+          <p className="text-xs text-[var(--kg-text-2)]">{osReminderStatus.detail}</p>
+        )}
+
+        <div className="flex flex-wrap gap-2 text-xs">
+          {runtime.platform === "android" && osPermissionGranted === false && (
+            <button
+              type="button"
+              onClick={() => void onRequestAndroidNotificationPermission()}
+              className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-sig-fill)] px-3.5 font-medium text-white hover:bg-[var(--kg-sig-fill-hover)]"
+            >
+              Enable Notifications
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void onSendTestNotification()}
+            className="kg-focus h-9 cursor-pointer rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 font-medium text-[var(--kg-text-1)] hover:border-[var(--kg-accent)]"
+          >
+            Send Test Notification
+          </button>
         </div>
       </section>
 

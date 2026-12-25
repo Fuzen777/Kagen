@@ -1,11 +1,12 @@
 import type { ReactContextMenuEntry } from "@fuzen/ui/react";
-import { ArrowRight, Ban, BookmarkPlus, Calendar, Copy, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowRight, Ban, Bell, BookmarkPlus, Calendar, Copy, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import type { OccurrenceView } from "./types.ts";
 
 export interface EntryContextMenuHandlers {
   onEdit: (occ: OccurrenceView) => void;
   onEditThisPeriod: (occ: OccurrenceView) => void;
   onEditForward: (occ: OccurrenceView) => void;
+  onEditCancelReminder: (occ: OccurrenceView) => void;
   onDuplicate: (occ: OccurrenceView) => void;
   onSaveAsTemplate: (occ: OccurrenceView) => void;
   onToggleSkip: (occ: OccurrenceView, skipped: boolean) => void;
@@ -87,6 +88,18 @@ export function buildEntryContextMenu(
       icon: <ArrowRight size={15} />,
       onSelect: () => handlers.onEditForward(occ),
     },
+    ...(occ.schedule === "recurring"
+      ? [
+          {
+            id: "cancel-reminder",
+            label: occ.hasCancelReminder
+              ? "Edit Cancel Reminder…"
+              : "Set Cancel Reminder…",
+            icon: <Bell size={15} />,
+            onSelect: () => handlers.onEditCancelReminder(occ),
+          } satisfies ReactContextMenuEntry,
+        ]
+      : []),
     {
       id: "edit",
       label: "Edit Entry…",

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BookmarkPlus, ChevronRight, Copy, RotateCcw, Trash2, X } from "lucide-react";
+import { Bell, BookmarkPlus, ChevronRight, Copy, RotateCcw, Trash2, X } from "lucide-react";
 import type {
+  CancelReminder,
   Category,
   Entry,
   EntryKind,
@@ -10,6 +11,10 @@ import type {
   OverridePatch,
   Template,
 } from "../types.ts";
+import {
+  computeUpcomingRenewals,
+  formatReminderPreview,
+} from "../reminderHelpers.ts";
 import type { EntryDraft } from "../entryDraft.ts";
 import {
   buildRecentVariantsForTitle,
@@ -47,6 +52,7 @@ interface Props {
   initialScope?: EditScope;
   focusAmount?: boolean;
   initialConfirmDelete?: boolean;
+  initialOpenReminder?: boolean;
   onClose: () => void;
   onDuplicateCurrent?: () => void;
   onSaveCurrentAsTemplate?: () => void;
@@ -82,6 +88,7 @@ export function EntryModal({
   initialScope,
   focusAmount = false,
   initialConfirmDelete = false,
+  initialOpenReminder = false,
   onClose,
   onDuplicateCurrent,
   onSaveCurrentAsTemplate,
@@ -185,6 +192,26 @@ export function EntryModal({
             : ""
           : String(initialSeriesTotalMonths),
   );
+  const existingReminder = editingBaseEntry?.cancelReminder ?? null;
+  const [reminderEnabled, setReminderEnabled] = useState(Boolean(existingReminder));
+  const [reminderPanelOpen, setReminderPanelOpen] = useState(
+    initialOpenReminder || Boolean(existingReminder),
+  );
+  const [reminderMode, setReminderMode] = useState<"before_renewal" | "custom_date">(
+    existingReminder?.remindOnDate && !existingReminder?.targetRenewalDate
+      ? "custom_date"
+      : "before_renewal",
+  );
+  const [reminderLeadDays, setReminderLeadDays] = useState(
+    String(existingReminder?.leadDays ?? 5),
+  );
+  const [reminderTargetRenewal, setReminderTargetRenewal] = useState(
+    existingReminder?.targetRenewalDate ?? "",
+  );
+  const [reminderCustomDate, setReminderCustomDate] = useState(
+    existingReminder?.remindOnDate ?? "",
+  );
+  const [reminderNote, setReminderNote] = useState(existingReminder?.note ?? "");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(initialConfirmDelete);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -224,6 +251,24 @@ export function EntryModal({
     }
     nameInputRef.current?.focus();
   }, [open, isEditing, focusAmount, initialTemplate]);
+
+  const upcomingRenewals = useMemo(() => {
+    if (schedule !== "recurring") return [];
+    const freq = Math.max(1, Number(frequencyMonths) || 1);
+    const list = computeUpcomingRenewals(
+      date,
+      freq,
+      endDate || null,
+      todayIso(),
+      6,
+    );
+    if (reminderTargetRenewal && !list.includes(reminderTargetRenewal)) {
+      return [reminderTargetRenewal, ...list];
+    }
+    return list;
+  }, [schedule, date, frequencyMonths, endDate, reminderTargetRenewal]);
+
+  const effectiveTargetRenewal = reminderTargetRenewal || upcomingRenewals[0] || "";
 
   const historyRows = useMemo(() => {
     const asc = [...seriesEntries].sort(
@@ -417,7 +462,44 @@ export function EntryModal({
         setError("Enter a frequency of at least 1 month.");
         return;
       }
+      if (reminderEnabled) {
+        if (reminderMode === "before_renewal" && !effectiveTargetRenewal) {
+          setError("Choose a target renewal date for the cancel reminder.");
+          return;
+        }
+        if (reminderMode === "custom_date" && !reminderCustomDate.trim()) {
+          setError("Choose a date for the cancel reminder.");
+          return;
+        }
+      }
     }
+
+    const builtCancelReminder: CancelReminder | null =
+      schedule === "recurring" && reminderEnabled
+        ? reminderMode === "custom_date"
+          ? {
+              targetRenewalDate: null,
+              leadDays: null,
+              remindOnDate: reminderCustomDate.trim(),
+              snoozedUntil:
+                existingReminder?.remindOnDate === reminderCustomDate.trim()
+                  ? existingReminder.snoozedUntil ?? null
+                  : null,
+              note: reminderNote.trim() || null,
+            }
+          : {
+              targetRenewalDate: effectiveTargetRenewal,
+              leadDays: Math.max(0, Math.min(90, Number(reminderLeadDays) || 0)),
+              remindOnDate: null,
+              snoozedUntil:
+                existingReminder?.targetRenewalDate === effectiveTargetRenewal &&
+                (existingReminder.leadDays ?? 0) ===
+                  Math.max(0, Math.min(90, Number(reminderLeadDays) || 0))
+                  ? existingReminder.snoozedUntil ?? null
+                  : null,
+              note: reminderNote.trim() || null,
+            }
+        : null;
 
     setSaving(true);
     setError(null);
@@ -438,6 +520,7 @@ export function EntryModal({
           endDate: schedule === "recurring" && endDate ? endDate : null,
           totalMonths:
             schedule === "instalment" ? Math.max(2, Number(totalMonths) || 2) : null,
+          cancelReminder: builtCancelReminder,
           updatedAt: Date.now(),
         };
         await onCreate(entry);
@@ -463,6 +546,7 @@ export function EntryModal({
             endDate: schedule === "recurring" ? (endDate || null) : null,
             totalMonths:
               schedule === "instalment" ? Math.max(2, Number(totalMonths) || 2) : null,
+            cancelReminder: builtCancelReminder,
           },
           { name: trimmedName, categoryId },
         );
@@ -482,6 +566,7 @@ export function EntryModal({
           totalMonths:
             schedule === "instalment" ? Math.max(2, Number(totalMonths) || 2) : null,
           instalmentOffset: 0,
+          cancelReminder: builtCancelReminder,
         });
       }
       onClose();
@@ -1073,33 +1158,245 @@ export function EntryModal({
 
           {/* Recurring / Instalment Extras */}
           {schedule === "recurring" && (!isRecurring || scope === "forward") && (
-            <div className="grid grid-cols-2 gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3">
-              <div className="space-y-1">
-                <label htmlFor="entry-freq" className="block text-[var(--kg-text-2)]">
-                  Every N Months
-                </label>
-                <input
-                  ref={frequencyMonthsRef}
-                  id="entry-freq"
-                  type="number"
-                  min={1}
-                  max={24}
-                  value={frequencyMonths}
-                  onChange={(e) => setFrequencyMonths(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
-                />
+            <div className="space-y-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label htmlFor="entry-freq" className="block text-[var(--kg-text-2)]">
+                    Every N Months
+                  </label>
+                  <input
+                    ref={frequencyMonthsRef}
+                    id="entry-freq"
+                    type="number"
+                    min={1}
+                    max={24}
+                    value={frequencyMonths}
+                    onChange={(e) => setFrequencyMonths(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="entry-end" className="block text-[var(--kg-text-2)]">
+                    End Date (Optional)
+                  </label>
+                  <input
+                    id="entry-end"
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+                  />
+                </div>
               </div>
-              <div className="space-y-1">
-                <label htmlFor="entry-end" className="block text-[var(--kg-text-2)]">
-                  End Date (Optional)
-                </label>
-                <input
-                  id="entry-end"
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
-                />
+
+              {/* Cancel Reminder Panel */}
+              <div className="overflow-hidden rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)]">
+                <div className="flex items-center justify-between gap-2 px-3 py-2">
+                  <button
+                    type="button"
+                    aria-expanded={reminderPanelOpen}
+                    onClick={() => {
+                      const nextOpen = !reminderPanelOpen;
+                      setReminderPanelOpen(nextOpen);
+                      if (nextOpen && !reminderEnabled) {
+                        setReminderEnabled(true);
+                      }
+                    }}
+                    className="kg-focus flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+                  >
+                    <Bell
+                      size={13}
+                      className={
+                        reminderEnabled
+                          ? "shrink-0 text-[var(--kg-amber)]"
+                          : "shrink-0 text-[var(--kg-text-3)]"
+                      }
+                    />
+                    <span className="truncate font-medium text-[var(--kg-text-1)]">
+                      Cancel Reminder
+                    </span>
+                    {reminderEnabled && (
+                      <span
+                        className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium"
+                        style={{
+                          backgroundColor: "var(--kg-amber-soft)",
+                          color: "var(--kg-amber)",
+                        }}
+                      >
+                        Reminder On
+                      </span>
+                    )}
+                  </button>
+                  {reminderEnabled ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReminderEnabled(false);
+                        setReminderPanelOpen(false);
+                      }}
+                      className="kg-focus cursor-pointer rounded px-2 py-1 text-[11px] text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+                    >
+                      Remove
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReminderEnabled(true);
+                        setReminderPanelOpen(true);
+                      }}
+                      className="kg-focus cursor-pointer rounded px-2 py-1 text-[11px] font-medium text-[var(--kg-sig-text)] hover:bg-[var(--kg-control)]"
+                    >
+                      Add
+                    </button>
+                  )}
+                </div>
+
+                {reminderPanelOpen && reminderEnabled && (
+                  <div className="space-y-3 border-t border-[var(--kg-border-soft)] p-3">
+                    <div className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-1">
+                      {(
+                        [
+                          { id: "before_renewal", label: "Before Renewal" },
+                          { id: "custom_date", label: "Custom Date" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={reminderMode === opt.id}
+                          onClick={() => setReminderMode(opt.id)}
+                          className={`kg-focus h-8 cursor-pointer rounded-md font-medium ${
+                            reminderMode === opt.id
+                              ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
+                              : "text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {reminderMode === "before_renewal" ? (
+                      <div className="space-y-2.5">
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div className="space-y-1">
+                            <label
+                              htmlFor="entry-rem-days"
+                              className="block text-[var(--kg-text-2)]"
+                            >
+                              Days Before
+                            </label>
+                            <input
+                              id="entry-rem-days"
+                              type="number"
+                              min={0}
+                              max={90}
+                              value={reminderLeadDays}
+                              onChange={(e) => setReminderLeadDays(e.target.value)}
+                              className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label
+                              htmlFor="entry-rem-target"
+                              className="block text-[var(--kg-text-2)]"
+                            >
+                              Target Renewal
+                            </label>
+                            <select
+                              id="entry-rem-target"
+                              value={effectiveTargetRenewal}
+                              onChange={(e) => setReminderTargetRenewal(e.target.value)}
+                              className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2 text-xs tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+                            >
+                              {upcomingRenewals.map((renDate, idx) => {
+                                const ord =
+                                  idx === 0
+                                    ? "Next"
+                                    : idx === 1
+                                      ? "2nd"
+                                      : idx === 2
+                                        ? "3rd"
+                                        : `${idx + 1}th`;
+                                return (
+                                  <option key={renDate} value={renDate}>
+                                    {ord} ({renDate})
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {[1, 3, 5, 7, 14].map((d) => {
+                            const active = Number(reminderLeadDays) === d;
+                            return (
+                              <button
+                                key={d}
+                                type="button"
+                                onClick={() => setReminderLeadDays(String(d))}
+                                className={`kg-focus cursor-pointer rounded-md border px-2 py-1 text-xs tabular-nums ${
+                                  active
+                                    ? "border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
+                                    : "border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
+                                }`}
+                              >
+                                {d}d
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="entry-rem-custom-date"
+                          className="block text-[var(--kg-text-2)]"
+                        >
+                          Remind On Date
+                        </label>
+                        <input
+                          id="entry-rem-custom-date"
+                          type="date"
+                          value={reminderCustomDate}
+                          onChange={(e) => setReminderCustomDate(e.target.value)}
+                          className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-1">
+                      <label htmlFor="entry-rem-note" className="block text-[var(--kg-text-2)]">
+                        Note <span className="text-[var(--kg-text-3)]">(Optional)</span>
+                      </label>
+                      <input
+                        id="entry-rem-note"
+                        type="text"
+                        value={reminderNote}
+                        onChange={(e) => setReminderNote(e.target.value)}
+                        placeholder="e.g. Downgrade back to Pro before promo ends"
+                        className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-xs text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
+                      />
+                    </div>
+
+                    <div
+                      className="rounded-lg border px-3 py-2 text-xs font-medium tabular-nums"
+                      style={{
+                        borderColor: "var(--kg-amber-border)",
+                        backgroundColor: "var(--kg-amber-soft)",
+                        color: "var(--kg-amber)",
+                      }}
+                    >
+                      {formatReminderPreview(
+                        reminderMode,
+                        effectiveTargetRenewal,
+                        Number(reminderLeadDays) || 0,
+                        reminderCustomDate,
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}

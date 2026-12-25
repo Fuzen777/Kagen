@@ -77,6 +77,41 @@ pub fn normalize_optional_text(raw: Option<String>) -> Option<String> {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CancelReminder {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_renewal_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_days: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remind_on_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snoozed_until: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+pub fn normalize_cancel_reminder(rem: CancelReminder) -> Option<CancelReminder> {
+    let target_renewal_date = normalize_optional_text(rem.target_renewal_date);
+    let remind_on_date = normalize_optional_text(rem.remind_on_date);
+    if target_renewal_date.is_none() && remind_on_date.is_none() {
+        return None;
+    }
+    let lead_days = if target_renewal_date.is_some() {
+        Some(rem.lead_days.unwrap_or(3))
+    } else {
+        None
+    };
+    Some(CancelReminder {
+        target_renewal_date,
+        lead_days,
+        remind_on_date,
+        snoozed_until: normalize_optional_text(rem.snoozed_until),
+        note: normalize_optional_text(rem.note),
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Entry {
     pub id: String,
     pub series_id: String,
@@ -97,6 +132,8 @@ pub struct Entry {
     pub frequency_months: Option<u32>,
     pub end_date: Option<String>,
     pub total_months: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cancel_reminder: Option<CancelReminder>,
     pub updated_at: u64,
 }
 

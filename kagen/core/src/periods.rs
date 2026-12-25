@@ -1,8 +1,8 @@
 use crate::date::{LocalDate, clamped_date};
 use crate::merge::record_tombstone;
 use crate::model::{
-    Entry, EntrySchedule, KagenData, PeriodOverride, PeriodRecord, TombstoneEntity,
-    normalize_optional_text,
+    CancelReminder, Entry, EntrySchedule, KagenData, PeriodOverride, PeriodRecord, TombstoneEntity,
+    normalize_cancel_reminder, normalize_optional_text,
 };
 use serde::{Deserialize, Serialize};
 
@@ -60,6 +60,8 @@ pub struct EntryPatch {
     #[serde(default, deserialize_with = "deserialize_double_option")]
     pub end_date: Option<Option<String>>,
     pub total_months: Option<u32>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub cancel_reminder: Option<Option<CancelReminder>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -684,6 +686,9 @@ pub fn edit_entry_forward(
         if let Some(total) = patch.total_months {
             target.total_months = Some(total.saturating_sub(target.instalment_offset).max(1));
         }
+        if let Some(rem) = patch.cancel_reminder {
+            target.cancel_reminder = rem.and_then(normalize_cancel_reminder);
+        }
         if let Some(d) = patch.date {
             target.date = d;
         }
@@ -722,8 +727,26 @@ pub fn edit_entry_forward(
         (patch.total_months.or(old_snapshot.total_months), 0)
     };
 
+    // Carry a pending cancel reminder forward if explicitly patched or anchored at/after split.
+    let (old_reminder, successor_reminder) = if let Some(explicit_rem) = patch.cancel_reminder {
+        (None, explicit_rem.and_then(normalize_cancel_reminder))
+    } else if let Some(rem) = old_snapshot.cancel_reminder {
+        let anchor = rem
+            .target_renewal_date
+            .as_deref()
+            .or(rem.remind_on_date.as_deref());
+        if anchor.is_some_and(|d| d >= bounds.start.as_str()) {
+            (None, Some(rem))
+        } else {
+            (Some(rem), None)
+        }
+    } else {
+        (None, None)
+    };
+
     // Cap the old rule cleanly at the day before `from_period` starts.
     data.entries[old_idx].end_date = Some(cutoff.format_iso());
+    data.entries[old_idx].cancel_reminder = old_reminder;
     data.entries[old_idx].updated_at = now_ms;
 
     // Create the linked successor rule sharing `series_id`.
@@ -749,6 +772,7 @@ pub fn edit_entry_forward(
             .or(old_snapshot.frequency_months),
         end_date: patch.end_date.unwrap_or(old_snapshot.end_date),
         total_months: successor_total_months,
+        cancel_reminder: successor_reminder,
         updated_at: now_ms,
     };
     data.entries.push(successor.clone());

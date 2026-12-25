@@ -3,7 +3,8 @@ use kagen_core::merge::{
     record_tombstone,
 };
 use kagen_core::model::{
-    Category, Entry, KagenData, Template, TombstoneEntity, normalize_optional_text,
+    CancelReminder, Category, Entry, EntrySchedule, KagenData, Template, TombstoneEntity,
+    normalize_cancel_reminder, normalize_optional_text,
 };
 use kagen_core::periods::{
     EntryPatch, NudgePeriodMode, OverridePatch, StartDayScope, clear_entry_override,
@@ -13,6 +14,12 @@ use kagen_core::periods::{
 };
 use kagen_core::projections::{
     InsightsView, PeriodSummary, RadarView, compute_insights, compute_period_summary, compute_radar,
+};
+use kagen_core::reminders::{
+    SnoozeMode, dismiss_cancel_reminder as core_dismiss_cancel_reminder,
+    mark_subscription_cancelled as core_mark_subscription_cancelled,
+    set_cancel_reminder as core_set_cancel_reminder,
+    snooze_cancel_reminder as core_snooze_cancel_reminder,
 };
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -49,6 +56,11 @@ impl StoreState {
         let data = read_local(app)?;
         let rev = self.local_revision.load(Ordering::SeqCst);
         Ok((data, rev))
+    }
+
+    pub fn load_snapshot_data(&self, app: &AppHandle) -> Result<KagenData, String> {
+        let (data, _) = self.read_snapshot(app)?;
+        Ok(data)
     }
 
     fn mutate_local<R>(
@@ -417,6 +429,11 @@ pub fn upsert_entry(
         }
         entry.series_version = entry.series_version.max(1);
         entry.subtitle = normalize_optional_text(entry.subtitle);
+        entry.cancel_reminder = if entry.schedule == EntrySchedule::Recurring {
+            entry.cancel_reminder.and_then(normalize_cancel_reminder)
+        } else {
+            None
+        };
         entry.updated_at = ts;
 
         if let Some(pos) = data.entries.iter().position(|e| e.id == entry.id) {
@@ -901,4 +918,60 @@ pub fn reset_all_data(app: AppHandle, store: State<'_, StoreState>) -> Result<Ka
     write_local(&app, &fresh)?;
     store.local_revision.fetch_add(1, Ordering::SeqCst);
     Ok(fresh)
+}
+
+#[tauri::command]
+pub fn set_cancel_reminder(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    entry_id: String,
+    reminder: Option<CancelReminder>,
+) -> Result<KagenData, String> {
+    let (data, _, _) = store.mutate_local(&app, |data, ts| {
+        core_set_cancel_reminder(data, &entry_id, reminder, ts)?;
+        Ok((true, ()))
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn mark_subscription_cancelled(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    entry_id: String,
+    renewal_date: String,
+) -> Result<KagenData, String> {
+    let (data, _, _) = store.mutate_local(&app, |data, ts| {
+        core_mark_subscription_cancelled(data, &entry_id, &renewal_date, ts)?;
+        Ok((true, ()))
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn snooze_cancel_reminder(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    entry_id: String,
+    mode: SnoozeMode,
+    today_str: String,
+) -> Result<KagenData, String> {
+    let (data, _, _) = store.mutate_local(&app, |data, ts| {
+        core_snooze_cancel_reminder(data, &entry_id, mode, &today_str, ts)?;
+        Ok((true, ()))
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn dismiss_cancel_reminder(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    entry_id: String,
+) -> Result<KagenData, String> {
+    let (data, _, _) = store.mutate_local(&app, |data, ts| {
+        core_dismiss_cancel_reminder(data, &entry_id, ts)?;
+        Ok((true, ()))
+    })?;
+    Ok(data)
 }

@@ -23,6 +23,7 @@ import {
   type ThemePreference,
 } from "./theme.ts";
 import type {
+  CancelReminderView,
   Category,
   DashboardPayload,
   Entry,
@@ -32,12 +33,21 @@ import type {
   NudgePeriodMode,
   OccurrenceView,
   OverridePatch,
+  ReminderOsStatus,
   SettingsPatch,
+  SnoozeMode,
   SpikeInfo,
   StartDayScope,
   Template,
   UiStatePatch,
 } from "./types.ts";
+import {
+  readOsRemindersEnabled,
+  requestAndroidNotificationPermission,
+  saveOsRemindersEnabled,
+  sendTestOsNotification,
+  syncOsReminderNotifications,
+} from "./reminderNotifications.ts";
 import type { EntryContextMenuHandlers } from "./entryContextMenu.tsx";
 import {
   buildDuplicateDraft,
@@ -73,7 +83,11 @@ function KagenAppInner() {
   const [modalInitialScope, setModalInitialScope] = useState<EditScope | undefined>(undefined);
   const [modalFocusAmount, setModalFocusAmount] = useState(false);
   const [modalInitialConfirmDelete, setModalInitialConfirmDelete] = useState(false);
+  const [modalInitialOpenReminder, setModalInitialOpenReminder] = useState(false);
   const [modalInitialTemplate, setModalInitialTemplate] = useState<Template | null>(null);
+  const [osRemindersEnabled, setOsRemindersEnabled] = useState<boolean>(readOsRemindersEnabled);
+  const [osReminderStatus, setOsReminderStatus] = useState<ReminderOsStatus | null>(null);
+  const [osPermissionGranted, setOsPermissionGranted] = useState<boolean | null>(null);
   const [modalInitialDraft, setModalInitialDraft] = useState<EntryDraft | null>(null);
   const [modalDraftNonce, setModalDraftNonce] = useState(0);
   const [tplModalOpen, setTplModalOpen] = useState(false);
@@ -346,6 +360,7 @@ function KagenAppInner() {
     setModalInitialScope(undefined);
     setModalFocusAmount(false);
     setModalInitialConfirmDelete(false);
+    setModalInitialOpenReminder(false);
     setModalOpen(true);
   };
 
@@ -356,13 +371,19 @@ function KagenAppInner() {
     setModalInitialScope(undefined);
     setModalFocusAmount(false);
     setModalInitialConfirmDelete(false);
+    setModalInitialOpenReminder(false);
     setModalOpen(true);
   }, []);
 
   const openEdit = useCallback(
     (
       occ: OccurrenceView,
-      opts?: { scope?: EditScope; focusAmount?: boolean; confirmDelete?: boolean },
+      opts?: {
+        scope?: EditScope;
+        focusAmount?: boolean;
+        confirmDelete?: boolean;
+        openReminder?: boolean;
+      },
     ) => {
       setEditingOcc(occ);
       setModalInitialTemplate(null);
@@ -370,6 +391,7 @@ function KagenAppInner() {
       setModalInitialScope(opts?.scope);
       setModalFocusAmount(opts?.focusAmount ?? false);
       setModalInitialConfirmDelete(opts?.confirmDelete ?? false);
+      setModalInitialOpenReminder(opts?.openReminder ?? false);
       setModalOpen(true);
     },
     [],
@@ -393,6 +415,7 @@ function KagenAppInner() {
       setModalInitialScope(undefined);
       setModalFocusAmount(Boolean(draft.name.trim()));
       setModalInitialConfirmDelete(false);
+      setModalInitialOpenReminder(false);
       setModalOpen(true);
     },
     [dashboard, data?.entries],
@@ -466,11 +489,161 @@ function KagenAppInner() {
     [commitData, notify],
   );
 
+  const runReminderOsSync = useCallback(
+    async (requestPermissionIfNeeded = false) => {
+      if (!runtime || !data || !dashboard) return;
+      try {
+        const res = await syncOsReminderNotifications({
+          platform: runtime.platform,
+          enabled: osRemindersEnabled,
+          reminders: dashboard.radar.reminders,
+          currency: data.settings.currency,
+          wholeUnitsOnly: data.settings.wholeUnitsOnly,
+          todayStr: todayIso(),
+          requestPermissionIfNeeded,
+        });
+        setOsReminderStatus(res.status);
+        setOsPermissionGranted(res.permissionGranted);
+      } catch (err) {
+        setOsReminderStatus({
+          platform: runtime.platform,
+          backgroundSupported: true,
+          taskRegistered: false,
+          activeCount: dashboard.radar.reminders.length,
+          dueCount: dashboard.radar.reminders.filter((r) => r.isDue).length,
+          detail: String(err),
+        });
+      }
+    },
+    [runtime, data, dashboard, osRemindersEnabled],
+  );
+
+  useEffect(() => {
+    if (!runtime || !data || !dashboard) return;
+    let cancelled = false;
+    syncOsReminderNotifications({
+      platform: runtime.platform,
+      enabled: osRemindersEnabled,
+      reminders: dashboard.radar.reminders,
+      currency: data.settings.currency,
+      wholeUnitsOnly: data.settings.wholeUnitsOnly,
+      todayStr: todayIso(),
+      requestPermissionIfNeeded: false,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        setOsReminderStatus(res.status);
+        setOsPermissionGranted(res.permissionGranted);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setOsReminderStatus({
+          platform: runtime.platform,
+          backgroundSupported: true,
+          taskRegistered: false,
+          activeCount: dashboard.radar.reminders.length,
+          dueCount: dashboard.radar.reminders.filter((r) => r.isDue).length,
+          detail: String(err),
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [runtime, data, dashboard, osRemindersEnabled]);
+
+  const handleMarkReminderCancelled = useCallback(
+    async (rem: CancelReminderView) => {
+      const next = await kagenAdapter.markSubscriptionCancelled(
+        rem.entryId,
+        rem.renewalDate,
+      );
+      await commitData(next);
+      notify({
+        tone: "success",
+        title: "Subscription Marked Cancelled",
+        message: `${rem.name} ends before ${rem.renewalDate}.`,
+      });
+    },
+    [commitData, notify],
+  );
+
+  const handleSnoozeReminder = useCallback(
+    async (rem: CancelReminderView, mode: SnoozeMode) => {
+      const next = await kagenAdapter.snoozeCancelReminder(
+        rem.entryId,
+        mode,
+        todayIso(),
+      );
+      await commitData(next);
+      notify({
+        tone: "info",
+        title:
+          mode.type === "next_renewal"
+            ? "Snoozed to Next Renewal"
+            : `Snoozed +${mode.days}d`,
+      });
+    },
+    [commitData, notify],
+  );
+
+  const handleDismissReminder = useCallback(
+    async (rem: CancelReminderView) => {
+      const next = await kagenAdapter.dismissCancelReminder(rem.entryId);
+      await commitData(next);
+      notify({
+        tone: "info",
+        title: "Reminder Dismissed",
+        message: `${rem.name} stays active.`,
+      });
+    },
+    [commitData, notify],
+  );
+
+  const handleEditReminderEntry = useCallback(
+    (rem: CancelReminderView) => {
+      if (!data || !dashboard) return;
+      const base = data.entries.find((e) => e.id === rem.entryId);
+      if (!base) return;
+      const existingOcc = dashboard.summary.entries.find(
+        (e) => e.entryId === rem.entryId,
+      );
+      openEdit(
+        existingOcc ?? {
+          entryId: base.id,
+          seriesId: base.seriesId,
+          seriesVersion: base.seriesVersion ?? 1,
+          periodId: dashboard.summary.periodId,
+          kind: base.kind,
+          schedule: base.schedule,
+          name: base.name,
+          subtitle: base.subtitle ?? null,
+          categoryId: base.categoryId,
+          amountMinor: base.amountMinor,
+          date: rem.renewalDate,
+          baseDate: base.date,
+          frequencyMonths: base.frequencyMonths,
+          instalmentIndex: null,
+          totalMonths: null,
+          skipped: false,
+          overridden: false,
+          projected: rem.renewalDate > todayIso(),
+          hasEndDate: base.endDate !== null,
+          hasCancelReminder: true,
+          cancelReminderDue: rem.isDue,
+        },
+        { scope: "forward", openReminder: true },
+      );
+    },
+    [data, dashboard, openEdit],
+  );
+
   const menuHandlers = useMemo<EntryContextMenuHandlers>(
     () => ({
       onEdit: (occ) => openEdit(occ),
       onEditThisPeriod: (occ) => openEdit(occ, { scope: "this_period", focusAmount: true }),
       onEditForward: (occ) => openEdit(occ, { scope: "forward", focusAmount: true }),
+      onEditCancelReminder: (occ) =>
+        openEdit(occ, { scope: "forward", openReminder: true }),
       onDuplicate: (occ) => openDuplicateEntry(occ),
       onSaveAsTemplate: (occ) => openSaveEntryAsTemplate(occ),
       onToggleSkip: (occ, skipped) => void handleToggleSkip(occ, skipped),
@@ -624,6 +797,10 @@ function KagenAppInner() {
         }}
         onOpenAdd={openAdd}
         onEditOccurrence={(occ) => openEdit(occ)}
+        onMarkReminderCancelled={(rem) => void handleMarkReminderCancelled(rem)}
+        onSnoozeReminder={(rem, mode) => void handleSnoozeReminder(rem, mode)}
+        onDismissReminder={(rem) => void handleDismissReminder(rem)}
+        onEditReminderEntry={handleEditReminderEntry}
         menuHandlers={menuHandlers}
       />
     ) : view === "entries" ? (
@@ -709,6 +886,46 @@ function KagenAppInner() {
         syncing={syncing}
         connectingDrive={connectingDrive}
         lastSyncedAtMs={lastSyncedAtMs}
+        osRemindersEnabled={osRemindersEnabled}
+        osReminderStatus={osReminderStatus}
+        osPermissionGranted={osPermissionGranted}
+        onToggleOsReminders={(enabled) => {
+          saveOsRemindersEnabled(enabled);
+          setOsRemindersEnabled(enabled);
+        }}
+        onRequestAndroidNotificationPermission={async () => {
+          try {
+            const granted = await requestAndroidNotificationPermission();
+            setOsPermissionGranted(granted);
+            if (granted) {
+              await runReminderOsSync(false);
+              notify({ tone: "success", title: "Notifications Enabled" });
+            } else {
+              notify({
+                tone: "info",
+                title: "Notifications Permission Denied",
+              });
+            }
+          } catch (err) {
+            notify({
+              tone: "error",
+              title: "Could Not Enable Notifications",
+              message: String(err),
+            });
+          }
+        }}
+        onSendTestNotification={async () => {
+          try {
+            const msg = await sendTestOsNotification(runtime.platform);
+            notify({ tone: "success", title: "Test Notification Sent", message: msg });
+          } catch (err) {
+            notify({
+              tone: "error",
+              title: "Test Notification Failed",
+              message: String(err),
+            });
+          }
+        }}
         onUpdateStartDay={async (day, scope: StartDayScope) => {
           try {
             const next = await kagenAdapter.applyDefaultStartDay(todayIso(), day, scope);
@@ -1114,7 +1331,7 @@ function KagenAppInner() {
         <EntryModal
           key={
             editingOcc
-              ? `${editingOcc.entryId}-${editingOcc.periodId}-${editingOcc.date}-${modalInitialScope ?? "auto"}-${modalInitialConfirmDelete ? "del" : "edit"}`
+              ? `${editingOcc.entryId}-${editingOcc.periodId}-${editingOcc.date}-${modalInitialScope ?? "auto"}-${modalInitialConfirmDelete ? "del" : "edit"}-${modalInitialOpenReminder ? "rem" : "std"}`
               : modalInitialDraft
                 ? `new-draft-${modalDraftNonce}`
                 : modalInitialTemplate
@@ -1137,6 +1354,7 @@ function KagenAppInner() {
           initialScope={modalInitialScope}
           focusAmount={modalFocusAmount}
           initialConfirmDelete={modalInitialConfirmDelete}
+          initialOpenReminder={modalInitialOpenReminder}
           onClose={() => setModalOpen(false)}
           onDuplicateCurrent={editingOcc ? () => openDuplicateEntry(editingOcc) : undefined}
           onSaveCurrentAsTemplate={
@@ -1145,6 +1363,9 @@ function KagenAppInner() {
           onCreate={async (entry) => {
             const next = await kagenAdapter.upsertEntry(entry);
             await commitData(next);
+            if (entry.cancelReminder && runtime?.platform === "android") {
+              void runReminderOsSync(true);
+            }
             notify({
               tone: "success",
               title: "Entry Added",
@@ -1154,13 +1375,25 @@ function KagenAppInner() {
           onUpdateOneTime={async (entry) => {
             const next = await kagenAdapter.upsertEntry(entry);
             await commitData(next);
+            if (entry.cancelReminder && runtime?.platform === "android") {
+              void runReminderOsSync(true);
+            }
             notify({
               tone: "success",
               title: "Entry Updated",
               message: entry.subtitle ? `${entry.name} · ${entry.subtitle}` : entry.name,
             });
           }}
-          onApplyScopeEdit={handleApplyScopeEdit}
+          onApplyScopeEdit={async (scope, occ, overridePatch, forwardPatch, detailsOnly) => {
+            await handleApplyScopeEdit(scope, occ, overridePatch, forwardPatch, detailsOnly);
+            if (
+              scope === "forward" &&
+              forwardPatch.cancelReminder &&
+              runtime?.platform === "android"
+            ) {
+              void runReminderOsSync(true);
+            }
+          }}
           onToggleSkip={handleToggleSkip}
           onClearOverride={handleResetOverride}
           onDelete={async (entryId) => {

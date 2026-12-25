@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
+  CancelReminder,
   Category,
   DashboardPayload,
   Entry,
@@ -10,7 +11,9 @@ import type {
   KagenData,
   NudgePeriodMode,
   OverridePatch,
+  ReminderOsStatus,
   SettingsPatch,
+  SnoozeMode,
   SpikeInfo,
   StartDayScope,
   SyncResult,
@@ -200,5 +203,62 @@ export const kagenAdapter = {
 
   resetAllData(): Promise<KagenData> {
     return invoke<KagenData>("reset_all_data");
+  },
+
+  setCancelReminder(
+    entryId: string,
+    reminder: CancelReminder | null,
+  ): Promise<KagenData> {
+    return invoke<KagenData>("set_cancel_reminder", { entryId, reminder });
+  },
+
+  markSubscriptionCancelled(
+    entryId: string,
+    renewalDate: string,
+  ): Promise<KagenData> {
+    return invoke<KagenData>("mark_subscription_cancelled", {
+      entryId,
+      renewalDate,
+    });
+  },
+
+  snoozeCancelReminder(
+    entryId: string,
+    mode: SnoozeMode,
+    todayStr: string,
+  ): Promise<KagenData> {
+    return invoke<KagenData>("snooze_cancel_reminder", {
+      entryId,
+      mode,
+      todayStr,
+    });
+  },
+
+  dismissCancelReminder(entryId: string): Promise<KagenData> {
+    return invoke<KagenData>("dismiss_cancel_reminder", { entryId });
+  },
+
+  syncReminderNotifications(
+    enabled: boolean,
+    todayStr: string,
+  ): Promise<ReminderOsStatus> {
+    return invoke<ReminderOsStatus>("sync_reminder_notifications", {
+      enabled,
+      todayStr,
+    });
+  },
+
+  getReminderNotificationStatus(
+    enabled: boolean,
+    todayStr: string,
+  ): Promise<ReminderOsStatus> {
+    return invoke<ReminderOsStatus>("get_reminder_notification_status", {
+      enabled,
+      todayStr,
+    });
+  },
+
+  sendTestReminderNotification(): Promise<string> {
+    return invoke<string>("send_test_reminder_notification");
   },
 };

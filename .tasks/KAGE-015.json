@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-015",
+  "aliases": [],
+  "title": "Subscription Cancel Reminders",
+  "description": "## Goal\n\nIn case the user wants to cancel a subscription, e.g. x days before next renewal, or x days before the nth renewal, something along these lines.\n\n## Behavior\n\n## Out of Scope\n",
+  "type": "feature",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 11000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "958ade13-6f44-4905-ab25-591e3e8cf5aa",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25)\n\n1. **Notification Delivery (Option C — In-App + Background Scheduled OS Notifications)**:\n   - **In-app**: Overview due-reminder alert banner + conditional **Reminders** segment in **Overview › Radar** (shown only when at least one reminder exists) + subtle indicator on **Entries**.\n   - **Background OS notifications**: Schedule native OS notifications so reminders fire even when Kagen is closed across both **Windows** and **Android** (requires platform-specific background scheduling and notification permissions).\n2. **Trigger Modes**: Support **X days before the Nth upcoming renewal** (default Next, showing exact dates e.g. `5d before 3rd renewal · Mar 18`) anchored to that exact renewal date so it never drifts forward, plus an optional **Custom Date** mode.\n3. **Due Reminder Actions**: Support **Mark Cancelled** (sets `end_date` to the day before that renewal and clears the reminder, leaving past periods untouched), **Snooze** (`+1d` / `+2d` / Next Renewal), and **Keep Sub** (dismiss).\n\n**Current state**: `Entry` (`core/src/model.rs`) supports `end_date` on recurring rules, and `OverviewView` has a top alert banner slot + **Radar** (`Upcoming` / `Renewals` / `Instalments`, where `Renewals` filters `frequency_months >= 2`). `src-tauri/Cargo.toml` currently has no notification plugin or background scheduler.\n\n**Assumed, not discussed**: Store an optional `cancel_reminder` object (`#[serde(default)]`) on `Entry` in `kagen-core` containing anchored `target_renewal_date`, `lead_days` (or explicit `remind_on_date`), `snoozed_until`, and optional `note` so reminders sync cleanly across Windows & Android via `kagen-data.json`. Works on all recurring entries (including monthly). Configurable inside **Edit Entry** / **Add Entry** (Recurring block) and via the right-click context menu (`Set Cancel Reminder…`). On **Edit Forward**, carry a pending reminder forward to the successor version if the split occurs before its target date.\n\n**Effort (`xl`)**: Add `cancel_reminder` model & projection logic in `kagen-core`, Overview banner + Radar/Entries UI + EntryModal & context menu configuration, and cross-platform background scheduled OS notification plumbing on Windows & Android (permissions, scheduling, rescheduling on sync/edits/snooze/dismiss/cancel, and tests).",
+      "created_at": "2026-12-25T19:37:01Z",
+      "updated_at": "2026-12-25T19:37:01Z"
+    },
+    {
+      "id": "71614ca3-0725-4b8a-a856-3fc78cf704ed",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-25)\n\n- **Changes**:\n  - **Domain Core (`kagen-core`)**: Added optional synced `cancelReminder` on `Entry` (`model.rs`), new `reminders.rs` module (`upcoming_renewal_dates`, `resolve_reminder_dates`, `compute_reminders`, `set_cancel_reminder`, `mark_subscription_cancelled`, `snooze_cancel_reminder`, `dismiss_cancel_reminder`), Edit Forward reminder carryover when anchored at/after split (`periods.rs`), `hasCancelReminder`/`cancelReminderDue` on `OccurrenceView` and `reminders` on `RadarView` (`projections.rs`), plus 5 integration tests.\n  - **Desktop & Mobile OS Backend (`src-tauri`)**: Added `tauri-plugin-notification = \"2\"`, `chrono`, and Windows-only `tauri-winrt-notification = \"0.7\"`, `\"notification:default\"` capability, `reminders_os.rs` (Windows Task Scheduler XML registration `\\Kagen\\SubscriptionReminders`, HKCU AppUserModelId registration with PowerShell fallback, dedup ledger `kagen-reminder-notified.json`, headless `--check-reminders` path exiting before WebView2, plus 3 unit tests), and 7 Tauri commands (`set_cancel_reminder`, `mark_subscription_cancelled`, `snooze_cancel_reminder`, `dismiss_cancel_reminder`, `sync_reminder_notifications`, `get_reminder_notification_status`, `send_test_reminder_notification`).\n  - **UI (`kagen/src`)**: Added `reminderHelpers.ts` + tests, `reminderNotifications.ts` (Windows Task Scheduler sync + Android `Schedule.at` Doze-safe notifications & channel management), collapsible **Cancel Reminder** panel in `EntryModal.tsx` (Before Renewal / Custom Date, quick chips, Target Renewal picker, optional note, live preview), right-click **Set/Edit Cancel Reminder…** action in `entryContextMenu.tsx`, **Overview** due banner (**Mark Cancelled**, **+1d**, **+2d**, **Next Renewal**, **Keep Sub**) + conditional **Radar › Reminders** segment, subtle **Cancel Due** / **Cancel Alert** pills in `EntriesView.tsx`, and **Settings › Cancel Reminder Notifications** panel. Updated `FEATURES.md` and bumped version to `0.0.26`.\n- **Verification**: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (40/40 `kagen-core`, 3/3 `kagen_lib`), `npm run check` (`tsc -b`, `eslint --max-warnings 0`, 39/39 Vitest), `npm run build` (harmless Vite >500 kB chunk notice), and headless `kagen.exe --check-reminders --data-dir <temp>` exited 0 with no GUI window. Linked manual check `Cancel Reminder OS Notifications (Windows & Android)` for live Windows Task Scheduler & Android device verification.\n- **Decided autonomously**: Used a Windows Task Scheduler daily 09:00 + logon (`PT1M`) job calling `Kagen.exe --check-reminders` (since `tauri-plugin-notification` does not schedule when a Windows desktop process is closed), paired with a best-effort `HKCU` AUMID registration (falling back to `POWERSHELL_APP_ID`). On Android, used `Schedule.at(..., false, true)` so Doze mode delivers scheduled alerts even while closed, firing already-due unnotified reminders 10s ahead. Kept the `osRemindersEnabled` toggle device-local in `localStorage`.",
+      "created_at": "2026-12-25T20:20:52Z",
+      "updated_at": "2026-12-25T20:20:52Z"
+    }
+  ],
+  "effort": "xl",
+  "template": "feature",
+  "review_since": "2026-12-25T20:20:52Z",
+  "changelog_entry": "**Subscription Cancel Reminders** - Set cancel reminders X days before a specific upcoming renewal or on a custom date, act on due reminders directly from Overview (Mark Cancelled, Snooze +1d/+2d/Next Renewal, or Keep Sub), see alerts in Radar and Entries, and receive background OS notifications on Windows and Android even when Kagen is closed.",
+  "changelog_icon": "bell",
+  "created_at": "2026-12-25T13:04:08Z",
+  "updated_at": "2026-12-25T20:20:52Z",
+  "closed_at": null
+}

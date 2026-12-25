@@ -6,6 +6,7 @@ use crate::model::{
 use crate::periods::{
     PeriodBounds, expand_entry_occurrences, period_by_id, period_for_date, shift_period,
 };
+use crate::reminders::{CancelReminderView, compute_reminders};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
@@ -40,6 +41,10 @@ pub struct OccurrenceView {
     pub overridden: bool,
     pub projected: bool,
     pub has_end_date: bool,
+    #[serde(default)]
+    pub has_cancel_reminder: bool,
+    #[serde(default)]
+    pub cancel_reminder_due: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,6 +98,8 @@ pub struct RadarView {
     pub upcoming: Vec<OccurrenceView>,
     pub renewals: Vec<OccurrenceView>,
     pub ending_instalments: Vec<OccurrenceView>,
+    #[serde(default)]
+    pub reminders: Vec<CancelReminderView>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -149,6 +156,11 @@ pub fn resolve_period_occurrences(
         return Vec::new();
     };
     let overrides = override_map(data);
+    let reminder_map: HashMap<String, bool> = compute_reminders(data, today_str)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|r| (r.entry_id, r.is_due))
+        .collect();
     let mut rows = Vec::new();
 
     for entry in &data.entries {
@@ -194,6 +206,8 @@ pub fn resolve_period_occurrences(
                 skipped: ov.is_some_and(|o| o.skipped),
                 overridden: ov.is_some(),
                 has_end_date: entry.end_date.is_some(),
+                has_cancel_reminder: reminder_map.contains_key(&entry.id),
+                cancel_reminder_due: reminder_map.get(&entry.id).copied().unwrap_or(false),
             });
         }
     }
@@ -450,6 +464,11 @@ pub fn compute_radar(
     let today = LocalDate::parse(today_str)?;
     let horizon = today.add_months_clamped(13);
     let overrides = override_map(data);
+    let reminders = compute_reminders(data, today_str)?;
+    let reminder_map: HashMap<String, bool> = reminders
+        .iter()
+        .map(|r| (r.entry_id.clone(), r.is_due))
+        .collect();
     let min_freq = data.settings.renewals_min_frequency.max(2);
     let mut renewals = Vec::new();
     let mut ending_instalments = Vec::new();
@@ -496,6 +515,8 @@ pub fn compute_radar(
                     overridden: ov.is_some(),
                     projected: true,
                     has_end_date: entry.end_date.is_some(),
+                    has_cancel_reminder: reminder_map.contains_key(&entry.id),
+                    cancel_reminder_due: reminder_map.get(&entry.id).copied().unwrap_or(false),
                 });
                 break;
             }
@@ -531,6 +552,8 @@ pub fn compute_radar(
                     overridden: false,
                     projected: next_occ.date.as_str() > today_str,
                     has_end_date: true,
+                    has_cancel_reminder: false,
+                    cancel_reminder_due: false,
                 });
             }
         }
@@ -544,6 +567,7 @@ pub fn compute_radar(
         upcoming,
         renewals,
         ending_instalments,
+        reminders,
     })
 }
 

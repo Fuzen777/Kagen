@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useContextMenu } from "@fuzen/ui/react";
-import { ArrowUpDown, Layers, List, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { ArrowUpDown, Bell, Layers, List, Plus, Search, SlidersHorizontal } from "lucide-react";
 import type { Category, OccurrenceView, PeriodSummary } from "../types.ts";
 import { exactMoneyTooltip, fmtMoney } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
@@ -155,6 +155,30 @@ export function EntriesView({
                   {e.frequencyMonths && e.frequencyMonths > 1
                     ? `Every ${e.frequencyMonths} mo`
                     : "Monthly"}
+                </span>
+              )}
+              {e.schedule === "recurring" && !e.skipped && e.hasCancelReminder && (
+                <span
+                  data-tooltip={
+                    e.cancelReminderDue
+                      ? "Cancel Reminder Due"
+                      : "Cancel Reminder Scheduled"
+                  }
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium"
+                  style={
+                    e.cancelReminderDue
+                      ? {
+                          backgroundColor: "var(--kg-amber-soft)",
+                          color: "var(--kg-amber)",
+                        }
+                      : {
+                          backgroundColor: "var(--kg-sig-soft)",
+                          color: "var(--kg-sig-text)",
+                        }
+                  }
+                >
+                  <Bell size={10} />
+                  <span>{e.cancelReminderDue ? "Cancel Due" : "Cancel Alert"}</span>
                 </span>
               )}
             </div>
