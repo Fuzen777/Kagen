@@ -39,6 +39,11 @@ import type {
   UiStatePatch,
 } from "./types.ts";
 import type { EntryContextMenuHandlers } from "./entryContextMenu.tsx";
+import {
+  buildDuplicateDraft,
+  buildTemplateDraftFromEntry,
+  type EntryDraft,
+} from "./entryDraft.ts";
 import { ToastProvider, useToast } from "./components/Toast.tsx";
 import { PeriodBar } from "./components/PeriodBar.tsx";
 import { OverviewView } from "./components/OverviewView.tsx";
@@ -69,9 +74,12 @@ function KagenAppInner() {
   const [modalFocusAmount, setModalFocusAmount] = useState(false);
   const [modalInitialConfirmDelete, setModalInitialConfirmDelete] = useState(false);
   const [modalInitialTemplate, setModalInitialTemplate] = useState<Template | null>(null);
+  const [modalInitialDraft, setModalInitialDraft] = useState<EntryDraft | null>(null);
+  const [modalDraftNonce, setModalDraftNonce] = useState(0);
   const [tplModalOpen, setTplModalOpen] = useState(false);
   const [tplModalMode, setTplModalMode] = useState<"create" | "edit">("create");
   const [tplModalDraft, setTplModalDraft] = useState<Partial<Template> | null>(null);
+  const [tplDraftNonce, setTplDraftNonce] = useState(0);
   const [nudgeOpen, setNudgeOpen] = useState(false);
   const [nudgeDraft, setNudgeDraft] = useState("");
   const [nudgeMode, setNudgeMode] = useState<NudgePeriodMode>("shift_full_period");
@@ -334,6 +342,7 @@ function KagenAppInner() {
   const openAdd = () => {
     setEditingOcc(null);
     setModalInitialTemplate(null);
+    setModalInitialDraft(null);
     setModalInitialScope(undefined);
     setModalFocusAmount(false);
     setModalInitialConfirmDelete(false);
@@ -343,6 +352,7 @@ function KagenAppInner() {
   const openUseTemplate = useCallback((tpl: Template) => {
     setEditingOcc(null);
     setModalInitialTemplate(tpl);
+    setModalInitialDraft(null);
     setModalInitialScope(undefined);
     setModalFocusAmount(false);
     setModalInitialConfirmDelete(false);
@@ -356,12 +366,49 @@ function KagenAppInner() {
     ) => {
       setEditingOcc(occ);
       setModalInitialTemplate(null);
+      setModalInitialDraft(null);
       setModalInitialScope(opts?.scope);
       setModalFocusAmount(opts?.focusAmount ?? false);
       setModalInitialConfirmDelete(opts?.confirmDelete ?? false);
       setModalOpen(true);
     },
     [],
+  );
+
+  const openDuplicateEntry = useCallback(
+    (occ: OccurrenceView) => {
+      if (!dashboard) return;
+      const base = data?.entries.find((e) => e.id === occ.entryId) ?? null;
+      const draft = buildDuplicateDraft(
+        occ,
+        base,
+        todayIso(),
+        dashboard.summary.start,
+        dashboard.summary.end,
+      );
+      setEditingOcc(null);
+      setModalInitialTemplate(null);
+      setModalInitialDraft(draft);
+      setModalDraftNonce((n) => n + 1);
+      setModalInitialScope(undefined);
+      setModalFocusAmount(Boolean(draft.name.trim()));
+      setModalInitialConfirmDelete(false);
+      setModalOpen(true);
+    },
+    [dashboard, data?.entries],
+  );
+
+  const openSaveEntryAsTemplate = useCallback(
+    (occ: OccurrenceView) => {
+      const base = data?.entries.find((e) => e.id === occ.entryId) ?? null;
+      const draft = buildTemplateDraftFromEntry(occ, base);
+      setModalOpen(false);
+      setTplModalMode("create");
+      setTplModalDraft(draft);
+      setTplDraftNonce((n) => n + 1);
+      setTplModalOpen(true);
+    },
+    [data?.entries],
   );
 
   const handleSignIn = useCallback(async () => {
@@ -424,11 +471,13 @@ function KagenAppInner() {
       onEdit: (occ) => openEdit(occ),
       onEditThisPeriod: (occ) => openEdit(occ, { scope: "this_period", focusAmount: true }),
       onEditForward: (occ) => openEdit(occ, { scope: "forward", focusAmount: true }),
+      onDuplicate: (occ) => openDuplicateEntry(occ),
+      onSaveAsTemplate: (occ) => openSaveEntryAsTemplate(occ),
       onToggleSkip: (occ, skipped) => void handleToggleSkip(occ, skipped),
       onResetOverride: (occ) => void handleResetOverride(occ),
       onDelete: (occ) => openEdit(occ, { confirmDelete: true }),
     }),
-    [openEdit, handleToggleSkip, handleResetOverride],
+    [openEdit, openDuplicateEntry, openSaveEntryAsTemplate, handleToggleSkip, handleResetOverride],
   );
 
   const handleSelectHistoryVersion = useCallback(
@@ -1066,9 +1115,11 @@ function KagenAppInner() {
           key={
             editingOcc
               ? `${editingOcc.entryId}-${editingOcc.periodId}-${editingOcc.date}-${modalInitialScope ?? "auto"}-${modalInitialConfirmDelete ? "del" : "edit"}`
-              : modalInitialTemplate
-                ? `new-tpl-${modalInitialTemplate.id}`
-                : "new"
+              : modalInitialDraft
+                ? `new-draft-${modalDraftNonce}`
+                : modalInitialTemplate
+                  ? `new-tpl-${modalInitialTemplate.id}`
+                  : "new"
           }
           open={modalOpen}
           currency={data.settings.currency}
@@ -1081,10 +1132,15 @@ function KagenAppInner() {
           editingBaseEntry={editingBaseEntry}
           seriesEntries={editingSeriesEntries}
           initialTemplate={modalInitialTemplate}
+          initialDraft={modalInitialDraft}
           initialScope={modalInitialScope}
           focusAmount={modalFocusAmount}
           initialConfirmDelete={modalInitialConfirmDelete}
           onClose={() => setModalOpen(false)}
+          onDuplicateCurrent={editingOcc ? () => openDuplicateEntry(editingOcc) : undefined}
+          onSaveCurrentAsTemplate={
+            editingOcc ? () => openSaveEntryAsTemplate(editingOcc) : undefined
+          }
           onCreate={async (entry) => {
             const next = await kagenAdapter.upsertEntry(entry);
             await commitData(next);
@@ -1123,7 +1179,7 @@ function KagenAppInner() {
       {/* Template Create / Edit Modal */}
       {data && tplModalOpen && (
         <TemplateEditorModal
-          key={`${tplModalMode}-${tplModalDraft?.id ?? "new"}`}
+          key={`${tplModalMode}-${tplModalDraft?.id ?? `new-${tplDraftNonce}`}`}
           open={tplModalOpen}
           mode={tplModalMode}
           initialTemplate={tplModalDraft}

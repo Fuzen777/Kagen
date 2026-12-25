@@ -1,11 +1,13 @@
 import type { ReactContextMenuEntry } from "@fuzen/ui/react";
-import { ArrowRight, Ban, Calendar, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowRight, Ban, BookmarkPlus, Calendar, Copy, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import type { OccurrenceView } from "./types.ts";
 
 export interface EntryContextMenuHandlers {
   onEdit: (occ: OccurrenceView) => void;
   onEditThisPeriod: (occ: OccurrenceView) => void;
   onEditForward: (occ: OccurrenceView) => void;
+  onDuplicate: (occ: OccurrenceView) => void;
+  onSaveAsTemplate: (occ: OccurrenceView) => void;
   onToggleSkip: (occ: OccurrenceView, skipped: boolean) => void;
   onResetOverride: (occ: OccurrenceView) => void;
   onDelete: (occ: OccurrenceView) => void;
@@ -27,6 +29,18 @@ export function buildEntryContextMenu(
         label: "Edit Entry…",
         icon: <Pencil size={15} />,
         onSelect: () => handlers.onEdit(occ),
+      },
+      {
+        id: "duplicate",
+        label: "Duplicate & Edit…",
+        icon: <Copy size={15} />,
+        onSelect: () => handlers.onDuplicate(occ),
+      },
+      {
+        id: "save-template",
+        label: "Save as Template…",
+        icon: <BookmarkPlus size={15} />,
+        onSelect: () => handlers.onSaveAsTemplate(occ),
       },
       { type: "separator", id: "sep-del" },
       {
@@ -78,6 +92,18 @@ export function buildEntryContextMenu(
       label: "Edit Entry…",
       icon: <Pencil size={15} />,
       onSelect: () => handlers.onEdit(occ),
+    },
+    {
+      id: "duplicate",
+      label: "Duplicate & Edit…",
+      icon: <Copy size={15} />,
+      onSelect: () => handlers.onDuplicate(occ),
+    },
+    {
+      id: "save-template",
+      label: "Save as Template…",
+      icon: <BookmarkPlus size={15} />,
+      onSelect: () => handlers.onSaveAsTemplate(occ),
     },
     { type: "separator", id: "sep-del" },
     {

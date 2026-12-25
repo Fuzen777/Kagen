@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, RotateCcw, Trash2, X } from "lucide-react";
+import { BookmarkPlus, ChevronRight, Copy, RotateCcw, Trash2, X } from "lucide-react";
 import type {
   Category,
   Entry,
@@ -10,6 +10,7 @@ import type {
   OverridePatch,
   Template,
 } from "../types.ts";
+import type { EntryDraft } from "../entryDraft.ts";
 import { evaluateAmountExpression } from "../amountMath.ts";
 import { exactMoneyTooltip, fmtMoney, minorToInput, todayIso } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
@@ -35,10 +36,13 @@ interface Props {
   editingBaseEntry: Entry | null;
   seriesEntries: Entry[];
   initialTemplate?: Template | null;
+  initialDraft?: EntryDraft | null;
   initialScope?: EditScope;
   focusAmount?: boolean;
   initialConfirmDelete?: boolean;
   onClose: () => void;
+  onDuplicateCurrent?: () => void;
+  onSaveCurrentAsTemplate?: () => void;
   onCreate: (entry: Entry) => Promise<void>;
   onUpdateOneTime: (entry: Entry) => Promise<void>;
   onApplyScopeEdit: (
@@ -66,10 +70,13 @@ export function EntryModal({
   editingBaseEntry,
   seriesEntries,
   initialTemplate = null,
+  initialDraft = null,
   initialScope,
   focusAmount = false,
   initialConfirmDelete = false,
   onClose,
+  onDuplicateCurrent,
+  onSaveCurrentAsTemplate,
   onCreate,
   onUpdateOneTime,
   onApplyScopeEdit,
@@ -92,6 +99,12 @@ export function EntryModal({
   const initialSeriesTotalMonths =
     (editingBaseEntry?.instalmentOffset ?? 0) + (editingBaseEntry?.totalMonths ?? 4);
 
+  const initialValidDraftCategory =
+    initialDraft?.categoryId &&
+    activeCategories.some((c) => c.id === initialDraft.categoryId)
+      ? initialDraft.categoryId
+      : defaultCat;
+
   const initialValidTplCategory =
     initialTemplate?.categoryId &&
     activeCategories.some((c) => c.id === initialTemplate.categoryId)
@@ -99,49 +112,70 @@ export function EntryModal({
       : defaultCat;
 
   const [kind, setKind] = useState<EntryKind>(
-    editingOccurrence?.kind ?? initialTemplate?.kind ?? "expense",
+    editingOccurrence?.kind ?? initialDraft?.kind ?? initialTemplate?.kind ?? "expense",
   );
   const [schedule, setSchedule] = useState<EntrySchedule>(
-    editingOccurrence?.schedule ?? initialTemplate?.schedule ?? "one_time",
+    editingOccurrence?.schedule ??
+      initialDraft?.schedule ??
+      initialTemplate?.schedule ??
+      "one_time",
   );
   const [scope, setScope] = useState<EditScope>(
     initialScope ?? (editingOccurrence?.overridden ? "this_period" : "forward"),
   );
-  const [name, setName] = useState(editingOccurrence?.name ?? initialTemplate?.name ?? "");
+  const [name, setName] = useState(
+    editingOccurrence?.name ?? initialDraft?.name ?? initialTemplate?.name ?? "",
+  );
   const [subtitle, setSubtitle] = useState(
-    editingOccurrence?.subtitle ?? initialTemplate?.subtitle ?? "",
+    editingOccurrence?.subtitle ??
+      initialDraft?.subtitle ??
+      initialTemplate?.subtitle ??
+      "",
   );
   const [amount, setAmount] = useState(
     editingOccurrence
       ? minorToInput(editingOccurrence.amountMinor, wholeUnitsOnly)
-      : initialTemplate?.amountMinor !== undefined &&
-          initialTemplate?.amountMinor !== null &&
-          initialTemplate.amountMinor > 0
-        ? minorToInput(initialTemplate.amountMinor, wholeUnitsOnly)
-        : "",
+      : initialDraft
+        ? initialDraft.amountMinor > 0
+          ? minorToInput(initialDraft.amountMinor, wholeUnitsOnly)
+          : ""
+        : initialTemplate?.amountMinor !== undefined &&
+            initialTemplate?.amountMinor !== null &&
+            initialTemplate.amountMinor > 0
+          ? minorToInput(initialTemplate.amountMinor, wholeUnitsOnly)
+          : "",
   );
-  const [date, setDate] = useState(editingOccurrence?.date ?? todayIso());
+  const [date, setDate] = useState(
+    editingOccurrence?.date ?? initialDraft?.date ?? todayIso(),
+  );
   const [categoryId, setCategoryId] = useState(
-    editingOccurrence?.categoryId ?? initialValidTplCategory,
+    editingOccurrence?.categoryId ??
+      (initialDraft ? initialValidDraftCategory : initialValidTplCategory),
   );
   const [frequencyMonths, setFrequencyMonths] = useState(
     editingBaseEntry?.frequencyMonths
       ? String(editingBaseEntry.frequencyMonths)
-      : initialTemplate?.schedule === "recurring"
-        ? initialTemplate.frequencyMonths
-          ? String(initialTemplate.frequencyMonths)
-          : ""
-        : "1",
+      : initialDraft?.schedule === "recurring"
+        ? String(initialDraft.frequencyMonths ?? 1)
+        : initialTemplate?.schedule === "recurring"
+          ? initialTemplate.frequencyMonths
+            ? String(initialTemplate.frequencyMonths)
+            : ""
+          : "1",
   );
-  const [endDate, setEndDate] = useState(editingBaseEntry?.endDate ?? "");
+  const [endDate, setEndDate] = useState(
+    editingBaseEntry?.endDate ?? initialDraft?.endDate ?? "",
+  );
   const [totalMonths, setTotalMonths] = useState(
     editingBaseEntry
       ? String(initialSeriesTotalMonths)
-      : initialTemplate?.schedule === "instalment"
-        ? initialTemplate.totalMonths
-          ? String(initialTemplate.totalMonths)
-          : ""
-        : String(initialSeriesTotalMonths),
+      : initialDraft?.schedule === "instalment"
+        ? String(initialDraft.totalMonths ?? 4)
+        : initialTemplate?.schedule === "instalment"
+          ? initialTemplate.totalMonths
+            ? String(initialTemplate.totalMonths)
+            : ""
+          : String(initialSeriesTotalMonths),
   );
   const [historyOpen, setHistoryOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(initialConfirmDelete);
@@ -155,7 +189,9 @@ export function EntryModal({
   const lastExpenseCatRef = useRef<string>(
     editingOccurrence?.kind === "expense" && editingOccurrence.categoryId !== incomeCatId
       ? editingOccurrence.categoryId
-      : resolveFallbackExpenseCategoryId(activeCategories, incomeCatId),
+      : initialDraft?.kind === "expense" && initialDraft.categoryId !== incomeCatId
+        ? initialDraft.categoryId
+        : resolveFallbackExpenseCategoryId(activeCategories, incomeCatId),
   );
 
   useEffect(() => {
@@ -348,19 +384,43 @@ export function EntryModal({
         <div className="flex items-center justify-between border-b border-[var(--kg-border)] px-4 py-3">
           <div>
             <h2 className="text-sm font-semibold text-[var(--kg-text-1)]">
-              {isEditing ? "Edit Entry" : "Add Entry"}
+              {isEditing ? "Edit Entry" : initialDraft ? "Duplicate Entry" : "Add Entry"}
             </h2>
             <p className="text-xs text-[var(--kg-text-3)]">{activePeriodLabel}</p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            data-tooltip="Close"
-            aria-label="Close"
-            className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-          >
-            <X size={16} />
-          </button>
+          <div className="flex items-center gap-1">
+            {isEditing && onDuplicateCurrent && (
+              <button
+                type="button"
+                onClick={onDuplicateCurrent}
+                data-tooltip="Duplicate & Edit"
+                aria-label="Duplicate & Edit"
+                className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+              >
+                <Copy size={15} />
+              </button>
+            )}
+            {isEditing && onSaveCurrentAsTemplate && (
+              <button
+                type="button"
+                onClick={onSaveCurrentAsTemplate}
+                data-tooltip="Save as Template"
+                aria-label="Save as Template"
+                className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+              >
+                <BookmarkPlus size={15} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              data-tooltip="Close"
+              aria-label="Close"
+              className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+            >
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 p-4 text-xs">
