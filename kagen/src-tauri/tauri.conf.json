@@ -36,5 +36,15 @@
     ],
     "publisher": "Fuzen777",
     "shortDescription": "Paycheck-to-paycheck budgeting app (Phase 0 spike)."
+  },
+  "plugins": {
+    "deep-link": {
+      "mobile": [
+        {
+          "scheme": ["com.googleusercontent.apps.232884637534-9psql07gsco5894mleqqmg2nbftv1510"],
+          "appLink": false
+        }
+      ]
+    }
   }
 }

@@ -137,7 +137,7 @@ export default function App() {
     } catch (err: unknown) {
       pushLog(`Sign-in failed: ${String(err)}`, "error");
     } finally {
-      if (info.platform === "desktop") setBusyAction(null);
+      setBusyAction(null);
     }
   };
 
