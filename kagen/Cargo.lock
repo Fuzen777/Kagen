@@ -1815,7 +1815,7 @@ dependencies = [
 
 [[package]]
 name = "kagen"
-version = "0.0.10"
+version = "0.0.11"
 dependencies = [
  "kagen-core",
  "reqwest 0.12.28",
@@ -1832,7 +1832,7 @@ dependencies = [
 
 [[package]]
 name = "kagen-core"
-version = "0.0.10"
+version = "0.0.11"
 dependencies = [
  "serde",
  "serde_json",

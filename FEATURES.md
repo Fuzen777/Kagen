@@ -11,7 +11,7 @@
 - **Hover- & Caret-Aware Amount Input**: Every money field supports `ArrowUp`/`ArrowDown` stepping (Unit `±1` / Decimal `±0.01`, `Shift ×10`, `Ctrl ×100`) and mouse-wheel stepping both when focused and when hovered, accepting `.` and `,` separators while keeping the cursor in the same zone. Blank or whole-number inputs step strictly on whole units without appending `.00`.
 - **Custom Right-Click Entry Menus**: Replaces the default browser right-click menu (while preserving Cut/Copy/Paste in text inputs) with shared `@fuzen/ui` entry menus across **Entries** and **Overview › Radar** (*Skip/Unskip This Period*, *Edit This Period Only…*, *Edit From This Period Onward…*, *Reset Period Override*, and *Delete*).
 - **Templates**: Reusable entry presets selectable inside Quick-Add and managed from Settings.
-- **Custom Categories**: Add, edit, reorder, and archive categories using a curated monochrome Lucide icon picker.
+- **Custom Categories**: Add, inline-rename, drag-and-drop reorder (mouse, touch, and keyboard), and archive categories using a searchable visual icon picker (`48` curated monochrome Lucide icons via shared `@fuzen/ui`).
 
 ## Views & Insights
 

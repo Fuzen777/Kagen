@@ -1,14 +1,36 @@
 import { useRef, useState } from "react";
 import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { IconPickerPopover } from "@fuzen/ui/react";
+import {
   Archive,
-  ArrowDown,
-  ArrowUp,
+  ArchiveRestore,
+  Check,
   Cloud,
   Download,
+  GripVertical,
+  Pencil,
   Plus,
   RefreshCw,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import type {
   Category,
@@ -20,7 +42,7 @@ import type {
   Template,
 } from "../types.ts";
 import { fmtMoney, inputToMinor, minorToInput } from "../format.ts";
-import { CATEGORY_ICON_KEYS, CategoryIcon } from "../icons.tsx";
+import { CATEGORY_ICON_OPTIONS, CategoryIcon } from "../icons.tsx";
 import { AmountInput } from "./AmountInput.tsx";
 
 interface Props {
@@ -41,6 +63,149 @@ interface Props {
   onExportBackup: () => Promise<void>;
   onImportBackup: (json: string) => Promise<void>;
   onResetAll: () => Promise<void>;
+}
+
+interface SortableCategoryRowProps {
+  cat: Category;
+  isEditing: boolean;
+  editDraft: string;
+  onStartEdit: (cat: Category) => void;
+  onChangeDraft: (next: string) => void;
+  onSaveEdit: (cat: Category) => void;
+  onCancelEdit: () => void;
+  onOpenIconPicker: (cat: Category, anchor: HTMLElement) => void;
+  onToggleArchive: (cat: Category) => void;
+}
+
+function SortableCategoryRow({
+  cat,
+  isEditing,
+  editDraft,
+  onStartEdit,
+  onChangeDraft,
+  onSaveEdit,
+  onCancelEdit,
+  onOpenIconPicker,
+  onToggleArchive,
+}: SortableCategoryRowProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: cat.id,
+  });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
+  return (
+    <li
+      ref={setNodeRef}
+      style={style}
+      className={`flex items-center justify-between gap-2 py-2 ${
+        isDragging ? "relative z-10 rounded-lg bg-[var(--kg-control)] px-2 shadow-lg" : ""
+      }`}
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <button
+          type="button"
+          {...attributes}
+          {...listeners}
+          data-tooltip="Drag to Reorder"
+          aria-label={`Reorder ${cat.name}`}
+          className="kg-focus flex h-8 w-7 shrink-0 cursor-grab touch-none items-center justify-center rounded text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)] active:cursor-grabbing"
+        >
+          <GripVertical size={14} />
+        </button>
+
+        <button
+          type="button"
+          data-tooltip="Change Icon"
+          aria-label={`Change Icon for ${cat.name}`}
+          onClick={(e) => onOpenIconPicker(cat, e.currentTarget)}
+          className="kg-focus flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
+        >
+          <CategoryIcon name={cat.icon} size={15} />
+        </button>
+
+        {isEditing ? (
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            <input
+              type="text"
+              autoFocus
+              aria-label={`Rename ${cat.name}`}
+              value={editDraft}
+              onChange={(e) => onChangeDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  onSaveEdit(cat);
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  onCancelEdit();
+                }
+              }}
+              onBlur={() => onSaveEdit(cat)}
+              className="h-8 min-w-0 flex-1 rounded-md border border-[var(--kg-accent)] bg-[var(--kg-control)] px-2 text-xs text-[var(--kg-text-1)] outline-none"
+            />
+            <button
+              type="button"
+              data-tooltip="Save Name"
+              aria-label="Save Name"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onSaveEdit(cat)}
+              className="kg-focus flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--kg-green)] hover:bg-[var(--kg-control)]"
+            >
+              <Check size={14} />
+            </button>
+            <button
+              type="button"
+              data-tooltip="Cancel Rename"
+              aria-label="Cancel Rename"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={onCancelEdit}
+              className="kg-focus flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onStartEdit(cat)}
+            data-tooltip="Click to Rename"
+            className={`kg-focus min-w-0 flex-1 cursor-pointer truncate rounded px-1.5 py-1 text-left font-medium hover:bg-[var(--kg-control)] ${
+              cat.archived ? "text-[var(--kg-text-3)] line-through" : "text-[var(--kg-text-1)]"
+            }`}
+          >
+            {cat.name}
+          </button>
+        )}
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1">
+        {!isEditing && (
+          <button
+            type="button"
+            data-tooltip="Rename Category"
+            aria-label={`Rename Category ${cat.name}`}
+            onClick={() => onStartEdit(cat)}
+            className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+          >
+            <Pencil size={13} />
+          </button>
+        )}
+        <button
+          type="button"
+          data-tooltip={cat.archived ? "Unarchive Category" : "Archive Category"}
+          aria-label={cat.archived ? "Unarchive Category" : "Archive Category"}
+          onClick={() => onToggleArchive(cat)}
+          className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+        >
+          {cat.archived ? <ArchiveRestore size={14} /> : <Archive size={13} />}
+        </button>
+      </div>
+    </li>
+  );
 }
 
 export function SettingsView({
@@ -72,9 +237,15 @@ export function SettingsView({
     String(data.settings.renewalsMinFrequency),
   );
 
-  // Category creation draft
+  // Category creation & editing state
   const [newCatName, setNewCatName] = useState("");
   const [newCatIcon, setNewCatIcon] = useState("sparkles");
+  const [iconPickerState, setIconPickerState] = useState<{
+    target: "new" | string;
+    anchor: HTMLElement;
+  } | null>(null);
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [editingCatDraft, setEditingCatDraft] = useState("");
 
   // Template creation draft
   const [newTplName, setNewTplName] = useState("");
@@ -86,13 +257,48 @@ export function SettingsView({
   const [confirmReset, setConfirmReset] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const moveCategory = (index: number, delta: number) => {
-    const nextIdx = index + delta;
-    if (nextIdx < 0 || nextIdx >= data.categories.length) return;
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const handleCategoryDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
     const ids = data.categories.map((c) => c.id);
-    [ids[index], ids[nextIdx]] = [ids[nextIdx], ids[index]];
-    void onReorderCategories(ids);
+    const oldIndex = ids.indexOf(String(active.id));
+    const newIndex = ids.indexOf(String(over.id));
+    if (oldIndex === -1 || newIndex === -1) return;
+    void onReorderCategories(arrayMove(ids, oldIndex, newIndex));
   };
+
+  const addCategory = () => {
+    const trimmed = newCatName.trim();
+    if (!trimmed) return;
+    void onUpsertCategory({
+      id: "",
+      name: trimmed,
+      icon: newCatIcon,
+      sortOrder: data.categories.length,
+      archived: false,
+      updatedAt: Date.now(),
+    });
+    setNewCatName("");
+  };
+
+  const saveCategoryRename = (cat: Category) => {
+    if (editingCatId !== cat.id) return;
+    const trimmed = editingCatDraft.trim();
+    setEditingCatId(null);
+    if (!trimmed || trimmed === cat.name) return;
+    void onUpsertCategory({ ...cat, name: trimmed });
+  };
+
+  const activePickerCategory =
+    iconPickerState && iconPickerState.target !== "new"
+      ? data.categories.find((c) => c.id === iconPickerState.target) ?? null
+      : null;
 
   return (
     <div className="space-y-4 pb-6">
@@ -289,40 +495,37 @@ export function SettingsView({
         <h2 className="text-sm font-semibold">Categories</h2>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
+          <button
+            type="button"
+            data-tooltip="Choose Icon"
+            aria-label="Choose Category Icon"
+            aria-expanded={iconPickerState?.target === "new"}
+            onClick={(e) => {
+              const btn = e.currentTarget;
+              setIconPickerState((prev) =>
+                prev?.target === "new" ? null : { target: "new", anchor: btn },
+              );
+            }}
+            className="kg-focus flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-1)] hover:border-[var(--kg-accent)]"
+          >
+            <CategoryIcon name={newCatIcon} size={16} />
+          </button>
           <input
             type="text"
             value={newCatName}
             onChange={(e) => setNewCatName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                addCategory();
+              }
+            }}
             placeholder="New Category Name…"
             className="h-9 min-w-[160px] flex-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
           />
-          <select
-            value={newCatIcon}
-            onChange={(e) => setNewCatIcon(e.target.value)}
-            aria-label="Category Icon"
-            className="h-9 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-[var(--kg-text-1)] outline-none"
-          >
-            {CATEGORY_ICON_KEYS.map((key) => (
-              <option key={key} value={key}>
-                {key}
-              </option>
-            ))}
-          </select>
           <button
             type="button"
-            onClick={() => {
-              const trimmed = newCatName.trim();
-              if (!trimmed) return;
-              void onUpsertCategory({
-                id: "",
-                name: trimmed,
-                icon: newCatIcon,
-                sortOrder: data.categories.length,
-                archived: false,
-                updatedAt: Date.now(),
-              });
-              setNewCatName("");
-            }}
+            onClick={addCategory}
             className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 font-medium text-[var(--kg-text-1)] hover:border-[var(--kg-accent)]"
           >
             <Plus size={14} />
@@ -330,53 +533,59 @@ export function SettingsView({
           </button>
         </div>
 
-        <ul className="divide-y divide-[var(--kg-border-soft)] text-xs">
-          {data.categories.map((cat, idx) => (
-            <li key={cat.id} className="flex items-center justify-between gap-2 py-2">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <CategoryIcon name={cat.icon} size={15} className="text-[var(--kg-text-2)]" />
-                <span
-                  className={`truncate font-medium ${
-                    cat.archived ? "text-[var(--kg-text-3)] line-through" : "text-[var(--kg-text-1)]"
-                  }`}
-                >
-                  {cat.name}
-                </span>
-              </div>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  data-tooltip="Move Up"
-                  aria-label="Move Up"
-                  disabled={idx === 0}
-                  onClick={() => moveCategory(idx, -1)}
-                  className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)] disabled:opacity-30"
-                >
-                  <ArrowUp size={13} />
-                </button>
-                <button
-                  type="button"
-                  data-tooltip="Move Down"
-                  aria-label="Move Down"
-                  disabled={idx === data.categories.length - 1}
-                  onClick={() => moveCategory(idx, 1)}
-                  className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)] disabled:opacity-30"
-                >
-                  <ArrowDown size={13} />
-                </button>
-                <button
-                  type="button"
-                  data-tooltip={cat.archived ? "Unarchive Category" : "Archive Category"}
-                  aria-label={cat.archived ? "Unarchive" : "Archive"}
-                  onClick={() => void onUpsertCategory({ ...cat, archived: !cat.archived })}
-                  className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-                >
-                  <Archive size={13} />
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={handleCategoryDragEnd}
+        >
+          <SortableContext
+            items={data.categories.map((c) => c.id)}
+            strategy={verticalListSortingStrategy}
+          >
+            <ul className="divide-y divide-[var(--kg-border-soft)] text-xs">
+              {data.categories.map((cat) => (
+                <SortableCategoryRow
+                  key={cat.id}
+                  cat={cat}
+                  isEditing={editingCatId === cat.id}
+                  editDraft={editingCatDraft}
+                  onStartEdit={(target) => {
+                    setEditingCatId(target.id);
+                    setEditingCatDraft(target.name);
+                  }}
+                  onChangeDraft={setEditingCatDraft}
+                  onSaveEdit={saveCategoryRename}
+                  onCancelEdit={() => setEditingCatId(null)}
+                  onOpenIconPicker={(target, anchor) => {
+                    setIconPickerState((prev) =>
+                      prev?.target === target.id ? null : { target: target.id, anchor },
+                    );
+                  }}
+                  onToggleArchive={(target) =>
+                    void onUpsertCategory({ ...target, archived: !target.archived })
+                  }
+                />
+              ))}
+            </ul>
+          </SortableContext>
+        </DndContext>
+
+        {iconPickerState && (
+          <IconPickerPopover
+            anchor={iconPickerState.anchor}
+            options={CATEGORY_ICON_OPTIONS}
+            value={iconPickerState.target === "new" ? newCatIcon : activePickerCategory?.icon}
+            renderIcon={(opt) => <CategoryIcon name={opt.id} size={17} />}
+            onSelect={(nextIcon) => {
+              if (iconPickerState.target === "new") {
+                setNewCatIcon(nextIcon);
+              } else if (activePickerCategory) {
+                void onUpsertCategory({ ...activePickerCategory, icon: nextIcon });
+              }
+            }}
+            onClose={() => setIconPickerState(null)}
+          />
+        )}
       </section>
 
       {/* Templates Manager */}

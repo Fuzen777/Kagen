@@ -2,18 +2,41 @@
   "schema_version": 1,
   "id": "KAGE-003",
   "aliases": [],
-  "title": "Categories Tool",
+  "title": "Categories Drag-and-Drop Reorder & Icon Picker",
   "description": "## Current\n\n## Proposed\n\n- Drag and drop to reorder\n- Actual icons picker instead of names (maybe it’d be worth having that in Fuzen-UI ?)\n-\n",
   "type": "improvement",
-  "status": "pending",
+  "status": "review",
   "priority": 5,
-  "labels": [],
+  "labels": [
+    "agent-ready"
+  ],
   "order": 1000.0,
   "parent": null,
   "blocked_by": [],
-  "comments": [],
+  "comments": [
+    {
+      "id": "4573127f-58f7-4950-aca3-0d5b9b57b986",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25)\n\n1. **Shared Icon Picker in Fuzen-UI**: Build a reusable `IconPickerPopover` component in `Fuzen-UI` (matching `ColorPickerPopover`: core + React + Vanilla + `--fui-*` styles + unit tests, zero runtime dependencies) and temporarily point Kagen's `@fuzen/ui` dependency back to the local `../../Fuzen-UI` link until `Fuzen-UI v0.7.0` is released (`tauri-plugin-fuzen-title-bar` stays pinned at `v0.6.0`).\n2. **Full Category Editing**: Support drag-and-drop reordering, a visual icon picker for both **New Category** and **existing category rows**, and **inline rename** on existing categories.\n3. **Cross-Platform Drag-and-Drop & Expanded Catalog**: Use `@dnd-kit` drag handles so reordering works reliably on both Windows mouse and Android WebView touch (plus keyboard reordering), and expand the curated Lucide catalog in `kagen/src/icons.tsx` from 27 to ~45 everyday budget icons with search/filtering in the picker.\n\n**Current state**: `kagen/src/components/SettingsView.tsx` (lines 318–404) renders a raw `<select>` of 27 Lucide key names from `kagen/src/icons.tsx` for new categories, and existing rows only have `ArrowUp`/`ArrowDown` and `Archive` buttons. Backend already supports `upsert_category` and `reorder_categories`.\n\n**Assumed, not discussed**: Persist drag order via the existing `reorder_categories` command; keep `Archive`/`Unarchive` on every row; replace the separate `ArrowUp`/`ArrowDown` buttons with a `@dnd-kit` drag handle (preserving keyboard reorder for accessibility).\n\n**Effort (`l`)**: Cross-repo feature spanning a new reusable `IconPickerPopover` in `Fuzen-UI` (core, React, Vanilla, styles, tests) plus Kagen `@dnd-kit` integration, expanded ~45-icon catalog, and inline category editing.",
+      "created_at": "2026-12-25T12:22:12Z",
+      "updated_at": "2026-12-25T12:22:12Z"
+    },
+    {
+      "id": "2545495b-f2fc-4a0f-b0b5-6133624d246e",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-25)\n\n- **Fuzen-UI (`v0.6.1`, `b0abae1`)**: Added reusable zero-dependency `IconPickerPopover` across core (`src/core/iconPicker.ts`), React (`src/react/IconPickerPopover.tsx`), Vanilla (`src/vanilla/iconPicker.ts`), and CSS (`--fui-*` tokens + reduced-motion support in `src/styles/styles.css`), plus 6 unit tests (`tests/iconPicker.test.tsx`).\n- **Kagen (`v0.0.11`)**: Linked `@fuzen/ui` to local `file:../../Fuzen-UI` until `Fuzen-UI v0.7.0` release (`tauri-plugin-fuzen-title-bar` stays pinned at `v0.6.0`), installed `@dnd-kit/core`, `@dnd-kit/sortable`, and `@dnd-kit/utilities`, expanded `kagen/src/icons.tsx` from 27 to 48 grouped searchable budget icons, and refactored **Settings › Categories** in `SettingsView.tsx` with drag handles (mouse/touch/keyboard), visual icon picker on new and existing categories, and inline rename.\n- **Verification**:\n  - `Fuzen-UI`: `npm run check` (115/115 Vitest, typecheck, ESLint, build) and `npm run check:rust` (fmt, clippy `-D warnings`, 13/13 notifications + 8/8 title-bar tests) passed.\n  - `Kagen`: `Scripts\\Check.cmd` (fmt, clippy `-D warnings`, 25/25 Rust, `tsc -b`, `eslint . --max-warnings 0`, 8/8 Vitest) and `npm run build` (`vite build` in 583ms) passed.",
+      "created_at": "2026-12-25T13:12:08Z",
+      "updated_at": "2026-12-25T13:12:08Z"
+    }
+  ],
+  "effort": "l",
   "template": "improvement",
+  "review_since": "2026-12-25T13:12:08Z",
+  "changelog_entry": "**Categories Manager & Visual Icon Picker** - Reorder categories via drag-and-drop (mouse, touch, or keyboard), pick from 48 searchable icons visually, and rename existing categories inline.",
+  "changelog_icon": "layout-grid",
   "created_at": "2026-12-25T10:56:09Z",
-  "updated_at": "2026-12-25T10:56:09Z",
+  "updated_at": "2026-12-25T13:12:08Z",
   "closed_at": null
 }

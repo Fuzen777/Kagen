@@ -2,7 +2,7 @@
   "schema_version": 1,
   "name": "Kagen",
   "prefix": "KAGE",
-  "next_id": 16,
+  "next_id": 18,
   "default_template": null,
   "types": [
     {
