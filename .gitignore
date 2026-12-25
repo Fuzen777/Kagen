@@ -1,0 +1,13 @@
+# Dependencies & builds
+node_modules/
+dist/
+target/
+gen/
+
+# Secrets & local env
+.env.oauth
+*.local
+
+# OS & editor
+.DS_Store
+Thumbs.db

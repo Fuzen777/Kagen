@@ -1,0 +1,11 @@
+[package]
+name = "kagen-core"
+description = "Pure, OS-free domain core for Kagen."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+url = "2"
