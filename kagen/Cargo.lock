@@ -1862,7 +1862,7 @@ dependencies = [
 
 [[package]]
 name = "kagen"
-version = "0.0.28"
+version = "0.0.29"
 dependencies = [
  "chrono",
  "kagen-core",
@@ -1882,7 +1882,7 @@ dependencies = [
 
 [[package]]
 name = "kagen-core"
-version = "0.0.28"
+version = "0.0.29"
 dependencies = [
  "serde",
  "serde_json",

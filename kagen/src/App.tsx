@@ -1138,30 +1138,6 @@ function KagenAppInner() {
           <div className="space-y-1 border-t border-[var(--kg-border)] pt-3 text-xs">
             <button
               type="button"
-              aria-current={view === "templates" ? "page" : undefined}
-              onClick={() => setView("templates")}
-              className={`kg-focus relative flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 ${
-                view === "templates"
-                  ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
-                  : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-              }`}
-            >
-              {view === "templates" && (
-                <span className="absolute top-1.5 bottom-1.5 left-0 w-[2px] rounded-full bg-[var(--kg-accent)]" />
-              )}
-              <span className="flex items-center gap-2">
-                <LayoutTemplate size={14} />
-                <span>Templates</span>
-              </span>
-              {data && data.templates.length > 0 && (
-                <span className="rounded bg-[var(--kg-page)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-3)]">
-                  {data.templates.length}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
               disabled={connectingDrive}
               onClick={() => (runtime?.signed_in ? void runSync(false) : void handleSignIn())}
               className="kg-focus flex h-8 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)] disabled:opacity-60"
@@ -1185,6 +1161,30 @@ function KagenAppInner() {
                   ? "Drive Synced"
                   : "Connect Drive"}
               </span>
+            </button>
+
+            <button
+              type="button"
+              aria-current={view === "templates" ? "page" : undefined}
+              onClick={() => setView("templates")}
+              className={`kg-focus relative flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 ${
+                view === "templates"
+                  ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
+                  : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+              }`}
+            >
+              {view === "templates" && (
+                <span className="absolute top-1.5 bottom-1.5 left-0 w-[2px] rounded-full bg-[var(--kg-accent)]" />
+              )}
+              <span className="flex items-center gap-2">
+                <LayoutTemplate size={14} />
+                <span>Templates</span>
+              </span>
+              {data && data.templates.length > 0 && (
+                <span className="rounded bg-[var(--kg-page)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-3)]">
+                  {data.templates.length}
+                </span>
+              )}
             </button>
 
             <button
