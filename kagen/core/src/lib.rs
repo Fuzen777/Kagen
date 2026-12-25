@@ -29,13 +29,15 @@ impl AppInfo {
 
 #[cfg(test)]
 mod integration_tests {
+    use crate::date::LocalDate;
     use crate::merge::{build_import_data, build_reset_data, merge_data, next_timestamp};
     use crate::model::{
         Entry, EntryKind, EntrySchedule, KagenData, Template, Tombstone, TombstoneEntity,
     };
     use crate::periods::{
-        EntryPatch, OverridePatch, edit_entry_forward, next_series_version, period_for_date,
-        set_entry_override, shift_period, short_series_id, update_default_start_day,
+        EntryPatch, OverridePatch, edit_entry_forward, expand_entry_occurrences,
+        next_series_version, period_for_date, set_entry_override, shift_period, short_series_id,
+        update_default_start_day,
     };
     use crate::projections::{compute_insights, compute_period_summary, compute_radar};
 
@@ -540,5 +542,50 @@ mod integration_tests {
         let phone = merged.entries.iter().find(|e| e.id == "b-1").unwrap();
         assert_eq!(rent.amount_minor, 95_000);
         assert_eq!(phone.amount_minor, 2_500);
+    }
+
+    #[test]
+    fn converting_one_time_entry_in_place_expands_occurrences() {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 1;
+        let base = Entry {
+            id: "abcd1234-1".into(),
+            series_id: "abcd1234".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::OneTime,
+            name: "Gym".into(),
+            category_id: "health".into(),
+            amount_minor: 3_500,
+            date: "2026-01-10".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            updated_at: 100,
+        };
+
+        let horizon = LocalDate::parse("2026-06-30").unwrap();
+        assert_eq!(expand_entry_occurrences(&base, &data, horizon).len(), 1);
+
+        let mut as_recurring = base.clone();
+        as_recurring.schedule = EntrySchedule::Recurring;
+        as_recurring.frequency_months = Some(1);
+        let rec_occ = expand_entry_occurrences(&as_recurring, &data, horizon);
+        assert_eq!(rec_occ.len(), 6);
+        assert_eq!(rec_occ[0].entry.id, "abcd1234-1");
+        assert_eq!(rec_occ[0].entry.series_id, "abcd1234");
+        assert_eq!(rec_occ[0].date, "2026-01-10");
+        assert_eq!(rec_occ[5].date, "2026-06-10");
+
+        let mut as_instalment = base;
+        as_instalment.schedule = EntrySchedule::Instalment;
+        as_instalment.total_months = Some(4);
+        let inst_occ = expand_entry_occurrences(&as_instalment, &data, horizon);
+        assert_eq!(inst_occ.len(), 4);
+        assert_eq!(inst_occ[0].instalment_index, Some(1));
+        assert_eq!(inst_occ[3].instalment_index, Some(4));
+        assert_eq!(inst_occ[3].date, "2026-04-10");
     }
 }

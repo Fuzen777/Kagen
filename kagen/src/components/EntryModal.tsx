@@ -200,10 +200,17 @@ export function EntryModal({
         await onUpdateOneTime({
           ...editingBaseEntry,
           kind,
+          schedule,
           name: trimmedName,
           categoryId,
           amountMinor,
           date,
+          frequencyMonths:
+            schedule === "recurring" ? Math.max(1, Number(frequencyMonths) || 1) : null,
+          endDate: schedule === "recurring" && endDate ? endDate : null,
+          totalMonths:
+            schedule === "instalment" ? Math.max(2, Number(totalMonths) || 2) : null,
+          instalmentOffset: 0,
         });
       }
       onClose();
@@ -449,7 +456,7 @@ export function EntryModal({
           )}
 
           {/* Kind & Schedule */}
-          {!isEditing && (
+          {!isRecurring && (
             <>
               <div className="space-y-1.5">
                 <span className="block font-medium text-[var(--kg-text-2)]">Type</span>
@@ -580,7 +587,7 @@ export function EntryModal({
             </div>
           )}
 
-          {schedule === "instalment" && (!isEditing || scope === "forward") && (
+          {schedule === "instalment" && (!isRecurring || scope === "forward") && (
             <div className="space-y-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3">
               <label htmlFor="entry-total-months" className="block text-[var(--kg-text-2)]">
                 Number of Instalments
