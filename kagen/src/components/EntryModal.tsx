@@ -154,8 +154,12 @@ export function EntryModal({
     setName(tpl.name);
     setCategoryId(tpl.categoryId);
     setAmount(minorToInput(tpl.amountMinor, wholeUnitsOnly));
-    if (tpl.frequencyMonths) setFrequencyMonths(String(tpl.frequencyMonths));
-    if (tpl.totalMonths) setTotalMonths(String(tpl.totalMonths));
+    if (tpl.schedule === "recurring") {
+      setFrequencyMonths(tpl.frequencyMonths ? String(tpl.frequencyMonths) : "");
+    }
+    if (tpl.schedule === "instalment") {
+      setTotalMonths(tpl.totalMonths ? String(tpl.totalMonths) : "");
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -170,6 +174,20 @@ export function EntryModal({
     if (amountMinor <= 0) {
       setError("Enter an amount greater than zero.");
       return;
+    }
+    if (schedule === "instalment" && (!isRecurring || scope === "forward")) {
+      const parsedTotal = Number(totalMonths);
+      if (!Number.isFinite(parsedTotal) || parsedTotal < 2) {
+        setError("Enter at least 2 instalments.");
+        return;
+      }
+    }
+    if (schedule === "recurring" && (!isRecurring || scope === "forward")) {
+      const parsedFreq = Number(frequencyMonths);
+      if (!Number.isFinite(parsedFreq) || parsedFreq < 1) {
+        setError("Enter a frequency of at least 1 month.");
+        return;
+      }
     }
 
     setSaving(true);
@@ -285,6 +303,11 @@ export function EntryModal({
                 {templates.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name} ({fmtMoney(t.amountMinor, currency, wholeUnitsOnly)})
+                    {t.schedule === "instalment" && t.totalMonths
+                      ? ` · ${t.totalMonths}×`
+                      : t.schedule === "recurring" && t.frequencyMonths && t.frequencyMonths > 1
+                      ? ` · Every ${t.frequencyMonths} mo`
+                      : ""}
                   </option>
                 ))}
               </select>

@@ -318,6 +318,8 @@ export function SettingsView({
   const [newTplKind, setNewTplKind] = useState<EntryKind>("expense");
   const [newTplSched, setNewTplSched] = useState<EntrySchedule>("one_time");
   const [newTplCat, setNewTplCat] = useState(data.categories[0]?.id ?? "other");
+  const [newTplTotalMonths, setNewTplTotalMonths] = useState("");
+  const [newTplFreqMonths, setNewTplFreqMonths] = useState("");
 
   const [confirmReset, setConfirmReset] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -887,6 +889,8 @@ export function SettingsView({
                 const name = newTplName.trim();
                 const amountMinor = inputToMinor(newTplAmount);
                 if (!name || amountMinor <= 0) return;
+                const parsedTotal = Number(newTplTotalMonths);
+                const parsedFreq = Number(newTplFreqMonths);
                 void onUpsertTemplate({
                   id: "",
                   kind: newTplKind,
@@ -894,12 +898,20 @@ export function SettingsView({
                   name,
                   categoryId: newTplCat,
                   amountMinor,
-                  frequencyMonths: newTplSched === "recurring" ? 1 : null,
-                  totalMonths: newTplSched === "instalment" ? 4 : null,
+                  frequencyMonths:
+                    newTplSched === "recurring" && Number.isFinite(parsedFreq) && parsedFreq >= 1
+                      ? Math.min(24, Math.floor(parsedFreq))
+                      : null,
+                  totalMonths:
+                    newTplSched === "instalment" && Number.isFinite(parsedTotal) && parsedTotal >= 2
+                      ? Math.min(60, Math.floor(parsedTotal))
+                      : null,
                   updatedAt: Date.now(),
                 });
                 setNewTplName("");
                 setNewTplAmount("");
+                setNewTplTotalMonths("");
+                setNewTplFreqMonths("");
               }}
               className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 font-medium text-[var(--kg-text-1)] hover:border-[var(--kg-accent)]"
             >
@@ -907,6 +919,42 @@ export function SettingsView({
               <span>Add</span>
             </button>
           </div>
+          {newTplSched === "instalment" && (
+            <div className="space-y-1 sm:col-span-2">
+              <label htmlFor="tpl-total-months" className="block text-[var(--kg-text-2)]">
+                Default Instalments (Optional)
+              </label>
+              <input
+                id="tpl-total-months"
+                type="number"
+                min={2}
+                max={60}
+                value={newTplTotalMonths}
+                onChange={(e) => setNewTplTotalMonths(e.target.value)}
+                aria-label="Default Instalments (Optional)"
+                placeholder="Default Instalments (Optional, e.g. 4)"
+                className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 tabular-nums text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)] sm:max-w-[260px]"
+              />
+            </div>
+          )}
+          {newTplSched === "recurring" && (
+            <div className="space-y-1 sm:col-span-2">
+              <label htmlFor="tpl-freq-months" className="block text-[var(--kg-text-2)]">
+                Every N Months (Optional)
+              </label>
+              <input
+                id="tpl-freq-months"
+                type="number"
+                min={1}
+                max={24}
+                value={newTplFreqMonths}
+                onChange={(e) => setNewTplFreqMonths(e.target.value)}
+                aria-label="Every N Months (Optional)"
+                placeholder="Every N Months (Optional, e.g. 1)"
+                className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 tabular-nums text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)] sm:max-w-[260px]"
+              />
+            </div>
+          )}
         </div>
 
         {data.templates.length === 0 ? (
@@ -918,7 +966,25 @@ export function SettingsView({
             {data.templates.map((tpl) => (
               <li key={tpl.id} className="flex items-center justify-between gap-2 py-2">
                 <div className="min-w-0">
-                  <div className="truncate font-medium text-[var(--kg-text-1)]">{tpl.name}</div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="truncate font-medium text-[var(--kg-text-1)]">{tpl.name}</span>
+                    {tpl.schedule === "instalment" && tpl.totalMonths && (
+                      <span
+                        className="rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums"
+                        style={{
+                          backgroundColor: "var(--kg-sig-soft)",
+                          color: "var(--kg-sig-text)",
+                        }}
+                      >
+                        {tpl.totalMonths}×
+                      </span>
+                    )}
+                    {tpl.schedule === "recurring" && tpl.frequencyMonths && (
+                      <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-2)]">
+                        Every {tpl.frequencyMonths} mo
+                      </span>
+                    )}
+                  </div>
                   <div className="text-[var(--kg-text-3)] tabular-nums">
                     <span data-tooltip={exactMoneyTooltip(tpl.amountMinor, data.settings.currency, wholeUnitsOnly)}>
                       {fmtMoney(tpl.amountMinor, data.settings.currency, wholeUnitsOnly)}

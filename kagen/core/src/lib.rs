@@ -922,4 +922,66 @@ mod integration_tests {
         let prev_one_off = period_for_date("2026-11-20", &one_off_data).unwrap();
         assert_eq!(prev_one_off.end, "2026-12-04");
     }
+
+    #[test]
+    fn template_schedule_defaults_roundtrip_and_merge() {
+        let mut local = KagenData::empty();
+        local.templates.push(Template {
+            id: "tpl-inst-6".into(),
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::Instalment,
+            name: "Laptop Split".into(),
+            category_id: "other".into(),
+            amount_minor: 20_000,
+            frequency_months: None,
+            total_months: Some(6),
+            updated_at: 200,
+        });
+        local.templates.push(Template {
+            id: "tpl-inst-none".into(),
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::Instalment,
+            name: "PayPal Split".into(),
+            category_id: "other".into(),
+            amount_minor: 5_000,
+            frequency_months: None,
+            total_months: None,
+            updated_at: 200,
+        });
+        local.templates.push(Template {
+            id: "tpl-rec-3".into(),
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::Recurring,
+            name: "Car Insurance".into(),
+            category_id: "transport".into(),
+            amount_minor: 14_200,
+            frequency_months: Some(3),
+            total_months: None,
+            updated_at: 200,
+        });
+
+        let json = serde_json::to_string(&local).unwrap();
+        let parsed: KagenData = serde_json::from_str(&json).unwrap();
+        let remote = KagenData::empty();
+        let merged = merge_data(&parsed, &remote, 300);
+
+        let inst_6 = merged
+            .templates
+            .iter()
+            .find(|t| t.id == "tpl-inst-6")
+            .unwrap();
+        assert_eq!(inst_6.total_months, Some(6));
+        let inst_none = merged
+            .templates
+            .iter()
+            .find(|t| t.id == "tpl-inst-none")
+            .unwrap();
+        assert_eq!(inst_none.total_months, None);
+        let rec_3 = merged
+            .templates
+            .iter()
+            .find(|t| t.id == "tpl-rec-3")
+            .unwrap();
+        assert_eq!(rec_3.frequency_months, Some(3));
+    }
 }

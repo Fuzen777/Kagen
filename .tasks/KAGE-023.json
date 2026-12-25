@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-023",
+  "aliases": [],
+  "title": "Customizable Default Instalments Count on Templates",
+  "description": "",
+  "type": "improvement",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready",
+    "quick-win"
+  ],
+  "order": 19000.0,
+  "parent": null,
+  "blocked_by": [],
+  "related": [
+    "KAGE-021",
+    "KAGE-022"
+  ],
+  "comments": [
+    {
+      "id": "7da7efb9-0467-4a56-9814-1228e5499dda",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-25)\n\n1. **Conditional Schedule Defaults on Templates**: Expose **Default Instalments (Optional, min 2)** for `Instalment` templates and **Every N Months (Optional, min 1)** for `Recurring` templates inside the Template editor, leaving blank values unset (`null`) so users can fill them at use time (`KAGE-022`).\n2. **Reuse Existing Core Fields**: Wire directly to existing `Template.total_months: Option<u32>` and `Template.frequency_months: Option<u32>` — no schema migration needed.\n\n**Current state**: `Template` in `core/src/model.rs` already has `total_months: Option<u32>` and `frequency_months: Option<u32>`, but `SettingsView.tsx` hardcodes `totalMonths: 4` and `frequencyMonths: 1` with no UI input.\n\n**Assumed, not discussed**: Show the instalment/frequency badge (e.g. `4×`) on template cards and prefill `EntryModal` only when set (blank triggers empty-field auto-focus per `KAGE-022`). Cross-linked with `KAGE-021` and `KAGE-022`.\n\n**Effort (`xs`)**: Add conditional numeric inputs in the shared Template editor, stop hardcoding `4` / `1`, and ensure `EntryModal.tsx` handles `null` vs present counts cleanly.",
+      "created_at": "2026-12-25T19:18:14Z",
+      "updated_at": "2026-12-25T19:18:14Z"
+    },
+    {
+      "id": "55da406b-47c0-4ba8-9613-0f0ea67a4a48",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-25)\n\n- **Changes**:\n  - Added conditional optional **Default Instalments** (`min 2`, max 60) and **Every N Months** (`min 1`, max 24) inputs to the template form in `kagen/src/components/SettingsView.tsx`, removing hardcoded `4` / `1` defaults and showing `N×` / `Every N mo` badges on saved template rows.\n  - Updated `EntryModal.tsx` to preserve unset (`null`) schedule counts as blank when applying a template, display `N×` / `Every N mo` suffixes in the template dropdown, and validate `instalment >= 2` and `recurring >= 1` on submit.\n  - Added Rust test `template_schedule_defaults_roundtrip_and_merge` in `kagen/core/src/lib.rs`. Updated `FEATURES.md` and bumped version to `0.0.19`.\n- **Verification**: `cargo fmt --all`, `Scripts\\Check.cmd` (clippy, 33/33 Rust tests, `tsc -b`, `eslint --max-warnings 0`, 18/18 Vitest tests), and `npm run build` all passed.",
+      "created_at": "2026-12-25T19:47:38Z",
+      "updated_at": "2026-12-25T19:47:38Z"
+    }
+  ],
+  "effort": "xs",
+  "template": "improvement",
+  "review_since": "2026-12-25T19:47:38Z",
+  "changelog_entry": "**Template Schedule Defaults** - Instalment and recurring templates now accept optional custom default instalment counts and repeat intervals instead of fixed defaults.",
+  "changelog_icon": "layers",
+  "created_at": "2026-12-25T13:23:11Z",
+  "updated_at": "2026-12-25T19:47:38Z",
+  "closed_at": null
+}
