@@ -5,7 +5,7 @@ A paycheck-to-paycheck budgeting app for everyday month-to-month living, built w
 ## Structure
 
 - `kagen/core/` (`kagen-core`) — pure, OS-free Rust domain logic (WASM-ready): exact minor-unit money math, clamped local `YYYY-MM-DD` date math, schema v1, period engine, occurrences, per-period overrides & skips, **Edit Forward** splitting, balance curve with interpolated zero-crossings, category deltas, Radar, Insights, and two-way merge engine.
-- `kagen/src-tauri/` — Tauri 2 shell for Windows and Android: atomic local `kagen-data.json` storage, two-way Google Drive `appDataFolder` sync (`kagen-data.json`, isolated from legacy `Budget App`), OAuth (desktop loopback + Android deep-link + silent refresh via `rustls-tls`), import/export, and desktop-only `tauri-plugin-fuzen-title-bar`.
+- `kagen/src-tauri/` — Tauri 2 shell for Windows and Android: atomic local `kagen-data.json` storage, two-way Google Drive `appDataFolder` sync (`kagen-data.json`, isolated from legacy `Budget App`), OAuth (desktop loopback + Android deep-link + silent refresh via `rustls-tls`), import/export, and desktop-only `tauri-plugin-fuzen-title-bar` + `tauri-plugin-fuzen-updater` (pinned to `Fuzen-Kit` tags).
 - `kagen/src/` — React 19 + TypeScript + Tailwind v4 UI consuming `@fuzen/ui` and `lucide-react` through `src/adapter.ts`.
 
 ## Key Architectural Rules
@@ -28,7 +28,7 @@ npx tauri android build --apk --debug --target aarch64
 
 ## Versioning and Releases
 
-- Hybrid dev/release workflow via `.release.json` and the shared `/release` skill (`publish: "none"`, local builds only).
+- Hybrid dev/release workflow via `.release.json` and the shared `/release` skill (`publish: "github-workflow"` via `.github/workflows/release.yml`, publishing signed dual-target `windows-x86_64` NSIS + `windows-x86_64-portable` ZIP with one combined `latest.json`).
 - Normal dev commits bump the patch version in `kagen/package.json`, `kagen/package-lock.json`, `kagen/Cargo.toml`, and `kagen/Cargo.lock` without editing `CHANGELOG.md` or tagging.
 - `Scripts\Check.cmd` runs `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run check`, and prunes old workspace build artifacts.
 - `Scripts\Kagen - Build-Portable.cmd` builds the release Windows app and updates/launches `D:\Apps\Fuzen\Kagen\Kagen.exe` via `..\Publish-Portable.ps1`.
@@ -43,4 +43,9 @@ npx tauri android build --apk --debug --target aarch64
 - Log implementation notes as agent comments (`koma_update_task` with `comment`, or `koma_add_comment` with `author_type: "agent"`) instead of overwriting descriptions.
 - Move verified work into `review` unless `AGENTS.md` asks to move directly to `done`.
 - Change tasks, comments and checks only through Koma (MCP or CLI); never edit `.tasks/` files by hand, as that causes sync divergences.
+- Stage and commit only `.tasks/` files for tasks you worked on (`agent-ready`, active, `review`, or `done`); never commit unready backlog drafts (`triage`/`pending` without `agent-ready`) or unrelated `.tasks/` files.
+- Before committing, check all staged files (code, docs, `.tasks/`, and attachments) for secrets and identifying information (local user paths such as `C:\Users\<name>\...`, emails, real names, private URLs) and replace with repo-relative paths or placeholders; if identifying info is inside a `.tasks/` file, update it through Koma or leave that `.tasks/` file unstaged and tell the user rather than editing `.tasks/` by hand.
+- Use your model name when commenting (Claude, Gemini, Deepseek…) instead of your harness name when commenting.
+- Tasks with paths like C:\Users\Fuzen\ with no actual identifying information are fine to commit.
+- Run Build-Portable after a koma-work session.
 <!-- koma:end -->

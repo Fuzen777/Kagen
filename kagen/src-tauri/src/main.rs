@@ -5,5 +5,9 @@ fn main() {
     if let Some(code) = kagen_lib::maybe_run_headless_check() {
         std::process::exit(code);
     }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if kagen_lib::prepare_desktop_startup() {
+        std::process::exit(0);
+    }
     kagen_lib::run();
 }

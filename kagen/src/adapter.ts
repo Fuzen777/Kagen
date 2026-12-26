@@ -34,6 +34,10 @@ export function isTauriRuntime(): boolean {
 }
 
 export const kagenAdapter = {
+  openExternal(url: string): Promise<void> {
+    return openUrl(url);
+  },
+
   getRuntimeInfo(): Promise<SpikeInfo> {
     return invoke<SpikeInfo>("get_spike_info");
   },

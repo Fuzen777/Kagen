@@ -28,7 +28,8 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
@@ -43,12 +44,31 @@ const DRIVE_UPLOAD: &str = "https://www.googleapis.com/upload/drive/v3";
 /// Serializes all local JSON mutations and guarantees at most one Google Drive sync runs at a time.
 #[derive(Default)]
 pub struct StoreState {
-    local_lock: std::sync::Mutex<()>,
+    local_lock: Arc<std::sync::Mutex<()>>,
     local_revision: AtomicU64,
     sync_lock: tokio::sync::Mutex<()>,
+    sync_in_flight: Arc<AtomicBool>,
+}
+
+struct SyncBusyGuard(Arc<AtomicBool>);
+
+impl Drop for SyncBusyGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
 }
 
 impl StoreState {
+    #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
+    pub fn sync_in_flight_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.sync_in_flight)
+    }
+
+    #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
+    pub fn local_lock_handle(&self) -> Arc<std::sync::Mutex<()>> {
+        Arc::clone(&self.local_lock)
+    }
+
     fn lock_local(&self) -> Result<std::sync::MutexGuard<'_, ()>, String> {
         self.local_lock
             .lock()
@@ -973,6 +993,8 @@ pub async fn sync_drive_data(
 ) -> Result<SyncResult, String> {
     // Serialize all Drive syncs so an older overlapping request can never overwrite a newer one.
     let _sync_guard = store.sync_lock.lock().await;
+    store.sync_in_flight.store(true, Ordering::SeqCst);
+    let _busy_guard = SyncBusyGuard(store.sync_in_flight_flag());
 
     let token = crate::oauth::valid_access_token(&app).await?;
     let client = drive_http()?;

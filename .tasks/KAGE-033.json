@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-033",
+  "aliases": [],
+  "title": "Update Fuzen-UI repo URLs to Fuzen-Kit",
+  "description": "`Fuzen777/Fuzen-UI` was renamed to `Fuzen777/Fuzen-Kit`. The npm package name (`@fuzen/ui`), release tarball name (`fuzen-ui-X.Y.Z.tgz`), and `tauri-plugin-fuzen-*` crate names are unchanged; GitHub redirects keep existing lockfiles working in the meantime.\n\nWhen the working tree is ready, update `Fuzen-UI` references to `Fuzen-Kit` in:\n- `kagen/package.json` (and `kagen/package-lock.json`)\n- `kagen/src-tauri/Cargo.toml` (and `kagen/Cargo.lock`)\n- `AGENTS.md` / `CLAUDE.md`\n- `DESIGN.md`\n- `FEATURES.md`",
+  "type": "chore",
+  "status": "done",
+  "priority": 5,
+  "labels": [],
+  "order": 1000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "c8b1520a-8571-4cbe-ba2b-b9ea28217001",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "Updated `kagen/package.json` (`file:../../Fuzen-Kit`), `kagen/package-lock.json`, `kagen/src-tauri/Cargo.toml`, and `kagen/Cargo.lock` to point to `Fuzen-Kit` (repairing the `node_modules/@fuzen/ui` junction so `Kagen - Build-Portable.cmd` works again). Verified with `npm run check` (50/50 tests) and `cargo check`. Changes are left uncommitted alongside the existing `CLAUDE.md` edit.",
+      "created_at": "2026-12-26T02:56:27Z",
+      "updated_at": "2026-12-26T02:56:27Z"
+    },
+    {
+      "id": "e16a53da-59fc-48e0-9369-7dbfeb073921",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "Pinned `@fuzen/ui` to `Fuzen-Kit` `v0.8.1` release tarball (`fuzen-ui-0.8.1.tgz`) and `tauri-plugin-fuzen-title-bar` + `tauri-plugin-fuzen-updater` to `https://github.com/Fuzen777/Fuzen-Kit` tag `v0.8.1`. Verified no remaining `Fuzen-UI` references in Kagen docs or lockfiles. All checks (`Scripts\\Check.cmd`, `npm run build`, release `Kagen.exe`) passed.",
+      "created_at": "2026-12-26T06:14:53Z",
+      "updated_at": "2026-12-26T06:14:53Z"
+    }
+  ],
+  "effort": "xs",
+  "template": "chore",
+  "include_in_changelog": false,
+  "created_at": "2026-12-26T01:15:15Z",
+  "updated_at": "2026-12-26T06:14:53Z",
+  "closed_at": "2026-12-26T06:14:53Z"
+}

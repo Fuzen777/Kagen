@@ -1,0 +1,230 @@
+# Builds Kagen for Windows on GitHub Actions and publishes a dual-target signed release.
+# - Trigger via /release --publish (`gh workflow run release.yml --ref main -f tag=vX.Y.Z`) to check, build, sign, and publish NSIS + portable ZIP with a single combined latest.json.
+# - Run manually without a tag for a dry-run check and artifact build without signing or publishing.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to publish (e.g. v0.1.0). Leave empty for a dry-run build from main without publishing."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: kagen/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: kagen
+          shared-key: kagen-windows
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Read and verify version
+        id: version
+        shell: pwsh
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          $version = (Get-Content kagen/package.json -Raw | ConvertFrom-Json).version
+          $cargoVersion = (Select-String -Path kagen/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($cargoVersion -ne $version) {
+            throw "kagen/Cargo.toml has version $cargoVersion but kagen/package.json has ${version}: bump both together."
+          }
+          if ($env:INPUT_TAG -and $env:INPUT_TAG -ne "v$version") {
+            throw "The tag $env:INPUT_TAG does not match version $version in kagen/package.json."
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Install UI dependencies
+        working-directory: kagen
+        run: npm ci
+
+      - name: Check formatting, lint, and tests
+        shell: cmd
+        env:
+          KAGEN_OAUTH_CLIENT_ID: ${{ secrets.KAGEN_OAUTH_CLIENT_ID }}
+          KAGEN_OAUTH_CLIENT_SECRET: ${{ secrets.KAGEN_OAUTH_CLIENT_SECRET }}
+        run: Scripts\Check.cmd
+
+      - name: Read this version's changes
+        if: ${{ inputs.tag != '' }}
+        id: changes
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $notes = ''
+          if (-not (Test-Path CHANGELOG.md)) {
+            "::warning::CHANGELOG.md does not exist yet; release notes will be empty."
+          } else {
+            $lines = Get-Content CHANGELOG.md -Encoding utf8
+            $start = [Array]::FindIndex([string[]] $lines, [Predicate[string]] { param($line) $line -match "^## $([regex]::Escape($version))(\s|$)" })
+            if ($start -lt 0) {
+              "::warning::CHANGELOG.md has no section for $version."
+            } else {
+              $section = foreach ($line in $lines[($start + 1)..($lines.Count - 1)]) {
+                if ($line -match '^## ') { break }
+                $line
+              }
+              $notes = ($section -join "`n").Trim()
+            }
+          }
+          $delimiter = "CHANGES_$([guid]::NewGuid().ToString('N'))"
+          Add-Content -Path $env:GITHUB_OUTPUT -Encoding utf8 -Value "notes<<$delimiter", $notes, $delimiter
+
+      # Non-prerelease even for 0.x because the updater reads releases/latest.
+      - name: Build and publish NSIS release
+        if: ${{ inputs.tag != '' }}
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          KAGEN_OAUTH_CLIENT_ID: ${{ secrets.KAGEN_OAUTH_CLIENT_ID }}
+          KAGEN_OAUTH_CLIENT_SECRET: ${{ secrets.KAGEN_OAUTH_CLIENT_SECRET }}
+        with:
+          projectPath: kagen
+          tagName: ${{ inputs.tag }}
+          releaseName: Kagen ${{ steps.version.outputs.version }}
+          releaseBody: ${{ steps.changes.outputs.notes }}
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
+          args: --config src-tauri/tauri.release.conf.json
+
+      - name: Package, sign, and publish dual-target latest.json
+        if: ${{ inputs.tag != '' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          RELEASE_NOTES: ${{ steps.changes.outputs.notes }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $exePath = "kagen/target/release/Kagen.exe"
+          if (-not (Test-Path $exePath)) {
+            throw "Release binary not found at $exePath"
+          }
+
+          $nsisDir = "kagen/target/release/bundle/nsis"
+          $nsisFile = Get-ChildItem -LiteralPath $nsisDir -Filter '*-setup.exe' | Select-Object -First 1
+          if (-not $nsisFile) {
+            throw "Signed NSIS installer not found in $nsisDir"
+          }
+          $nsisSigPath = "$($nsisFile.FullName).sig"
+          if (-not (Test-Path -LiteralPath $nsisSigPath)) {
+            throw "NSIS signature missing at $nsisSigPath"
+          }
+          $nsisSig = (Get-Content -LiteralPath $nsisSigPath -Raw).Trim()
+
+          $stage = Join-Path $env:RUNNER_TEMP "portable-stage"
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item -LiteralPath $exePath -Destination (Join-Path $stage "Kagen.exe")
+          [System.IO.File]::WriteAllText(
+            (Join-Path $stage ".portable.txt"),
+            "This file marks this folder as a portable copy of Kagen. Keep it beside Kagen.exe.",
+            [System.Text.UTF8Encoding]::new($false)
+          )
+          $zipPath = Join-Path $env:RUNNER_TEMP "Kagen-$version-portable.zip"
+          if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zipPath)
+
+          Push-Location kagen
+          npx --no-install tauri signer sign --app-version $version $zipPath
+          $signExit = $LASTEXITCODE
+          Pop-Location
+          if ($signExit -ne 0) { throw "Failed to sign portable ZIP ($signExit)" }
+          $zipSigPath = "$zipPath.sig"
+          if (-not (Test-Path -LiteralPath $zipSigPath)) { throw "Portable signature missing at $zipSigPath" }
+          $portableSig = (Get-Content -LiteralPath $zipSigPath -Raw).Trim()
+
+          $baseUrl = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$($env:INPUT_TAG)"
+          $manifest = [ordered]@{
+            version   = $version
+            notes     = $env:RELEASE_NOTES
+            pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = [ordered]@{
+              "windows-x86_64" = [ordered]@{
+                signature = $nsisSig
+                url       = "$baseUrl/$($nsisFile.Name)"
+              }
+              "windows-x86_64-portable" = [ordered]@{
+                signature = $portableSig
+                url       = "$baseUrl/Kagen-$version-portable.zip"
+              }
+            }
+          }
+          $latestPath = Join-Path $env:RUNNER_TEMP "latest.json"
+          [System.IO.File]::WriteAllText(
+            $latestPath,
+            ($manifest | ConvertTo-Json -Depth 5),
+            [System.Text.UTF8Encoding]::new($false)
+          )
+
+          gh release upload $env:INPUT_TAG $zipPath $latestPath --repo $env:GITHUB_REPOSITORY --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Failed to upload dual-target release assets" }
+
+      - name: Build without publishing
+        if: ${{ inputs.tag == '' }}
+        working-directory: kagen
+        env:
+          KAGEN_OAUTH_CLIENT_ID: ${{ secrets.KAGEN_OAUTH_CLIENT_ID }}
+          KAGEN_OAUTH_CLIENT_SECRET: ${{ secrets.KAGEN_OAUTH_CLIENT_SECRET }}
+        run: npm run tauri build
+
+      - name: Package portable build artifact
+        if: ${{ inputs.tag == '' }}
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $stage = Join-Path $env:RUNNER_TEMP "portable-stage"
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item -LiteralPath "kagen/target/release/Kagen.exe" -Destination (Join-Path $stage "Kagen.exe")
+          [System.IO.File]::WriteAllText(
+            (Join-Path $stage ".portable.txt"),
+            "This file marks this folder as a portable copy of Kagen. Keep it beside Kagen.exe.",
+            [System.Text.UTF8Encoding]::new($false)
+          )
+          $zipPath = Join-Path $env:RUNNER_TEMP "Kagen-$version-portable.zip"
+          if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zipPath)
+
+      - name: Keep installer with run
+        if: ${{ inputs.tag == '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: Kagen-${{ steps.version.outputs.version }}-setup
+          path: kagen/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+      - name: Keep portable ZIP with run
+        if: ${{ inputs.tag == '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: Kagen-${{ steps.version.outputs.version }}-portable
+          path: ${{ runner.temp }}\Kagen-${{ steps.version.outputs.version }}-portable.zip
+          if-no-files-found: error

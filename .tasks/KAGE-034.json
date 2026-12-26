@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-034",
+  "aliases": [],
+  "title": "Add shared updater plugin and dual-target release workflow",
+  "description": "## Goal\nOnboard Kagen Windows (`kagen/`) onto the shared updater (`Apps/DOCUMENTATION/Specs/Shared Updater.md`, `Fuzen-Kit v0.8.0+`).\n\n## Behavior\n- Configure per-user NSIS bundling (`currentUser`) and `.portable.txt` marker support.\n- Wire desktop-only `#[cfg(desktop)]` `tauri-plugin-fuzen-updater` (active Google Drive sync busy guard, flush `kagen-data.json` + window placement exit hook).\n- Switch `@fuzen/ui` to pinned `Fuzen-Kit v0.8.0` tarball (or local `Fuzen-Kit` during dev) and add Option A `WhatsNewAboutCard` (`Manual | Notify | Download | Auto`) + opt-in Option B `TitleBarUpdateButton`.\n- Generate Minisign keypair, add `TAURI_SIGNING_PRIVATE_KEY` secret, and create `workflow_dispatch` `.github/workflows/release.yml` publishing dual-target `latest.json`.\n\n## Out of Scope\n- Android APK self-updating (deferred).\n\nPrerequisite: Release `Fuzen-Kit v0.8.0` via `/release`.",
+  "type": "feature",
+  "status": "review",
+  "priority": 5,
+  "labels": [],
+  "order": 2000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "ebbe4d9c-54bb-4396-b509-c49cf8e8e466",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "Implemented the Kagen Windows updater spike at `0.0.36` (awaiting live end-to-end Installed + Portable release verification via `/release --publish`).\n\n- Generated Minisign keypair at `%USERPROFILE%\\.tauri\\kagen.key` (+ `.pub`), embedded public key in `kagen/src-tauri/tauri.conf.json`, and uploaded `TAURI_SIGNING_PRIVATE_KEY`, `KAGEN_OAUTH_CLIENT_ID`, and `KAGEN_OAUTH_CLIENT_SECRET` to `Fuzen777/Kagen`.\n- Wired desktop-only `tauri-plugin-fuzen-updater` (pinned to `Fuzen-Kit` `v0.8.1`) with early startup handoff (`handle_startup_args`, `cleanup_stale_files`, `apply_staged_on_startup`), active Google Drive sync busy guard (`StoreState::sync_in_flight`), local lock exit hook, `tauri.windows.conf.json` (`visible: false`), `restore_window_after_update()`, and `fuzen-updater:default` in `capabilities/desktop.json`. Android stays untouched.\n- Added `WhatsNewAboutCard` (Settings → About on desktop), `TitleBarUpdateButton`, `WhatsNewModal` (`offer`, `post-update`, `history`), Style A2 update toasts, and device-local `localStorage` persistence (`kagen-update-mode`, `kagen-whats-new-auto-open`, `kagen-last-seen-version`).\n- Configured per-user NSIS (`currentUser`), `tauri.release.conf.json` (`createUpdaterArtifacts: true`), `.portable.txt` emission in `Apps/Publish-Portable.ps1`, `workflow_dispatch` `.github/workflows/release.yml` publishing dual-target `latest.json` (`windows-x86_64` + `windows-x86_64-portable`), and `.release.json` `publish.kind: \"github-workflow\"`.\n- Verified: Rust `cargo fmt`, `clippy --workspace --all-targets -- -D warnings`, `54/54` workspace tests; JS `tsc -b`, `eslint --max-warnings 0`, `53/53` Vitest tests (including 3 new `whatsNew.test.ts` tests), `npm run build` (1 React / 1 ReactDOM), and release `Kagen.exe` compilation.\n- Note: `Scripts\\Kagen - Build-Portable.cmd` built `Kagen.exe` successfully, then stopped safely before overwriting `D:\\Apps\\Fuzen\\Kagen\\Kagen.exe` because the existing copy was still running.",
+      "created_at": "2026-12-26T06:14:53Z",
+      "updated_at": "2026-12-26T06:14:53Z"
+    }
+  ],
+  "effort": "m",
+  "template": "feature",
+  "review_since": "2026-12-26T06:14:53Z",
+  "changelog_entry": "**In-App Updates & What's New** - Windows builds can now check, download, and install signed updates in-app (both installed and portable copies) with a four-level automatic update selector in Settings → About and a What's New changelog dialog.",
+  "created_at": "2026-12-26T03:06:47Z",
+  "updated_at": "2026-12-26T06:14:53Z",
+  "closed_at": null
+}

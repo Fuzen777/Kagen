@@ -17,7 +17,12 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ColorPickerPopover, IconPickerPopover } from "@fuzen/ui/react";
+import {
+  ColorPickerPopover,
+  IconPickerPopover,
+  WhatsNewAboutCard,
+  type AboutUpdaterProps,
+} from "@fuzen/ui/react";
 import {
   Archive,
   ArchiveRestore,
@@ -100,6 +105,13 @@ interface Props {
   onExportBackup: () => Promise<void>;
   onImportBackup: (json: string) => Promise<void>;
   onResetAll: () => Promise<void>;
+  updater?: AboutUpdaterProps;
+  whatsNew?: {
+    hasUnseen: boolean;
+    autoOpen: boolean;
+    onOpenWhatsNew: () => void;
+    onToggleAutoOpen: (next: boolean) => void;
+  };
 }
 
 interface SortableCategoryRowProps {
@@ -357,6 +369,8 @@ export function SettingsView({
   onExportBackup,
   onImportBackup,
   onResetAll,
+  updater,
+  whatsNew,
 }: Props) {
   const wholeUnitsOnly = data.settings.wholeUnitsOnly;
   const [startDay, setStartDay] = useState(String(data.settings.defaultStartDay));
@@ -1172,20 +1186,35 @@ export function SettingsView({
       </section>
 
       {/* About */}
-      <section
-        id="sec-set-about"
-        className="flex scroll-mt-4 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4 text-xs"
-      >
-        <div>
-          <h2 className="text-sm font-semibold">Kagen (加減)</h2>
-          <p className="text-[var(--kg-text-3)]">
-            Everyday budgeting, one paycheck at a time.
-          </p>
-        </div>
-        <div className="kg-mono text-[var(--kg-text-2)]">
-          v{runtime.core_version} · {runtime.platform}
-        </div>
-      </section>
+      {whatsNew ? (
+        <section id="sec-set-about" className="scroll-mt-4">
+          <WhatsNewAboutCard
+            appName="Kagen (加減)"
+            appIcon={<img src="/icon.svg" alt="" className="h-10 w-10 rounded-lg" />}
+            version={runtime.core_version}
+            hasUnseen={whatsNew.hasUnseen}
+            autoOpen={whatsNew.autoOpen}
+            onOpenWhatsNew={whatsNew.onOpenWhatsNew}
+            onToggleAutoOpen={whatsNew.onToggleAutoOpen}
+            updater={updater}
+          />
+        </section>
+      ) : (
+        <section
+          id="sec-set-about"
+          className="flex scroll-mt-4 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4 text-xs"
+        >
+          <div>
+            <h2 className="text-sm font-semibold">Kagen (加減)</h2>
+            <p className="text-[var(--kg-text-3)]">
+              Everyday budgeting, one paycheck at a time.
+            </p>
+          </div>
+          <div className="kg-mono text-[var(--kg-text-2)]">
+            v{runtime.core_version} · {runtime.platform}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

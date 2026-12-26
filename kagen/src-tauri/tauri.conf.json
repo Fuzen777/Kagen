@@ -29,7 +29,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": [
+      "nsis"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -38,7 +40,17 @@
       "icons/icon.ico"
     ],
     "publisher": "Fuzen777",
-    "shortDescription": "Paycheck-to-paycheck budgeting app for everyday month-to-month living."
+    "copyright": "Copyright (c) 2026 Fuzen777",
+    "homepage": "https://github.com/Fuzen777/Kagen",
+    "shortDescription": "Paycheck-to-paycheck budgeting app for everyday month-to-month living.",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    }
   },
   "plugins": {
     "deep-link": {
@@ -48,6 +60,16 @@
           "appLink": false
         }
       ]
+    },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk3NjJBNDE1OTdBQjVBOTAKUldTUVdxdVhGYVJpbDZXT3NSOWsrUEp1VVBzTmFKVURDeTVlRXZ0SWN2U00yeEZ2VktaV3JwWSsK",
+      "endpoints": [
+        "https://github.com/Fuzen777/Kagen/releases/latest/download/latest.json"
+      ],
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

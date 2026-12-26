@@ -4,8 +4,11 @@ import {
   ContextMenuProvider,
   NotificationBell,
   NotificationHistoryDrawer,
+  TitleBarUpdateButton,
+  WhatsNewModal,
+  type AboutUpdaterProps,
 } from "@fuzen/ui/react";
-import { ThemeButton, TitleBar } from "@fuzen/ui/tauri/react";
+import { ThemeButton, TitleBar, useFuzenUpdater } from "@fuzen/ui/tauri/react";
 import {
   Cloud,
   CloudOff,
@@ -81,6 +84,18 @@ import { TemplatesView } from "./components/TemplatesView.tsx";
 import { TemplateEditorModal } from "./components/TemplateEditorModal.tsx";
 import { ViewTabs } from "./components/ViewTabs.tsx";
 import { ChapterSidebar, type ChapterItem } from "./components/ChapterSidebar.tsx";
+import {
+  KAGEN_REPO_URL,
+  hasUnseenChangelog,
+  loadKagenChangelog,
+  readLastSeenVersion,
+  readUpdateMode,
+  readWhatsNewAutoOpen,
+  resolvePostUpdateReleases,
+  saveLastSeenVersion,
+  saveUpdateMode,
+  saveWhatsNewAutoOpen,
+} from "./whatsNew.ts";
 
 const SIDEBAR_COLLAPSED_KEY = "kagen-sidebar-collapsed";
 
@@ -102,13 +117,21 @@ function readReducedMotion(): boolean {
 type ViewId = "overview" | "entries" | "savings" | "insights" | "templates" | "settings";
 
 function KagenAppInner() {
-  const { notify, history, unreadCount, markRead, markAllRead, removeHistory, clearHistory } =
+  const { notify, show, history, unreadCount, markRead, markAllRead, removeHistory, clearHistory } =
     useToast();
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed);
   const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const [runtime, setRuntime] = useState<SpikeInfo | null>(null);
+  const allReleases = useMemo(() => loadKagenChangelog(), []);
+  const [whatsNewAutoOpen, setWhatsNewAutoOpen] = useState<boolean>(readWhatsNewAutoOpen);
+  const whatsNewAutoOpenRef = useRef(whatsNewAutoOpen);
+  const [lastSeenVersion, setLastSeenVersion] = useState<string | null>(readLastSeenVersion);
+  const [whatsNewModalMode, setWhatsNewModalMode] = useState<"post-update" | "history" | null>(null);
+  const [postUpdatePreviousVersion, setPostUpdatePreviousVersion] = useState<string | null>(null);
+  const initializedUpdaterRef = useRef(false);
+  const checkedPostUpdateRef = useRef(false);
   const [data, setData] = useState<KagenData | null>(null);
   const [view, setView] = useState<ViewId>("overview");
   const [periodId, setPeriodId] = useState<string>(todayIso());
@@ -828,6 +851,105 @@ function KagenAppInner() {
   ];
 
   const isDesktop = runtime?.platform === "desktop";
+  const coreVersion = runtime?.core_version ?? null;
+
+  useEffect(() => {
+    whatsNewAutoOpenRef.current = whatsNewAutoOpen;
+  }, [whatsNewAutoOpen]);
+
+  const markChangelogSeen = useCallback(() => {
+    if (!coreVersion) return;
+    saveLastSeenVersion(coreVersion);
+    setLastSeenVersion(coreVersion);
+  }, [coreVersion]);
+
+  const openWhatsNew = useCallback(() => {
+    if (coreVersion) {
+      const unseen = resolvePostUpdateReleases(allReleases, lastSeenVersion, coreVersion);
+      if (unseen.length > 0 && lastSeenVersion) {
+        setPostUpdatePreviousVersion(lastSeenVersion);
+        setWhatsNewModalMode("post-update");
+        return;
+      }
+    }
+    setWhatsNewModalMode("history");
+  }, [allReleases, lastSeenVersion, coreVersion]);
+
+  const updater = useFuzenUpdater({
+    onPersistMode: (mode) => {
+      saveUpdateMode(mode);
+    },
+    onReadyToast: (toast) => {
+      if (isDesktop) show(toast);
+    },
+    onResultToast: (toast, result) => {
+      if (!isDesktop) return;
+      if (result.outcome === "updated" && whatsNewAutoOpenRef.current) return;
+      show(toast);
+    },
+    onOpenWhatsNew: openWhatsNew,
+  });
+
+  useEffect(() => {
+    if (!isDesktop || initializedUpdaterRef.current) return;
+    initializedUpdaterRef.current = true;
+    void updater.setMode(readUpdateMode());
+  }, [isDesktop, updater]);
+
+  useEffect(() => {
+    if (!isDesktop || !coreVersion || checkedPostUpdateRef.current) return;
+    checkedPostUpdateRef.current = true;
+    if (!lastSeenVersion) {
+      saveLastSeenVersion(coreVersion);
+      queueMicrotask(() => setLastSeenVersion(coreVersion));
+      return;
+    }
+    const unseen = resolvePostUpdateReleases(allReleases, lastSeenVersion, coreVersion);
+    if (unseen.length === 0 || !whatsNewAutoOpenRef.current) return;
+
+    const showPostUpdate = () => {
+      setPostUpdatePreviousVersion(lastSeenVersion);
+      setWhatsNewModalMode("post-update");
+    };
+
+    if (updater.shouldDeferWhatsNew && !document.hasFocus()) {
+      const onFocus = () => {
+        window.removeEventListener("focus", onFocus);
+        showPostUpdate();
+      };
+      window.addEventListener("focus", onFocus);
+      return () => window.removeEventListener("focus", onFocus);
+    }
+
+    queueMicrotask(showPostUpdate);
+  }, [allReleases, isDesktop, lastSeenVersion, coreVersion, updater.shouldDeferWhatsNew]);
+
+  const aboutUpdaterProps = useMemo<AboutUpdaterProps | undefined>(() => {
+    if (!isDesktop || !updater.snapshot) return undefined;
+    return {
+      snapshot: updater.snapshot,
+      idleActivityDetail: "Google Drive sync",
+      onCheckNow: () => void updater.checkNow(),
+      onViewUpdate: () => updater.openOffer(),
+      onDownloadAndInstall: () => void updater.download(),
+      onCancelDownload: () => void updater.cancel(),
+      onRestartToUpdate: () => void updater.apply(),
+      onRetry: () => void updater.download(),
+      onOpenReleasePage: () => void kagenAdapter.openExternal(`${KAGEN_REPO_URL}/releases`),
+      onChangeMode: (mode) => void updater.setMode(mode),
+    };
+  }, [isDesktop, updater]);
+
+  const hasUnseenUpdates = useMemo(() => {
+    if (!isDesktop || !coreVersion) return false;
+    return hasUnseenChangelog(allReleases, lastSeenVersion, coreVersion);
+  }, [allReleases, isDesktop, lastSeenVersion, coreVersion]);
+
+  const postUpdateReleases = useMemo(() => {
+    if (!coreVersion) return [];
+    return resolvePostUpdateReleases(allReleases, postUpdatePreviousVersion, coreVersion);
+  }, [allReleases, postUpdatePreviousVersion, coreVersion]);
+
   const driveSyncState = deriveDriveSyncState({
     signedIn: Boolean(runtime?.signed_in),
     connectingDrive,
@@ -1145,6 +1267,20 @@ function KagenAppInner() {
           await commitData(next, todayIso());
           notify({ tone: "info", title: "Local Data Reset" });
         }}
+        updater={aboutUpdaterProps}
+        whatsNew={
+          isDesktop
+            ? {
+                hasUnseen: hasUnseenUpdates,
+                autoOpen: whatsNewAutoOpen,
+                onOpenWhatsNew: openWhatsNew,
+                onToggleAutoOpen: (next) => {
+                  saveWhatsNewAutoOpen(next);
+                  setWhatsNewAutoOpen(next);
+                },
+              }
+            : undefined
+        }
       />
     );
 
@@ -1430,6 +1566,15 @@ function KagenAppInner() {
             }
             right={
               <div className="flex shrink-0 items-center gap-0.5 pr-1">
+                <TitleBarUpdateButton
+                  snapshot={updater.snapshot}
+                  onClick={() => {
+                    const phase = updater.snapshot?.phase;
+                    if (phase === "ready") void updater.apply();
+                    else if (phase === "failed") void updater.download();
+                    else updater.openOffer();
+                  }}
+                />
                 <NotificationBell
                   unreadCount={unreadCount}
                   open={notifDrawerOpen}
@@ -1796,6 +1941,58 @@ function KagenAppInner() {
             await commitData(next);
             notify({ tone: "info", title: "Template Deleted" });
           }}
+        />
+      )}
+
+      {/* Shared What's New & Update Offer Modals (Desktop) */}
+      {isDesktop && updater.offerOpen && updater.offerState && (
+        <WhatsNewModal
+          open
+          mode="offer"
+          appName="Kagen"
+          appIcon={<img src="/icon.svg" alt="" className="h-10 w-10 rounded-lg" />}
+          repoUrl={KAGEN_REPO_URL}
+          currentVersion={runtime?.core_version ?? "0.0.0"}
+          releases={updater.offerReleases}
+          offer={updater.offerState}
+          reducedMotion={readReducedMotion()}
+          manageTooltips={false}
+          onClose={updater.closeOffer}
+          onOpenExternal={(url) => void kagenAdapter.openExternal(url)}
+          onInstallUpdate={() => {
+            if (updater.snapshot?.phase === "ready") void updater.apply();
+            else void updater.download();
+          }}
+          onCancelDownload={() => void updater.cancel()}
+          onRetryUpdate={() => void updater.download()}
+        />
+      )}
+
+      {isDesktop && whatsNewModalMode !== null && (
+        <WhatsNewModal
+          open
+          mode={whatsNewModalMode}
+          appName="Kagen"
+          appIcon={<img src="/icon.svg" alt="" className="h-10 w-10 rounded-lg" />}
+          repoUrl={KAGEN_REPO_URL}
+          currentVersion={runtime?.core_version ?? "0.0.0"}
+          previousVersion={whatsNewModalMode === "post-update" ? postUpdatePreviousVersion : null}
+          releases={whatsNewModalMode === "post-update" ? postUpdateReleases : allReleases}
+          reducedMotion={readReducedMotion()}
+          manageTooltips={false}
+          onClose={() => {
+            markChangelogSeen();
+            setWhatsNewModalMode(null);
+          }}
+          onOpenHistory={
+            whatsNewModalMode === "post-update"
+              ? () => {
+                  markChangelogSeen();
+                  setWhatsNewModalMode("history");
+                }
+              : undefined
+          }
+          onOpenExternal={(url) => void kagenAdapter.openExternal(url)}
         />
       )}
     </div>

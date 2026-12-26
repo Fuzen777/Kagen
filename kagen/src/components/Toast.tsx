@@ -45,6 +45,7 @@ export function useToast() {
   );
   return {
     notify,
+    show: fui.show,
     dismiss: fui.dismiss,
     clear: fui.clear,
     history: fui.history,
