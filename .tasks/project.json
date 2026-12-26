@@ -122,5 +122,11 @@
   ],
   "templates": [],
   "icon": "file:kagen/public/icon.svg",
-  "color": "yellow"
+  "color": "yellow",
+  "changelog_publishes": [
+    {
+      "version": "0.1.0",
+      "published_at": "2026-12-26T08:57:36Z"
+    }
+  ]
 }

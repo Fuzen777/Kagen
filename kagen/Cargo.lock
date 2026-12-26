@@ -1980,7 +1980,7 @@ dependencies = [
 
 [[package]]
 name = "kagen"
-version = "0.0.37"
+version = "0.1.0"
 dependencies = [
  "chrono",
  "kagen-core",
@@ -2001,7 +2001,7 @@ dependencies = [
 
 [[package]]
 name = "kagen-core"
-version = "0.0.37"
+version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
