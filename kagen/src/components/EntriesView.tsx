@@ -5,6 +5,7 @@ import type { Category, OccurrenceView, PeriodSummary } from "../types.ts";
 import { exactMoneyTooltip, fmtMoney } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
+import { isCheckingInflow, isSavingsKind } from "../savingsHelpers.ts";
 import { StartingBalanceEditor } from "./StartingBalanceEditor.tsx";
 
 interface Props {
@@ -18,12 +19,13 @@ interface Props {
   onChangeSort: (next: string) => void;
   onSaveStartingBalance: (minor: number) => void;
   onResetStartingBalance: () => void;
+  onOpenAdjustSavings: (date: string) => void;
   onOpenAdd: () => void;
   onEditOccurrence: (occ: OccurrenceView) => void;
   menuHandlers: EntryContextMenuHandlers;
 }
 
-type FilterChip = "all" | "expense" | "income" | "recurring";
+type FilterChip = "all" | "expense" | "income" | "savings" | "recurring";
 
 export function EntriesView({
   summary,
@@ -36,6 +38,7 @@ export function EntriesView({
   onChangeSort,
   onSaveStartingBalance,
   onResetStartingBalance,
+  onOpenAdjustSavings,
   onOpenAdd,
   onEditOccurrence,
   menuHandlers,
@@ -62,6 +65,7 @@ export function EntriesView({
     let rows = [...summary.entries];
     if (filterChip === "expense") rows = rows.filter((e) => e.kind === "expense");
     if (filterChip === "income") rows = rows.filter((e) => e.kind === "income");
+    if (filterChip === "savings") rows = rows.filter((e) => isSavingsKind(e.kind));
     if (filterChip === "recurring") {
       rows = rows.filter((e) => e.schedule === "recurring" || e.schedule === "instalment");
     }
@@ -95,15 +99,20 @@ export function EntriesView({
 
   const renderRow = (e: OccurrenceView) => {
     const cat = catMap[e.categoryId];
-    return (
+    const isSavings = isSavingsKind(e.kind);
+    const isFlagged =
+      !e.skipped && e.kind === "savings_withdrawal" && Boolean(e.savingsPoolNegative);
+
+    const rowButton = (
       <button
-        key={`${e.entryId}-${e.periodId}-${e.date}`}
         type="button"
         onClick={() => onEditOccurrence(e)}
         onContextMenu={(ev) => openContextMenu(ev, buildEntryContextMenu(e, menuHandlers))}
-        className={`kg-focus flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 py-2.5 text-left text-xs transition hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)] ${
-          e.skipped ? "opacity-60" : ""
-        }`}
+        className={`kg-focus flex min-h-12 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-left text-xs transition hover:bg-[var(--kg-control)] ${
+          isFlagged
+            ? "rounded-lg sm:rounded-r-none"
+            : "w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] hover:border-[var(--kg-accent)]"
+        } ${e.skipped ? "opacity-60" : ""}`}
       >
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--kg-control)] text-[var(--kg-text-2)]">
@@ -132,6 +141,28 @@ export function EntriesView({
                   · {e.subtitle}
                 </span>
               )}
+              {isSavings && (
+                <span
+                  className="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                  style={{
+                    backgroundColor: "var(--kg-sig-soft)",
+                    color: "var(--kg-sig-text)",
+                  }}
+                >
+                  {e.kind === "savings_deposit" ? "To Savings" : "From Savings"}
+                </span>
+              )}
+              {isFlagged && (
+                <span
+                  className="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                  style={{
+                    backgroundColor: "var(--kg-red-soft)",
+                    color: "var(--kg-red)",
+                  }}
+                >
+                  Pool Negative
+                </span>
+              )}
               {e.skipped && (
                 <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] text-[var(--kg-text-3)]">
                   Skipped
@@ -157,7 +188,7 @@ export function EntriesView({
                     : "Monthly"}
                 </span>
               )}
-              {e.schedule === "recurring" && !e.skipped && e.hasCancelReminder && (
+              {e.schedule === "recurring" && !e.skipped && !isSavings && e.hasCancelReminder && (
                 <span
                   data-tooltip={
                     e.cancelReminderDue
@@ -191,14 +222,47 @@ export function EntriesView({
 
         <span
           className={`shrink-0 text-sm font-semibold tabular-nums ${
-            e.kind === "income" ? "text-[var(--kg-green)]" : "text-[var(--kg-text-1)]"
+            e.kind === "income"
+              ? "text-[var(--kg-green)]"
+              : isSavings
+                ? ""
+                : "text-[var(--kg-text-1)]"
           }`}
+          style={
+            isSavings
+              ? { color: isFlagged ? "var(--kg-red)" : "var(--kg-sig-text)" }
+              : undefined
+          }
           data-tooltip={exactMoneyTooltip(e.amountMinor, currency, wholeUnitsOnly)}
         >
-          {e.kind === "income" ? "+" : "−"}
+          {isCheckingInflow(e.kind) ? "+" : "−"}
           {fmtMoney(e.amountMinor, currency, wholeUnitsOnly)}
         </span>
       </button>
+    );
+
+    const rowKey = `${e.entryId}-${e.periodId}-${e.date}`;
+    if (!isFlagged) {
+      return <div key={rowKey}>{rowButton}</div>;
+    }
+
+    return (
+      <div
+        key={rowKey}
+        className="flex flex-col overflow-hidden rounded-lg border bg-[var(--kg-surface)] sm:flex-row sm:items-stretch"
+        style={{ borderColor: "var(--kg-red-border)" }}
+      >
+        {rowButton}
+        <div className="flex shrink-0 items-center justify-end border-t border-[var(--kg-red-border)] px-2.5 py-1.5 sm:border-t-0 sm:border-l">
+          <button
+            type="button"
+            onClick={() => onOpenAdjustSavings(e.date)}
+            className="kg-focus h-8 cursor-pointer rounded-md bg-[var(--kg-red-soft)] px-2.5 text-xs font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
+          >
+            Adjust Balance
+          </button>
+        </div>
+      </div>
     );
   };
 
@@ -285,6 +349,7 @@ export function EntriesView({
               { id: "all", label: "All" },
               { id: "expense", label: "Expenses" },
               { id: "income", label: "Income" },
+              { id: "savings", label: "Savings" },
               { id: "recurring", label: "Recurring" },
             ] as const
           ).map((chip) => (
@@ -420,7 +485,10 @@ export function EntriesView({
             const cat = catMap[catId];
             const net = rows
               .filter((r) => !r.skipped)
-              .reduce((acc, r) => acc + (r.kind === "income" ? r.amountMinor : -r.amountMinor), 0);
+              .reduce(
+                (acc, r) => acc + (isCheckingInflow(r.kind) ? r.amountMinor : -r.amountMinor),
+                0,
+              );
             return (
               <div key={catId} className="space-y-2">
                 <div className="flex items-center gap-2 text-xs">

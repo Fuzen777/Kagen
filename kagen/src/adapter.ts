@@ -12,6 +12,8 @@ import type {
   NudgePeriodMode,
   OverridePatch,
   ReminderOsStatus,
+  SavingsAdjustment,
+  SavingsSummaryView,
   SettingsPatch,
   SnoozeMode,
   SpikeInfo,
@@ -96,6 +98,18 @@ export const kagenAdapter = {
 
   computeInsights(data: KagenData, todayStr: string, count = 12): Promise<InsightsView> {
     return invoke<InsightsView>("compute_insights_view", { data, todayStr, count });
+  },
+
+  computeSavings(data: KagenData, todayStr: string): Promise<SavingsSummaryView> {
+    return invoke<SavingsSummaryView>("compute_savings_view", { data, todayStr });
+  },
+
+  upsertSavingsAdjustment(adjustment: SavingsAdjustment): Promise<KagenData> {
+    return invoke<KagenData>("upsert_savings_adjustment", { adjustment });
+  },
+
+  deleteSavingsAdjustment(adjustmentId: string): Promise<KagenData> {
+    return invoke<KagenData>("delete_savings_adjustment", { adjustmentId });
   },
 
   upsertEntry(entry: Entry): Promise<KagenData> {

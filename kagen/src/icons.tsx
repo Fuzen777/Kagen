@@ -182,6 +182,7 @@ export const DEFAULT_CATEGORY_COLORS: Readonly<Record<string, string>> = {
   games: "#c084fc",
   clothing: "#f472b6",
   gifts: "#fb7185",
+  savings: "#d97706",
   other: "#14b8a6",
 };
 
@@ -199,6 +200,7 @@ export const CATEGORY_COLOR_PRESETS: readonly ColorPreset[] = [
   { hex: "#fb7185", label: "Coral" },
   { hex: "#f43f5e", label: "Rose" },
   { hex: "#fb923c", label: "Orange" },
+  { hex: "#d97706", label: "Gold" },
   { hex: "#eab308", label: "Amber" },
 ];
 

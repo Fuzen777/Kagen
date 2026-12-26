@@ -90,6 +90,32 @@ describe("applyLeadingSignShortcut", () => {
     expect(res.flippedTo).toBeNull();
   });
 
+  it("does nothing for savings transfer kinds", () => {
+    const dep = applyLeadingSignShortcut({
+      rawValue: "+50",
+      enabled: true,
+      currentKind: "savings_deposit",
+      currentCategoryId: "savings",
+      lastExpenseCategoryId: "groceries",
+      categories: baseCategories,
+    });
+    expect(dep.nextValue).toBe("+50");
+    expect(dep.nextKind).toBe("savings_deposit");
+    expect(dep.flippedTo).toBeNull();
+
+    const wdr = applyLeadingSignShortcut({
+      rawValue: "-50",
+      enabled: true,
+      currentKind: "savings_withdrawal",
+      currentCategoryId: "savings",
+      lastExpenseCategoryId: "groceries",
+      categories: baseCategories,
+    });
+    expect(wdr.nextValue).toBe("-50");
+    expect(wdr.nextKind).toBe("savings_withdrawal");
+    expect(wdr.flippedTo).toBeNull();
+  });
+
   it("keeps current category when income category is archived", () => {
     const archivedIncome = baseCategories.map((c) =>
       c.id === "income" ? { ...c, archived: true } : c,

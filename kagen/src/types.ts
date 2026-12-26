@@ -1,4 +1,8 @@
-export type EntryKind = "expense" | "income";
+export type EntryKind =
+  | "expense"
+  | "income"
+  | "savings_deposit"
+  | "savings_withdrawal";
 export type EntrySchedule = "one_time" | "recurring" | "instalment";
 export type PeriodStatus = "past" | "current" | "future";
 export type StartDayScope = "current_and_future" | "all_periods" | "next_period_onward";
@@ -8,7 +12,60 @@ export type TombstoneEntity =
   | "period_override"
   | "category"
   | "template"
-  | "period";
+  | "period"
+  | "savings_adjustment";
+
+export type SavingsAdjustmentMode = "checkpoint" | "delta";
+export type SavingsEventKind = "deposit" | "withdrawal" | "adjustment";
+
+export interface SavingsAdjustment {
+  id: string;
+  date: string;
+  mode: SavingsAdjustmentMode;
+  amountMinor: number;
+  note?: string | null;
+  updatedAt: number;
+}
+
+export interface SavingsHistoryItem {
+  id: string;
+  eventKind: SavingsEventKind;
+  date: string;
+  name: string;
+  subtitle?: string | null;
+  deltaMinor: number;
+  balanceBeforeMinor: number;
+  balanceAfterMinor: number;
+  projected: boolean;
+  causesNegative: boolean;
+  occurrence?: OccurrenceView | null;
+  adjustment?: SavingsAdjustment | null;
+}
+
+export interface SavingsCurvePoint {
+  date: string;
+  balanceMinor: number;
+  isToday: boolean;
+  hasAdjustment: boolean;
+  preAdjustmentBalanceMinor?: number | null;
+  adjustmentDeltaMinor: number;
+}
+
+export interface SavingsSummaryView {
+  projectedBalanceMinor: number;
+  asOfTodayMinor: number;
+  upcomingNetMinor: number;
+  totalDepositsMinor: number;
+  totalWithdrawalsMinor: number;
+  totalAdjustmentsNetMinor: number;
+  hasInconsistency: boolean;
+  minBalanceMinor: number;
+  earliestDipDate?: string | null;
+  negativeDayCount: number;
+  horizonEndDate: string;
+  curve: SavingsCurvePoint[];
+  history: SavingsHistoryItem[];
+}
 
 export type CurrencyFormat =
   | "symbol_space_before"
@@ -159,6 +216,7 @@ export interface KagenData {
   periodOverrides: PeriodOverride[];
   categories: Category[];
   templates: Template[];
+  savingsAdjustments: SavingsAdjustment[];
   tombstones: Tombstone[];
   uiState: UiState;
   uiStateTimestamps: Record<string, number>;
@@ -186,6 +244,7 @@ export interface OccurrenceView {
   hasEndDate: boolean;
   hasCancelReminder?: boolean;
   cancelReminderDue?: boolean;
+  savingsPoolNegative?: boolean;
 }
 
 export interface BalancePoint {
@@ -219,6 +278,12 @@ export interface PeriodSummary {
   startingBalanceConfirmed: boolean;
   totalIncomeMinor: number;
   totalPlannedExpensesMinor: number;
+  totalSavingsDepositsMinor: number;
+  totalSavingsWithdrawalsMinor: number;
+  netSavingsMinor: number;
+  savingsPoolAsOfPeriodMinor: number;
+  savingsPoolNegative: boolean;
+  savingsPoolEarliestDipDate?: string | null;
   safeToSpendMinor: number;
   asOfTodayMinor: number;
   overdraftLimitMinor: number;

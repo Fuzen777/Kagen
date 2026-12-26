@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bell, BookmarkPlus, ChevronRight, Copy, RotateCcw, Trash2, X } from "lucide-react";
+import { AlertTriangle, Bell, BookmarkPlus, ChevronRight, Copy, PiggyBank, RotateCcw, Trash2, X } from "lucide-react";
 import type {
   CancelReminder,
   Category,
@@ -9,8 +9,15 @@ import type {
   EntrySchedule,
   OccurrenceView,
   OverridePatch,
+  SavingsSummaryView,
   Template,
 } from "../types.ts";
+import {
+  baseCashflowKind,
+  estimateSavingsAfterWithdrawal,
+  isSavingsKind,
+  toEntryKind,
+} from "../savingsHelpers.ts";
 import {
   computeUpcomingRenewals,
   formatReminderPreview,
@@ -44,6 +51,7 @@ interface Props {
   categories: Category[];
   templates: Template[];
   historyEntries?: Entry[];
+  savings?: SavingsSummaryView | null;
   editingOccurrence: OccurrenceView | null;
   editingBaseEntry: Entry | null;
   seriesEntries: Entry[];
@@ -80,6 +88,7 @@ export function EntryModal({
   categories,
   templates,
   historyEntries = [],
+  savings = null,
   editingOccurrence,
   editingBaseEntry,
   seriesEntries,
@@ -126,9 +135,13 @@ export function EntryModal({
       ? initialTemplate.categoryId
       : defaultCat;
 
-  const [kind, setKind] = useState<EntryKind>(
-    editingOccurrence?.kind ?? initialDraft?.kind ?? initialTemplate?.kind ?? "expense",
+  const initialRawKind: EntryKind =
+    editingOccurrence?.kind ?? initialDraft?.kind ?? initialTemplate?.kind ?? "expense";
+  const [baseKind, setBaseKind] = useState<"expense" | "income">(
+    baseCashflowKind(initialRawKind),
   );
+  const [isSavings, setIsSavings] = useState<boolean>(isSavingsKind(initialRawKind));
+  const kind: EntryKind = toEntryKind(baseKind, isSavings);
   const [schedule, setSchedule] = useState<EntrySchedule>(
     editingOccurrence?.schedule ??
       initialDraft?.schedule ??
@@ -164,8 +177,10 @@ export function EntryModal({
     editingOccurrence?.date ?? initialDraft?.date ?? todayIso(),
   );
   const [categoryId, setCategoryId] = useState(
-    editingOccurrence?.categoryId ??
-      (initialDraft ? initialValidDraftCategory : initialValidTplCategory),
+    isSavingsKind(initialRawKind)
+      ? "savings"
+      : (editingOccurrence?.categoryId ??
+          (initialDraft ? initialValidDraftCategory : initialValidTplCategory)),
   );
   const [frequencyMonths, setFrequencyMonths] = useState(
     editingBaseEntry?.frequencyMonths
@@ -230,11 +245,24 @@ export function EntryModal({
   const frequencyMonthsRef = useRef<HTMLInputElement | null>(null);
   const incomeCatId = resolveIncomeCategoryId(categories);
   const lastExpenseCatRef = useRef<string>(
-    editingOccurrence?.kind === "expense" && editingOccurrence.categoryId !== incomeCatId
+    initialRawKind === "expense" &&
+      editingOccurrence &&
+      editingOccurrence.categoryId !== incomeCatId &&
+      editingOccurrence.categoryId !== "savings"
       ? editingOccurrence.categoryId
-      : initialDraft?.kind === "expense" && initialDraft.categoryId !== incomeCatId
+      : initialDraft?.kind === "expense" &&
+          initialDraft.categoryId !== incomeCatId &&
+          initialDraft.categoryId !== "savings"
         ? initialDraft.categoryId
         : resolveFallbackExpenseCategoryId(activeCategories, incomeCatId),
+  );
+  const lastNonSavingsCatRef = useRef<string>(
+    !isSavingsKind(initialRawKind) &&
+      (editingOccurrence?.categoryId ??
+        (initialDraft ? initialValidDraftCategory : initialValidTplCategory)) !== "savings"
+      ? (editingOccurrence?.categoryId ??
+          (initialDraft ? initialValidDraftCategory : initialValidTplCategory))
+      : resolveFallbackExpenseCategoryId(activeCategories, incomeCatId),
   );
 
   useEffect(() => {
@@ -325,12 +353,23 @@ export function EntryModal({
   const applyTemplate = (tplId: string) => {
     const tpl = templates.find((t) => t.id === tplId);
     if (!tpl) return;
-    setKind(tpl.kind);
+    const tplIsSavings = isSavingsKind(tpl.kind);
+    setBaseKind(baseCashflowKind(tpl.kind));
+    setIsSavings(tplIsSavings);
     setSchedule(tpl.schedule);
     setName(tpl.name);
     setSubtitle(tpl.subtitle ?? "");
-    if (tpl.categoryId && activeCategories.some((c) => c.id === tpl.categoryId)) {
+    if (tplIsSavings) {
+      setCategoryId("savings");
+      setReminderEnabled(false);
+      setReminderPanelOpen(false);
+      setCategoryLockedByUser(true);
+      setAutoCategoryActive(false);
+    } else if (tpl.categoryId && activeCategories.some((c) => c.id === tpl.categoryId)) {
       setCategoryId(tpl.categoryId);
+      if (tpl.categoryId !== "savings") {
+        lastNonSavingsCatRef.current = tpl.categoryId;
+      }
       setCategoryLockedByUser(true);
       setAutoCategoryActive(false);
     }
@@ -366,7 +405,9 @@ export function EntryModal({
       return;
     }
 
-    setKind(item.kind);
+    const itemIsSavings = isSavingsKind(item.kind);
+    setBaseKind(baseCashflowKind(item.kind));
+    setIsSavings(itemIsSavings);
     setSchedule(item.schedule);
     setName(item.name);
     setSubtitle(item.subtitle ?? "");
@@ -381,8 +422,16 @@ export function EntryModal({
     if (item.schedule === "instalment") {
       setTotalMonths(String(item.totalMonths ?? 4));
     }
-    if (activeCategories.some((c) => c.id === item.categoryId)) {
+    if (itemIsSavings) {
+      setCategoryId("savings");
+      setReminderEnabled(false);
+      setReminderPanelOpen(false);
+      setAutoCategoryActive(false);
+    } else if (activeCategories.some((c) => c.id === item.categoryId)) {
       setCategoryId(item.categoryId);
+      if (item.categoryId !== "savings") {
+        lastNonSavingsCatRef.current = item.categoryId;
+      }
       if (item.kind === "expense" && item.categoryId !== incomeCatId) {
         lastExpenseCatRef.current = item.categoryId;
       }
@@ -404,7 +453,7 @@ export function EntryModal({
 
     const trimmed = next.trim();
     setDropdownOpen(trimmed.length > 0);
-    if (!categoryLockedByUser && kind === "expense") {
+    if (!categoryLockedByUser && kind === "expense" && !isSavings) {
       if (!trimmed) {
         if (autoCategoryActive) {
           setCategoryId(defaultCat);
@@ -474,8 +523,9 @@ export function EntryModal({
       }
     }
 
+    const resolvedCategoryId = isSavings ? "savings" : categoryId;
     const builtCancelReminder: CancelReminder | null =
-      schedule === "recurring" && reminderEnabled
+      !isSavings && schedule === "recurring" && reminderEnabled
         ? reminderMode === "custom_date"
           ? {
               targetRenewalDate: null,
@@ -512,7 +562,7 @@ export function EntryModal({
           schedule,
           name: trimmedName,
           subtitle: normalizedSubtitle,
-          categoryId,
+          categoryId: resolvedCategoryId,
           amountMinor,
           date,
           frequencyMonths:
@@ -531,14 +581,14 @@ export function EntryModal({
           {
             name: trimmedName,
             subtitle: normalizedSubtitle,
-            categoryId,
+            categoryId: resolvedCategoryId,
             amountMinor,
             date,
           },
           {
             name: trimmedName,
             subtitle: normalizedSubtitle,
-            categoryId,
+            categoryId: resolvedCategoryId,
             amountMinor,
             date,
             frequencyMonths:
@@ -548,7 +598,7 @@ export function EntryModal({
               schedule === "instalment" ? Math.max(2, Number(totalMonths) || 2) : null,
             cancelReminder: builtCancelReminder,
           },
-          { name: trimmedName, categoryId },
+          { name: trimmedName, categoryId: resolvedCategoryId },
         );
       } else if (editingBaseEntry) {
         await onUpdateOneTime({
@@ -557,7 +607,7 @@ export function EntryModal({
           schedule,
           name: trimmedName,
           subtitle: normalizedSubtitle,
-          categoryId,
+          categoryId: resolvedCategoryId,
           amountMinor,
           date,
           frequencyMonths:
@@ -663,11 +713,22 @@ export function EntryModal({
           {isRecurring && editingOccurrence && (
             <div className="space-y-2 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium text-[var(--kg-text-1)]">Apply Changes To</span>
                   <span className="kg-mono text-[11px] text-[var(--kg-text-3)]">
                     {editingOccurrence.entryId}
                   </span>
+                  {isSavings && (
+                    <span
+                      className="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                      style={{
+                        backgroundColor: "var(--kg-sig-soft)",
+                        color: "var(--kg-sig-text)",
+                      }}
+                    >
+                      {kind === "savings_deposit" ? "To Savings" : "From Savings"}
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-1.5">
                   <button
@@ -860,10 +921,10 @@ export function EntryModal({
                     <button
                       key={k}
                       type="button"
-                      aria-pressed={kind === k}
-                      onClick={() => setKind(k)}
+                      aria-pressed={baseKind === k}
+                      onClick={() => setBaseKind(k)}
                       className={`kg-focus h-8 cursor-pointer rounded-md font-medium ${
-                        kind === k
+                        baseKind === k
                           ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
                           : "text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
                       }`}
@@ -872,6 +933,61 @@ export function EntryModal({
                     </button>
                   ))}
                 </div>
+                <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-xs hover:border-[var(--kg-accent)]">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={isSavings}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setIsSavings(checked);
+                        if (checked) {
+                          if (categoryId && categoryId !== "savings") {
+                            lastNonSavingsCatRef.current = categoryId;
+                          }
+                          setCategoryId("savings");
+                          setReminderEnabled(false);
+                          setReminderPanelOpen(false);
+                          setAutoCategoryActive(false);
+                        } else {
+                          const restore =
+                            lastNonSavingsCatRef.current &&
+                            lastNonSavingsCatRef.current !== "savings" &&
+                            activeCategories.some((c) => c.id === lastNonSavingsCatRef.current)
+                              ? lastNonSavingsCatRef.current
+                              : baseKind === "income" && incomeCatId
+                                ? incomeCatId
+                                : resolveFallbackExpenseCategoryId(activeCategories, incomeCatId);
+                          setCategoryId(restore);
+                        }
+                      }}
+                      className="shrink-0"
+                    />
+                    <PiggyBank
+                      size={14}
+                      className="shrink-0"
+                      style={{ color: isSavings ? "var(--kg-sig-text)" : "var(--kg-text-3)" }}
+                    />
+                    <span className="truncate font-medium text-[var(--kg-text-1)]">
+                      {baseKind === "expense"
+                        ? "Transfer into Savings Pool"
+                        : "Draw from Savings Pool"}
+                    </span>
+                  </span>
+                  <span className="shrink-0 tabular-nums text-[var(--kg-text-3)]">
+                    Pool:{" "}
+                    <span
+                      style={{
+                        color:
+                          (savings?.asOfTodayMinor ?? 0) < 0
+                            ? "var(--kg-red)"
+                            : "var(--kg-sig-text)",
+                      }}
+                    >
+                      {fmtMoney(savings?.asOfTodayMinor ?? 0, currency, wholeUnitsOnly)}
+                    </span>
+                  </span>
+                </label>
               </div>
 
               <div className="space-y-1.5">
@@ -1121,7 +1237,7 @@ export function EntryModal({
                   onChange={(raw) => {
                     const res = applyLeadingSignShortcut({
                       rawValue: raw,
-                      enabled: !isRecurring,
+                      enabled: !isRecurring && !isSavings,
                       currentKind: kind,
                       currentCategoryId: categoryId,
                       lastExpenseCategoryId: lastExpenseCatRef.current,
@@ -1129,9 +1245,10 @@ export function EntryModal({
                     });
                     setAmount(res.nextValue);
                     if (res.flippedTo) {
-                      setKind(res.nextKind);
+                      setBaseKind(res.nextKind === "income" ? "income" : "expense");
                       setCategoryId(res.nextCategoryId);
                       lastExpenseCatRef.current = res.nextLastExpenseCategoryId;
+                      lastNonSavingsCatRef.current = res.nextCategoryId;
                       setAutoCategoryActive(false);
                     }
                   }}
@@ -1155,6 +1272,48 @@ export function EntryModal({
               </div>
             </div>
           )}
+
+          {/* Non-blocking negative Savings Pool warning */}
+          {(!isRecurring || scope !== "all_details") &&
+            kind === "savings_withdrawal" &&
+            (() => {
+              const draftEval = evaluateAmountExpression(amount, { wholeUnitsOnly });
+              const draftMinor =
+                draftEval.ok && draftEval.minor !== null && draftEval.minor > 0
+                  ? draftEval.minor
+                  : 0;
+              if (draftMinor <= 0) return null;
+              const est = estimateSavingsAfterWithdrawal(
+                savings,
+                date,
+                draftMinor,
+                editingOccurrence,
+              );
+              if (!est.goesNegative) return null;
+              return (
+                <div
+                  className="flex items-start gap-2 rounded-lg border px-3 py-2 text-xs"
+                  style={{
+                    backgroundColor: "var(--kg-red-soft)",
+                    borderColor: "var(--kg-red-border)",
+                    color: "var(--kg-red)",
+                  }}
+                >
+                  <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+                  <span>
+                    This withdrawal dips your Savings Pool to{" "}
+                    <strong className="tabular-nums">
+                      {fmtMoney(est.afterBalanceMinor, currency, wholeUnitsOnly)}
+                    </strong>{" "}
+                    on {date} (prior:{" "}
+                    <span className="tabular-nums">
+                      {fmtMoney(est.priorBalanceMinor, currency, wholeUnitsOnly)}
+                    </span>
+                    ). You can still save and adjust the balance later.
+                  </span>
+                </div>
+              );
+            })()}
 
           {/* Recurring / Instalment Extras */}
           {schedule === "recurring" && (!isRecurring || scope === "forward") && (
@@ -1189,7 +1348,8 @@ export function EntryModal({
                 </div>
               </div>
 
-              {/* Cancel Reminder Panel */}
+              {/* Cancel Reminder Panel (hidden for Savings transfers) */}
+              {!isSavings && (
               <div className="overflow-hidden rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)]">
                 <div className="flex items-center justify-between gap-2 px-3 py-2">
                   <button
@@ -1398,6 +1558,7 @@ export function EntryModal({
                   </div>
                 )}
               </div>
+              )}
             </div>
           )}
 
@@ -1419,7 +1580,8 @@ export function EntryModal({
             </div>
           )}
 
-          {/* Category Picker */}
+          {/* Category Picker (hidden for Savings transfers) */}
+          {!isSavings && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="font-medium text-[var(--kg-text-2)]">Category</span>
@@ -1450,6 +1612,9 @@ export function EntryModal({
                     setCategoryId(cat.id);
                     setCategoryLockedByUser(true);
                     setAutoCategoryActive(false);
+                    if (cat.id !== "savings") {
+                      lastNonSavingsCatRef.current = cat.id;
+                    }
                     if (kind === "expense" && cat.id !== incomeCatId) {
                       lastExpenseCatRef.current = cat.id;
                     }
@@ -1465,6 +1630,7 @@ export function EntryModal({
               ))}
             </div>
           </div>
+          )}
 
           {error && (
             <p className="rounded-lg border border-[var(--kg-red-border)] bg-[var(--kg-red-soft)] px-3 py-2 text-xs text-[var(--kg-red)]">

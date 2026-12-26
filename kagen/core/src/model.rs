@@ -8,6 +8,29 @@ pub const SCHEMA_VERSION: u32 = 1;
 pub enum EntryKind {
     Expense,
     Income,
+    SavingsDeposit,
+    SavingsWithdrawal,
+}
+
+impl EntryKind {
+    pub fn is_savings(self) -> bool {
+        matches!(self, Self::SavingsDeposit | Self::SavingsWithdrawal)
+    }
+
+    pub fn checking_delta(self, amount_minor: i64) -> i64 {
+        match self {
+            Self::Income | Self::SavingsWithdrawal => amount_minor,
+            Self::Expense | Self::SavingsDeposit => -amount_minor,
+        }
+    }
+
+    pub fn savings_delta(self, amount_minor: i64) -> i64 {
+        match self {
+            Self::SavingsDeposit => amount_minor,
+            Self::SavingsWithdrawal => -amount_minor,
+            Self::Expense | Self::Income => 0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +49,28 @@ pub enum TombstoneEntity {
     Category,
     Template,
     Period,
+    SavingsAdjustment,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SavingsAdjustmentMode {
+    #[default]
+    Checkpoint,
+    Delta,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavingsAdjustment {
+    pub id: String,
+    pub date: String,
+    #[serde(default)]
+    pub mode: SavingsAdjustmentMode,
+    pub amount_minor: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    pub updated_at: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -286,6 +331,8 @@ pub struct KagenData {
     #[serde(default)]
     pub templates: Vec<Template>,
     #[serde(default)]
+    pub savings_adjustments: Vec<SavingsAdjustment>,
+    #[serde(default)]
     pub tombstones: Vec<Tombstone>,
     #[serde(default)]
     pub ui_state: UiState,
@@ -314,6 +361,7 @@ impl KagenData {
             period_overrides: Vec::new(),
             categories: default_categories(0),
             templates: Vec::new(),
+            savings_adjustments: Vec::new(),
             tombstones: Vec::new(),
             ui_state: UiState::default(),
             ui_state_timestamps: BTreeMap::new(),
@@ -334,6 +382,7 @@ pub fn default_category_color(id: &str) -> Option<&'static str> {
         "games" => Some("#c084fc"),
         "clothing" => Some("#f472b6"),
         "gifts" => Some("#fb7185"),
+        "savings" => Some("#d97706"),
         "other" => Some("#14b8a6"),
         _ => None,
     }
@@ -370,6 +419,7 @@ pub fn default_categories(updated_at: u64) -> Vec<Category> {
         ("games", "Games", "gamepad-2"),
         ("clothing", "Clothing", "shirt"),
         ("gifts", "Gifts", "gift"),
+        ("savings", "Savings", "piggy-bank"),
         ("other", "Other", "sparkles"),
     ];
     seed.iter()
@@ -384,4 +434,28 @@ pub fn default_categories(updated_at: u64) -> Vec<Category> {
             updated_at,
         })
         .collect()
+}
+
+/// Ensures the protected built-in `"savings"` category exists in `data.categories`.
+/// Pass `updated_at = 0` on passive loads so `max_data_timestamp` is never bumped.
+pub fn ensure_savings_category(data: &mut KagenData, updated_at: u64) {
+    if data.categories.iter().any(|c| c.id == "savings") {
+        return;
+    }
+    let next_sort = data
+        .categories
+        .iter()
+        .map(|c| c.sort_order)
+        .max()
+        .map(|m| m + 1)
+        .unwrap_or(0);
+    data.categories.push(Category {
+        id: "savings".to_string(),
+        name: "Savings".to_string(),
+        icon: "piggy-bank".to_string(),
+        color: default_category_color("savings").map(str::to_string),
+        sort_order: next_sort,
+        archived: false,
+        updated_at,
+    });
 }

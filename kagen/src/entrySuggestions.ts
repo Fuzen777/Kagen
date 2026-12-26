@@ -1,3 +1,4 @@
+import { isSavingsKind } from "./savingsHelpers.ts";
 import type { Category, Entry, EntryKind, EntrySchedule, Template } from "./types.ts";
 
 export interface EntrySuggestion {
@@ -177,7 +178,9 @@ export function inferAutoCategory(
   const activeSet = new Set(categories.filter((c) => !c.archived).map((c) => c.id));
   const exactMatches = entries.filter(
     (entry) =>
-      entry.name.trim().toLowerCase() === q && activeSet.has(entry.categoryId),
+      !isSavingsKind(entry.kind) &&
+      entry.name.trim().toLowerCase() === q &&
+      activeSet.has(entry.categoryId),
   );
 
   const pool =
@@ -186,6 +189,7 @@ export function inferAutoCategory(
       : q.length >= 2
         ? entries.filter(
             (entry) =>
+              !isSavingsKind(entry.kind) &&
               entry.name.trim().toLowerCase().startsWith(q) &&
               activeSet.has(entry.categoryId),
           )

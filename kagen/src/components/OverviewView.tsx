@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useContextMenu } from "@fuzen/ui/react";
-import { AlertTriangle, Bell, Pencil, Plus } from "lucide-react";
+import { AlertTriangle, Bell, ChevronRight, Pencil, PiggyBank, Plus } from "lucide-react";
 import type {
   CancelReminderView,
   Category,
@@ -27,6 +27,7 @@ interface Props {
   onResetStartingBalance: () => void;
   onDismissCheckin: () => void;
   onOpenAdd: () => void;
+  onOpenSavings: () => void;
   onEditOccurrence: (occ: OccurrenceView) => void;
   onMarkReminderCancelled: (rem: CancelReminderView) => void;
   onSnoozeReminder: (rem: CancelReminderView, mode: SnoozeMode) => void;
@@ -48,6 +49,7 @@ export function OverviewView({
   onResetStartingBalance,
   onDismissCheckin,
   onOpenAdd,
+  onOpenSavings,
   onEditOccurrence,
   onMarkReminderCancelled,
   onSnoozeReminder,
@@ -336,6 +338,29 @@ export function OverviewView({
                 </span>
               </div>
             </div>
+            {(summary.totalSavingsDepositsMinor > 0 || summary.totalSavingsWithdrawalsMinor > 0) && (
+              <div>
+                <div className="text-[var(--kg-text-3)]">
+                  {summary.totalSavingsWithdrawalsMinor === 0
+                    ? "To Savings"
+                    : summary.totalSavingsDepositsMinor === 0
+                      ? "From Savings"
+                      : "Savings Net"}
+                </div>
+                <div
+                  className="mt-0.5 font-medium"
+                  style={{ color: "var(--kg-sig-text)" }}
+                  data-tooltip={exactMoneyTooltip(
+                    summary.netSavingsMinor,
+                    currency,
+                    wholeUnitsOnly,
+                  )}
+                >
+                  {summary.netSavingsMinor > 0 ? "+" : summary.netSavingsMinor < 0 ? "−" : ""}
+                  {fmtMoney(Math.abs(summary.netSavingsMinor), currency, wholeUnitsOnly)}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -387,6 +412,73 @@ export function OverviewView({
             />
           </div>
         )}
+
+        {/* Clickable Savings Pool Glance Pill */}
+        <button
+          type="button"
+          onClick={onOpenSavings}
+          className="kg-focus flex min-h-10 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-xs transition hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
+          style={
+            summary.savingsPoolNegative
+              ? {
+                  backgroundColor: "var(--kg-red-soft)",
+                  borderColor: "var(--kg-red-border)",
+                }
+              : {
+                  backgroundColor: "var(--kg-page)",
+                  borderColor: "var(--kg-border)",
+                }
+          }
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <PiggyBank
+              size={15}
+              className="shrink-0"
+              style={{
+                color: summary.savingsPoolNegative
+                  ? "var(--kg-red)"
+                  : "var(--kg-sig-text)",
+              }}
+            />
+            <span className="font-medium text-[var(--kg-text-1)]">Savings Pool</span>
+            <span
+              className="font-semibold tabular-nums"
+              style={{
+                color: summary.savingsPoolNegative
+                  ? "var(--kg-red)"
+                  : "var(--kg-sig-text)",
+              }}
+              data-tooltip={exactMoneyTooltip(
+                summary.savingsPoolAsOfPeriodMinor,
+                currency,
+                wholeUnitsOnly,
+              )}
+            >
+              {fmtMoney(summary.savingsPoolAsOfPeriodMinor, currency, wholeUnitsOnly)}
+            </span>
+            {summary.savingsPoolNegative && (
+              <span
+                className="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                style={{
+                  backgroundColor: "var(--kg-surface)",
+                  color: "var(--kg-red)",
+                }}
+              >
+                {summary.savingsPoolAsOfPeriodMinor < 0 ? "Negative Pool" : "Dips Below 0"}
+              </span>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-2 tabular-nums">
+            <span className="hidden text-[var(--kg-text-2)] sm:inline">
+              {summary.netSavingsMinor > 0
+                ? `+${fmtMoney(summary.netSavingsMinor, currency, wholeUnitsOnly)} saved`
+                : summary.netSavingsMinor < 0
+                  ? `−${fmtMoney(Math.abs(summary.netSavingsMinor), currency, wholeUnitsOnly)} drawn`
+                  : "No transfers this period"}
+            </span>
+            <ChevronRight size={14} className="text-[var(--kg-text-3)]" />
+          </div>
+        </button>
       </section>
 
       {/* Bento Row: Categories + Radar */}
@@ -635,11 +727,21 @@ export function OverviewView({
                         className={`shrink-0 font-semibold tabular-nums ${
                           item.kind === "income"
                             ? "text-[var(--kg-green)]"
-                            : "text-[var(--kg-text-1)]"
+                            : item.kind === "expense"
+                              ? "text-[var(--kg-text-1)]"
+                              : ""
                         }`}
+                        style={
+                          item.kind === "savings_deposit" ||
+                          item.kind === "savings_withdrawal"
+                            ? { color: "var(--kg-sig-text)" }
+                            : undefined
+                        }
                         data-tooltip={exactMoneyTooltip(item.amountMinor, currency, wholeUnitsOnly)}
                       >
-                        {item.kind === "income" ? "+" : "−"}
+                        {item.kind === "income" || item.kind === "savings_withdrawal"
+                          ? "+"
+                          : "−"}
                         {fmtMoney(item.amountMinor, currency, wholeUnitsOnly)}
                       </span>
                     </button>

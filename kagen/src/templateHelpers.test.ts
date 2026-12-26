@@ -31,6 +31,12 @@ describe("templateHelpers", () => {
     expect(templateDisplayLabel(makeTpl({ name: "Google One", subtitle: "Pro" }), cats)).toBe("Google One · Pro");
     expect(templateDisplayLabel(makeTpl({ categoryId: "groceries", schedule: "instalment", totalMonths: 4 }), cats)).toBe("Groceries · 4× Instalment");
     expect(templateDisplayLabel(makeTpl({ kind: "income" }), cats)).toBe("Income Preset");
+    expect(templateDisplayLabel(makeTpl({ kind: "savings_deposit" }), cats)).toBe(
+      "Savings Deposit Preset",
+    );
+    expect(templateDisplayLabel(makeTpl({ kind: "savings_withdrawal" }), cats)).toBe(
+      "Savings Withdrawal Preset",
+    );
   });
 
   it("validates templates allowing blank title/amount when preset metadata exists", () => {
@@ -39,6 +45,8 @@ describe("templateHelpers", () => {
     expect(isTemplateValid(makeTpl({ categoryId: "groceries" }))).toBe(true);
     expect(isTemplateValid(makeTpl({ schedule: "instalment" }))).toBe(true);
     expect(isTemplateValid(makeTpl({ amountMinor: 1500 }))).toBe(true);
+    expect(isTemplateValid(makeTpl({ kind: "savings_deposit" }))).toBe(true);
+    expect(isTemplateValid(makeTpl({ kind: "savings_withdrawal" }))).toBe(true);
   });
 
   it("auto-focuses Title → Amount → Instalments/Frequency while skipping optional Subtitle", () => {

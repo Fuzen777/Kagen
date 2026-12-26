@@ -1,10 +1,12 @@
+use kagen_core::date::LocalDate;
 use kagen_core::merge::{
     build_import_data, build_reset_data, max_data_timestamp, merge_data, next_timestamp,
     record_tombstone,
 };
 use kagen_core::model::{
     CancelReminder, Category, CurrencyFormat, Entry, EntrySchedule, KagenData, NumberFormat,
-    Template, TombstoneEntity, normalize_cancel_reminder, normalize_optional_text,
+    SavingsAdjustment, Template, TombstoneEntity, ensure_savings_category,
+    normalize_cancel_reminder, normalize_optional_text,
 };
 use kagen_core::periods::{
     EntryPatch, NudgePeriodMode, OverridePatch, StartDayScope, clear_entry_override,
@@ -21,6 +23,7 @@ use kagen_core::reminders::{
     set_cancel_reminder as core_set_cancel_reminder,
     snooze_cancel_reminder as core_snooze_cancel_reminder,
 };
+use kagen_core::savings::{SavingsSummaryView, compute_savings};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
@@ -243,8 +246,9 @@ fn read_local(app: &AppHandle) -> Result<KagenData, String> {
     }
     let raw =
         fs::read_to_string(&path).map_err(|err| format!("Failed to read local data: {err}"))?;
-    let data = serde_json::from_str::<KagenData>(&raw)
+    let mut data = serde_json::from_str::<KagenData>(&raw)
         .map_err(|err| format!("Local kagen-data.json is invalid: {err}"))?;
+    ensure_savings_category(&mut data, 0);
     Ok(data)
 }
 
@@ -458,6 +462,69 @@ pub fn compute_insights_view(
 }
 
 #[tauri::command]
+pub fn compute_savings_view(
+    data: KagenData,
+    today_str: String,
+) -> Result<SavingsSummaryView, String> {
+    compute_savings(&data, &today_str)
+}
+
+#[tauri::command]
+pub fn upsert_savings_adjustment(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    mut adjustment: SavingsAdjustment,
+) -> Result<KagenData, String> {
+    LocalDate::parse(&adjustment.date)?;
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        if adjustment.id.trim().is_empty() {
+            adjustment.id = Uuid::new_v4().to_string();
+        }
+        adjustment.note = normalize_optional_text(adjustment.note);
+        adjustment.updated_at = ts;
+        if let Some(pos) = data
+            .savings_adjustments
+            .iter()
+            .position(|a| a.id == adjustment.id)
+        {
+            data.savings_adjustments[pos] = adjustment;
+        } else {
+            data.savings_adjustments.push(adjustment);
+        }
+        data.savings_adjustments.sort_by(|a, b| {
+            a.date
+                .cmp(&b.date)
+                .then_with(|| a.updated_at.cmp(&b.updated_at))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        Ok((true, ()))
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn delete_savings_adjustment(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    adjustment_id: String,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        if let Some(pos) = data
+            .savings_adjustments
+            .iter()
+            .position(|a| a.id == adjustment_id)
+        {
+            data.savings_adjustments.remove(pos);
+            record_tombstone(data, TombstoneEntity::SavingsAdjustment, adjustment_id, ts);
+            Ok((true, ()))
+        } else {
+            Ok((false, ()))
+        }
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
 pub fn upsert_entry(
     app: AppHandle,
     store: State<'_, StoreState>,
@@ -489,11 +556,18 @@ pub fn upsert_entry(
         }
         entry.series_version = entry.series_version.max(1);
         entry.subtitle = normalize_optional_text(entry.subtitle);
-        entry.cancel_reminder = if entry.schedule == EntrySchedule::Recurring {
-            entry.cancel_reminder.and_then(normalize_cancel_reminder)
+        if entry.kind.is_savings() {
+            entry.cancel_reminder = None;
+            if entry.category_id.trim().is_empty() {
+                entry.category_id = "savings".to_string();
+            }
         } else {
-            None
-        };
+            entry.cancel_reminder = if entry.schedule == EntrySchedule::Recurring {
+                entry.cancel_reminder.and_then(normalize_cancel_reminder)
+            } else {
+                None
+            };
+        }
         entry.updated_at = ts;
 
         if let Some(pos) = data.entries.iter().position(|e| e.id == entry.id) {

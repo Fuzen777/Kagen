@@ -7,6 +7,7 @@ use crate::periods::{
     PeriodBounds, expand_entry_occurrences, period_by_id, period_for_date, shift_period,
 };
 use crate::reminders::{CancelReminderView, compute_reminders};
+use crate::savings::build_savings_timeline;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
@@ -45,6 +46,8 @@ pub struct OccurrenceView {
     pub has_cancel_reminder: bool,
     #[serde(default)]
     pub cancel_reminder_due: bool,
+    #[serde(default)]
+    pub savings_pool_negative: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,6 +87,13 @@ pub struct PeriodSummary {
     pub starting_balance_confirmed: bool,
     pub total_income_minor: i64,
     pub total_planned_expenses_minor: i64,
+    pub total_savings_deposits_minor: i64,
+    pub total_savings_withdrawals_minor: i64,
+    pub net_savings_minor: i64,
+    pub savings_pool_as_of_period_minor: i64,
+    pub savings_pool_negative: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub savings_pool_earliest_dip_date: Option<String>,
     pub safe_to_spend_minor: i64,
     pub as_of_today_minor: i64,
     pub overdraft_limit_minor: i64,
@@ -208,6 +218,7 @@ pub fn resolve_period_occurrences(
                 has_end_date: entry.end_date.is_some(),
                 has_cancel_reminder: reminder_map.contains_key(&entry.id),
                 cancel_reminder_due: reminder_map.get(&entry.id).copied().unwrap_or(false),
+                savings_pool_negative: false,
             });
         }
     }
@@ -216,7 +227,15 @@ pub fn resolve_period_occurrences(
     rows
 }
 
-fn period_net(entries: &[OccurrenceView]) -> (i64, i64) {
+fn period_checking_net(entries: &[OccurrenceView]) -> i64 {
+    entries
+        .iter()
+        .filter(|e| !e.skipped)
+        .map(|e| e.kind.checking_delta(e.amount_minor))
+        .sum()
+}
+
+fn period_real_income_expense(entries: &[OccurrenceView]) -> (i64, i64) {
     let mut income = 0i64;
     let mut expenses = 0i64;
     for e in entries {
@@ -226,9 +245,26 @@ fn period_net(entries: &[OccurrenceView]) -> (i64, i64) {
         match e.kind {
             EntryKind::Income => income += e.amount_minor,
             EntryKind::Expense => expenses += e.amount_minor,
+            EntryKind::SavingsDeposit | EntryKind::SavingsWithdrawal => {}
         }
     }
     (income, expenses)
+}
+
+fn period_savings_totals(entries: &[OccurrenceView]) -> (i64, i64) {
+    let mut deposits = 0i64;
+    let mut withdrawals = 0i64;
+    for e in entries {
+        if e.skipped {
+            continue;
+        }
+        match e.kind {
+            EntryKind::SavingsDeposit => deposits += e.amount_minor,
+            EntryKind::SavingsWithdrawal => withdrawals += e.amount_minor,
+            EntryKind::Expense | EntryKind::Income => {}
+        }
+    }
+    (deposits, withdrawals)
 }
 
 /// Computes the suggested starting balance for `period_id` from the preceding period's ending balance
@@ -273,8 +309,7 @@ pub fn suggested_starting_balance(
             running = explicit;
         }
         let occ = resolve_period_occurrences(data, &b, today_str);
-        let (inc, exp) = period_net(&occ);
-        running += inc - exp;
+        running += period_checking_net(&occ);
     }
     Ok(running)
 }
@@ -313,10 +348,29 @@ pub fn compute_period_summary(
     } else {
         0
     };
-    let entries = resolve_period_occurrences(data, &bounds, today_str);
-    let (total_income_minor, total_planned_expenses_minor) = period_net(&entries);
-    let safe_to_spend_minor =
-        starting_balance_minor + total_income_minor - total_planned_expenses_minor;
+    let mut entries = resolve_period_occurrences(data, &bounds, today_str);
+    let savings_timeline = build_savings_timeline(data, today_str, Some(&bounds.end))?;
+    for e in &mut entries {
+        if !e.skipped && e.kind == EntryKind::SavingsWithdrawal {
+            e.savings_pool_negative = savings_timeline.negative_withdrawals.contains(&(
+                e.entry_id.clone(),
+                e.period_id.clone(),
+                e.date.clone(),
+            ));
+        }
+    }
+    let (total_income_minor, total_planned_expenses_minor) = period_real_income_expense(&entries);
+    let (total_savings_deposits_minor, total_savings_withdrawals_minor) =
+        period_savings_totals(&entries);
+    let net_savings_minor = total_savings_deposits_minor - total_savings_withdrawals_minor;
+    let savings_pool_as_of_period_minor = savings_timeline.balance_as_of(&bounds.end);
+    let savings_pool_negative = savings_timeline.has_negative_in_range(&bounds.start, &bounds.end)
+        || savings_pool_as_of_period_minor < 0;
+    let savings_pool_earliest_dip_date = savings_timeline.summary.earliest_dip_date;
+    let safe_to_spend_minor = starting_balance_minor + total_income_minor
+        - total_planned_expenses_minor
+        - total_savings_deposits_minor
+        + total_savings_withdrawals_minor;
 
     // As of Today balance includes only non-skipped entries dated <= today (or all entries for past periods).
     let as_of_cutoff = match status {
@@ -330,10 +384,7 @@ pub fn compute_period_summary(
             if e.skipped || e.date.as_str() > as_of_cutoff {
                 continue;
             }
-            match e.kind {
-                EntryKind::Income => as_of_today_minor += e.amount_minor,
-                EntryKind::Expense => as_of_today_minor -= e.amount_minor,
-            }
+            as_of_today_minor += e.kind.checking_delta(e.amount_minor);
         }
     }
 
@@ -346,11 +397,7 @@ pub fn compute_period_summary(
         if e.skipped {
             continue;
         }
-        let delta = match e.kind {
-            EntryKind::Income => e.amount_minor,
-            EntryKind::Expense => -e.amount_minor,
-        };
-        *by_day.entry(e.date.clone()).or_insert(0) += delta;
+        *by_day.entry(e.date.clone()).or_insert(0) += e.kind.checking_delta(e.amount_minor);
     }
 
     let mut running = starting_balance_minor;
@@ -438,6 +485,12 @@ pub fn compute_period_summary(
         starting_balance_confirmed: stored.is_some_and(|p| p.starting_balance_confirmed),
         total_income_minor,
         total_planned_expenses_minor,
+        total_savings_deposits_minor,
+        total_savings_withdrawals_minor,
+        net_savings_minor,
+        savings_pool_as_of_period_minor,
+        savings_pool_negative,
+        savings_pool_earliest_dip_date,
         safe_to_spend_minor,
         as_of_today_minor,
         overdraft_limit_minor: data.settings.allowed_overdraft_minor,
@@ -517,6 +570,7 @@ pub fn compute_radar(
                     has_end_date: entry.end_date.is_some(),
                     has_cancel_reminder: reminder_map.contains_key(&entry.id),
                     cancel_reminder_due: reminder_map.get(&entry.id).copied().unwrap_or(false),
+                    savings_pool_negative: false,
                 });
                 break;
             }
@@ -554,6 +608,7 @@ pub fn compute_radar(
                     has_end_date: true,
                     has_cancel_reminder: false,
                     cancel_reminder_due: false,
+                    savings_pool_negative: false,
                 });
             }
         }
@@ -590,14 +645,17 @@ pub fn compute_insights(
             continue;
         }
         let entries = resolve_period_occurrences(data, &b, today_str);
-        let active_count = entries.iter().filter(|e| !e.skipped).count();
+        let active_count = entries
+            .iter()
+            .filter(|e| !e.skipped && !e.kind.is_savings())
+            .count();
         if exclude_empty && active_count == 0 {
             continue;
         }
         if active_count < min_entries {
             continue;
         }
-        let (income_minor, expense_minor) = period_net(&entries);
+        let (income_minor, expense_minor) = period_real_income_expense(&entries);
         let label = LocalDate::parse(&b.start)
             .map(LocalDate::format_short)
             .unwrap_or_else(|_| b.id.clone());

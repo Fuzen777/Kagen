@@ -8,7 +8,7 @@ export interface CategoryRefCounts {
 }
 
 export function isProtectedCategory(categoryId: string): boolean {
-  return categoryId === "income" || categoryId === "other";
+  return categoryId === "income" || categoryId === "savings" || categoryId === "other";
 }
 
 export function canDeleteCategory(

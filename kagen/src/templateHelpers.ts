@@ -27,7 +27,15 @@ export function templateDisplayLabel(tpl: Template, categories: Category[]): str
         : "Recurring",
     );
   } else if (parts.length === 0) {
-    parts.push(tpl.kind === "income" ? "Income Preset" : "Expense Preset");
+    parts.push(
+      tpl.kind === "income"
+        ? "Income Preset"
+        : tpl.kind === "savings_deposit"
+          ? "Savings Deposit Preset"
+          : tpl.kind === "savings_withdrawal"
+            ? "Savings Withdrawal Preset"
+            : "Expense Preset",
+    );
   }
   return parts.join(" · ");
 }
@@ -45,7 +53,7 @@ export function isTemplateValid(tpl: Pick<
       tpl.totalMonths !== null ||
       tpl.frequencyMonths !== null ||
       tpl.schedule !== "one_time" ||
-      tpl.kind === "income",
+      tpl.kind !== "expense",
   );
 }
 

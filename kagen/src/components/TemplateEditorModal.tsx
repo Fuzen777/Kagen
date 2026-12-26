@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
-import { Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { PiggyBank, Trash2, X } from "lucide-react";
 import type { Category, EntryKind, EntrySchedule, Template } from "../types.ts";
 import { evaluateAmountExpression } from "../amountMath.ts";
 import { minorToInput } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
+import { baseCashflowKind, isSavingsKind, toEntryKind } from "../savingsHelpers.ts";
 import { isTemplateValid } from "../templateHelpers.ts";
 import { AmountInput } from "./AmountInput.tsx";
 
@@ -32,8 +33,13 @@ export function TemplateEditorModal({
 }: Props) {
   const activeCategories = categories.filter((c) => !c.archived);
 
+  const initialRawKind: EntryKind = initialTemplate?.kind ?? "expense";
   const [label, setLabel] = useState(initialTemplate?.label ?? "");
-  const [kind, setKind] = useState<EntryKind>(initialTemplate?.kind ?? "expense");
+  const [baseKind, setBaseKind] = useState<"expense" | "income">(
+    baseCashflowKind(initialRawKind),
+  );
+  const [isSavings, setIsSavings] = useState<boolean>(isSavingsKind(initialRawKind));
+  const kind: EntryKind = toEntryKind(baseKind, isSavings);
   const [schedule, setSchedule] = useState<EntrySchedule>(initialTemplate?.schedule ?? "one_time");
   const [name, setName] = useState(initialTemplate?.name ?? "");
   const [subtitle, setSubtitle] = useState(initialTemplate?.subtitle ?? "");
@@ -44,7 +50,14 @@ export function TemplateEditorModal({
       ? minorToInput(initialTemplate.amountMinor, wholeUnitsOnly)
       : "",
   );
-  const [categoryId, setCategoryId] = useState(initialTemplate?.categoryId ?? "");
+  const [categoryId, setCategoryId] = useState(
+    isSavingsKind(initialRawKind) ? "savings" : (initialTemplate?.categoryId ?? ""),
+  );
+  const lastNonSavingsCatRef = useRef<string>(
+    !isSavingsKind(initialRawKind) && initialTemplate?.categoryId !== "savings"
+      ? (initialTemplate?.categoryId ?? "")
+      : "",
+  );
   const [frequencyMonths, setFrequencyMonths] = useState(
     initialTemplate?.frequencyMonths ? String(initialTemplate.frequencyMonths) : "",
   );
@@ -105,7 +118,7 @@ export function TemplateEditorModal({
       schedule,
       name: name.trim(),
       subtitle: subtitle.trim() || null,
-      categoryId,
+      categoryId: isSavings ? "savings" : categoryId,
       amountMinor,
       frequencyMonths:
         schedule === "recurring" && parsedFreq !== null
@@ -190,10 +203,10 @@ export function TemplateEditorModal({
                 <button
                   key={k}
                   type="button"
-                  aria-pressed={kind === k}
-                  onClick={() => setKind(k)}
+                  aria-pressed={baseKind === k}
+                  onClick={() => setBaseKind(k)}
                   className={`kg-focus h-8 cursor-pointer rounded-md font-medium ${
-                    kind === k
+                    baseKind === k
                       ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
                       : "text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
                   }`}
@@ -202,6 +215,35 @@ export function TemplateEditorModal({
                 </button>
               ))}
             </div>
+            <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-xs hover:border-[var(--kg-accent)]">
+              <input
+                type="checkbox"
+                checked={isSavings}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setIsSavings(checked);
+                  if (checked) {
+                    if (categoryId && categoryId !== "savings") {
+                      lastNonSavingsCatRef.current = categoryId;
+                    }
+                    setCategoryId("savings");
+                  } else {
+                    setCategoryId(lastNonSavingsCatRef.current);
+                  }
+                }}
+                className="shrink-0"
+              />
+              <PiggyBank
+                size={14}
+                className="shrink-0"
+                style={{ color: isSavings ? "var(--kg-sig-text)" : "var(--kg-text-3)" }}
+              />
+              <span className="font-medium text-[var(--kg-text-1)]">
+                {baseKind === "expense"
+                  ? "Transfer into Savings Pool"
+                  : "Draw from Savings Pool"}
+              </span>
+            </label>
           </div>
 
           <div className="space-y-1.5">
@@ -325,7 +367,8 @@ export function TemplateEditorModal({
             )}
           </div>
 
-          {/* Optional Category Picker */}
+          {/* Optional Category Picker (hidden for Savings transfers) */}
+          {!isSavings && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="font-medium text-[var(--kg-text-2)]">
@@ -340,7 +383,10 @@ export function TemplateEditorModal({
                 {categoryId && (
                   <button
                     type="button"
-                    onClick={() => setCategoryId("")}
+                    onClick={() => {
+                      setCategoryId("");
+                      lastNonSavingsCatRef.current = "";
+                    }}
                     className="kg-focus cursor-pointer rounded px-1.5 py-0.5 text-[11px] text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
                   >
                     Clear
@@ -356,7 +402,11 @@ export function TemplateEditorModal({
                   data-tooltip={cat.name}
                   aria-label={cat.name}
                   aria-pressed={categoryId === cat.id}
-                  onClick={() => setCategoryId(categoryId === cat.id ? "" : cat.id)}
+                  onClick={() => {
+                    const nextCat = categoryId === cat.id ? "" : cat.id;
+                    setCategoryId(nextCat);
+                    lastNonSavingsCatRef.current = nextCat;
+                  }}
                   className={`kg-focus flex h-10 cursor-pointer items-center justify-center rounded-lg border ${
                     categoryId === cat.id
                       ? "border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
@@ -368,6 +418,7 @@ export function TemplateEditorModal({
               ))}
             </div>
           </div>
+          )}
 
           {error && (
             <p className="rounded-lg border border-[var(--kg-red-border)] bg-[var(--kg-red-soft)] px-3 py-2 text-xs text-[var(--kg-red)]">

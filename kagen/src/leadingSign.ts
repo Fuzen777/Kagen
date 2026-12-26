@@ -1,3 +1,4 @@
+import { isSavingsKind } from "./savingsHelpers.ts";
 import type { Category, EntryKind } from "./types.ts";
 
 export interface LeadingSignInput {
@@ -54,7 +55,7 @@ export function applyLeadingSignShortcut({
     nextLastExpenseCategoryId: lastExpenseCategoryId,
     flippedTo: null,
   };
-  if (!enabled) return unchanged;
+  if (!enabled || isSavingsKind(currentKind)) return unchanged;
 
   const trimmedStart = rawValue.trimStart();
   const incomeCatId = resolveIncomeCategoryId(categories);

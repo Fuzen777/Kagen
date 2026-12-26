@@ -1,24 +1,26 @@
 import { useLayoutEffect, useRef } from "react";
-import { LayoutGrid, LineChart, List } from "lucide-react";
+import { LayoutGrid, LineChart, List, PiggyBank } from "lucide-react";
 
-export type MainTabId = "overview" | "entries" | "insights";
+export type MainTabId = "overview" | "entries" | "savings" | "insights";
 
 interface Props {
   current: string;
   onSelect: (id: MainTabId) => void;
   entryCount?: number;
+  savingsAlert?: boolean;
 }
 
 const MAIN_TABS: readonly { id: MainTabId; label: string; icon: typeof LayoutGrid }[] = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
   { id: "entries", label: "Entries", icon: List },
+  { id: "savings", label: "Savings", icon: PiggyBank },
   { id: "insights", label: "Insights", icon: LineChart },
 ];
 
 const UNDERLINE_INSET = 10;
 const UNDERLINE_WIDTH = 100;
 
-export function ViewTabs({ current, onSelect, entryCount }: Props) {
+export function ViewTabs({ current, onSelect, entryCount, savingsAlert = false }: Props) {
   const navRef = useRef<HTMLElement | null>(null);
   const lineRef = useRef<HTMLSpanElement | null>(null);
   const placedForRef = useRef<string | null>(null);
@@ -54,7 +56,7 @@ export function ViewTabs({ current, onSelect, entryCount }: Props) {
       observer.observe(child);
     }
     return () => observer.disconnect();
-  }, [current, entryCount]);
+  }, [current, entryCount, savingsAlert]);
 
   return (
     <nav
@@ -84,6 +86,12 @@ export function ViewTabs({ current, onSelect, entryCount }: Props) {
               <span className="rounded-full bg-[var(--kg-control)] px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-[var(--kg-text-2)]">
                 {entryCount}
               </span>
+            )}
+            {tab.id === "savings" && savingsAlert && (
+              <span
+                aria-label="Savings pool goes negative"
+                className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--kg-red)]"
+              />
             )}
           </button>
         );

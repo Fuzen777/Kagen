@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "id": "savings-pool-transfers-adjustments",
+  "title": "Savings Pool, Transfers & Adjustments",
+  "sections": {
+    "main": [
+      {
+        "header": "Transfers & Analytics Separation",
+        "items": [
+          {
+            "id": "m-1",
+            "text": "Open Add Entry, pick Expense, enable Transfer into Savings Pool, save a deposit, and check Overview, Category Breakdown, and Insights.",
+            "expected": "Safe to Spend, As of Today, and Balance Curve reflect the deposit/withdrawal, while Income, Planned, Category Breakdown, and Insights remain unchanged."
+          },
+          {
+            "id": "m-2",
+            "text": "Toggle the Savings transfer checkbox on and off inside EntryModal and TemplateEditorModal.",
+            "expected": "Category grid and Cancel Reminder panel stay hidden while Savings is toggled on; toggling off restores the previously selected category."
+          }
+        ]
+      },
+      {
+        "header": "Savings Tab & Adjustments",
+        "items": [
+          {
+            "id": "m-3",
+            "text": "Click the Savings Pool glance pill below the Overview balance curve.",
+            "expected": "Glance pill shows the period savings balance and net transfer, and clicking it switches to the Savings tab between Entries and Insights."
+          },
+          {
+            "id": "m-4",
+            "text": "In the Savings tab, add a Set Balance (Checkpoint) adjustment and a ± Delta adjustment, then backfill an earlier savings deposit.",
+            "expected": "Curve draws Gold at/above 0, Red below 0, and dashed Amber vertical jumps at checkpoints; backfilling an earlier deposit keeps the checkpoint balance pinned and updates the derived delta."
+          }
+        ]
+      },
+      {
+        "header": "Negative Pool Flagging & Entries Filter",
+        "items": [
+          {
+            "id": "m-5",
+            "text": "Create a Draw from Savings Pool withdrawal exceeding the current Savings Pool balance and inspect EntryModal, Overview, Savings, and Entries.",
+            "expected": "Save is not blocked; red alert appears in EntryModal, Overview glance pill, Savings tab dot (desktop & mobile), Savings hero banner, and offending withdrawal rows in both Savings History and Entries with a working Adjust Balance button."
+          },
+          {
+            "id": "m-6",
+            "text": "Filter Entries using the Savings chip.",
+            "expected": "Only savings transfers appear, showing Gold To Savings / From Savings badges and no Cancel Alert pills."
+          }
+        ]
+      }
+    ],
+    "sub": [
+      {
+        "header": "Edge Cases & Protection",
+        "items": [
+          {
+            "id": "s-1",
+            "text": "Open Settings › Categories and verify the Savings category cannot be deleted.",
+            "expected": "Savings category is present with Gold piggy-bank icon and has no delete button."
+          },
+          {
+            "id": "s-2",
+            "text": "Resize viewport below 768 px (or open on Android) to inspect the bottom navigation bar.",
+            "expected": "Four tabs render cleanly (Overview, Entries, Savings, Insights) plus +, with a red dot on Savings when negative."
+          }
+        ]
+      }
+    ]
+  },
+  "steps": "",
+  "expected": "",
+  "tasks": [
+    "KAGE-032"
+  ],
+  "runs": [
+    {
+      "id": "4ec6ee0e-ca77-446d-b68c-37ce797f5b01",
+      "result": "passed",
+      "evidence": "Passed full v0.0.35 suite: cargo fmt --all --check, cargo clippy --workspace --all-targets -- -D warnings, cargo test --workspace (49/49 kagen-core, 5/5 kagen_lib), npm run check (tsc -b, eslint --max-warnings 0, 13/13 Vitest files / 50/50 tests), and npm run build (React=1, ReactDOM=1).",
+      "author": "Gemini",
+      "author_type": "agent",
+      "ran_at": "2026-12-26T00:12:31Z"
+    }
+  ],
+  "created_at": "2026-12-26T00:12:31Z",
+  "updated_at": "2026-12-26T00:12:31Z"
+}

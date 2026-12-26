@@ -5,6 +5,7 @@ pub mod oauth;
 pub mod periods;
 pub mod projections;
 pub mod reminders;
+pub mod savings;
 
 pub use oauth::{
     OAuthCallbackResult, OAuthParseError, build_google_auth_url, derive_android_redirect_uri,
@@ -1533,6 +1534,462 @@ mod integration_tests {
         assert_eq!(
             merged.settings.number_format,
             crate::model::NumberFormat::CommaDot
+        );
+    }
+
+    #[test]
+    fn savings_transfers_affect_checking_without_mixing_analytics() {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 1;
+        data.entries.push(Entry {
+            id: "sal-1".into(),
+            series_id: "sal".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Income,
+            schedule: EntrySchedule::OneTime,
+            name: "Salary".into(),
+            subtitle: None,
+            category_id: "income".into(),
+            amount_minor: 200_000,
+            date: "2026-03-02".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            updated_at: 10,
+        });
+        data.entries.push(Entry {
+            id: "rent-1".into(),
+            series_id: "rent".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::OneTime,
+            name: "Rent".into(),
+            subtitle: None,
+            category_id: "housing".into(),
+            amount_minor: 80_000,
+            date: "2026-03-03".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            updated_at: 10,
+        });
+        data.entries.push(Entry {
+            id: "sav-dep-1".into(),
+            series_id: "sav-dep".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::SavingsDeposit,
+            schedule: EntrySchedule::OneTime,
+            name: "Emergency Fund".into(),
+            subtitle: None,
+            category_id: "savings".into(),
+            amount_minor: 30_000,
+            date: "2026-03-05".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            updated_at: 20,
+        });
+        data.entries.push(Entry {
+            id: "sav-wdr-1".into(),
+            series_id: "sav-wdr".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::SavingsWithdrawal,
+            schedule: EntrySchedule::OneTime,
+            name: "Car Repair Draw".into(),
+            subtitle: None,
+            category_id: "savings".into(),
+            amount_minor: 10_000,
+            date: "2026-03-10".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            updated_at: 25,
+        });
+
+        let summary = compute_period_summary(&data, "2026-03-01", "2026-03-06").unwrap();
+        // Real income/expenses strictly exclude savings transfers.
+        assert_eq!(summary.total_income_minor, 200_000);
+        assert_eq!(summary.total_planned_expenses_minor, 80_000);
+        assert_eq!(summary.total_savings_deposits_minor, 30_000);
+        assert_eq!(summary.total_savings_withdrawals_minor, 10_000);
+        assert_eq!(summary.net_savings_minor, 20_000);
+        // Checking Safe to Spend & As of Today include transfers.
+        assert_eq!(summary.as_of_today_minor, 90_000);
+        assert_eq!(summary.safe_to_spend_minor, 100_000);
+        // Savings pool as of period end is +20_000 and healthy.
+        assert_eq!(summary.savings_pool_as_of_period_minor, 20_000);
+        assert!(!summary.savings_pool_negative);
+        // Category breakdown excludes savings transfers.
+        assert_eq!(summary.categories.len(), 1);
+        assert_eq!(summary.categories[0].category_id, "housing");
+        // Insights exclude savings transfers and count only real entries.
+        let insights = compute_insights(&data, "2026-03-06", 1).unwrap();
+        assert_eq!(insights.total_income_minor, 200_000);
+        assert_eq!(insights.total_expense_minor, 80_000);
+        assert_eq!(insights.points[0].entry_count, 2);
+        // Next period carry-over reflects checking balance including transfers.
+        let apr = compute_period_summary(&data, "2026-04-01", "2026-03-06").unwrap();
+        assert_eq!(apr.suggested_starting_balance_minor, 100_000);
+        // Checking balance curve on Mar 5 reflects deposit (-30k) and Mar 10 reflects withdrawal (+10k).
+        let mar5 = summary
+            .balance_curve
+            .iter()
+            .find(|p| p.date == "2026-03-05")
+            .unwrap();
+        let mar10 = summary
+            .balance_curve
+            .iter()
+            .find(|p| p.date == "2026-03-10")
+            .unwrap();
+        assert_eq!(mar5.balance_minor, 90_000);
+        assert_eq!(mar10.balance_minor, 100_000);
+    }
+
+    #[test]
+    fn recurring_and_instalment_savings_support_edit_forward_and_overrides() {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 1;
+        data.entries.push(Entry {
+            id: "save-rec-1".into(),
+            series_id: "save-rec".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::SavingsDeposit,
+            schedule: EntrySchedule::Recurring,
+            name: "Monthly Save".into(),
+            subtitle: None,
+            category_id: "savings".into(),
+            amount_minor: 20_000,
+            date: "2026-01-05".into(),
+            frequency_months: Some(1),
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            updated_at: 100,
+        });
+        data.entries.push(Entry {
+            id: "save-inst-1".into(),
+            series_id: "save-inst".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::SavingsDeposit,
+            schedule: EntrySchedule::Instalment,
+            name: "Bonus Split".into(),
+            subtitle: None,
+            category_id: "savings".into(),
+            amount_minor: 10_000,
+            date: "2026-01-10".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: Some(2),
+            cancel_reminder: None,
+            updated_at: 100,
+        });
+
+        edit_entry_forward(
+            &mut data,
+            "save-rec-1",
+            "2026-03-01",
+            EntryPatch {
+                name: None,
+                subtitle: None,
+                category_id: None,
+                amount_minor: Some(30_000),
+                date: None,
+                frequency_months: None,
+                end_date: None,
+                total_months: None,
+                cancel_reminder: None,
+            },
+            String::new(),
+            200,
+        )
+        .unwrap();
+
+        set_entry_override(
+            &mut data,
+            "save-rec-1",
+            "2026-02-01",
+            OverridePatch {
+                skipped: Some(true),
+                name: None,
+                subtitle: None,
+                category_id: None,
+                amount_minor: None,
+                date: None,
+            },
+            250,
+        )
+        .unwrap();
+
+        // Jan: 20k + 10k = 30k; Feb: 0 (skipped) + 10k = 10k; Mar: 30k = 30k => total 70k.
+        let savings = crate::savings::compute_savings(&data, "2026-03-20").unwrap();
+        assert_eq!(savings.projected_balance_minor, 70_000);
+        assert_eq!(savings.total_deposits_minor, 70_000);
+
+        let feb = compute_period_summary(&data, "2026-02-01", "2026-03-20").unwrap();
+        assert_eq!(feb.total_savings_deposits_minor, 10_000);
+        assert_eq!(feb.savings_pool_as_of_period_minor, 40_000);
+        assert_eq!(feb.safe_to_spend_minor, -40_000);
+    }
+
+    #[test]
+    fn savings_timeline_flags_mid_period_negative_dip_and_carries_forward() {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 1;
+        data.entries.push(Entry {
+            id: "w-1".into(),
+            series_id: "w".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::SavingsWithdrawal,
+            schedule: EntrySchedule::OneTime,
+            name: "Too Early Draw".into(),
+            subtitle: None,
+            category_id: "savings".into(),
+            amount_minor: 50_000,
+            date: "2026-03-05".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            updated_at: 10,
+        });
+        data.entries.push(Entry {
+            id: "d-1".into(),
+            series_id: "d".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::SavingsDeposit,
+            schedule: EntrySchedule::OneTime,
+            name: "Later Deposit".into(),
+            subtitle: None,
+            category_id: "savings".into(),
+            amount_minor: 80_000,
+            date: "2026-03-20".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            updated_at: 10,
+        });
+
+        let savings = crate::savings::compute_savings(&data, "2026-03-25").unwrap();
+        assert!(savings.has_inconsistency);
+        assert_eq!(savings.earliest_dip_date.as_deref(), Some("2026-03-05"));
+        assert_eq!(savings.min_balance_minor, -50_000);
+        // Never clamps to 0; carries -50k into Mar 20 deposit -> +30k.
+        assert_eq!(savings.projected_balance_minor, 30_000);
+        let bad_item = savings
+            .history
+            .iter()
+            .find(|h| h.occurrence.as_ref().is_some_and(|o| o.entry_id == "w-1"))
+            .unwrap();
+        assert!(bad_item.causes_negative);
+
+        let mar = compute_period_summary(&data, "2026-03-01", "2026-03-25").unwrap();
+        assert!(mar.savings_pool_negative);
+        assert_eq!(mar.savings_pool_as_of_period_minor, 30_000);
+        assert_eq!(
+            mar.savings_pool_earliest_dip_date.as_deref(),
+            Some("2026-03-05")
+        );
+        let occ = mar.entries.iter().find(|e| e.entry_id == "w-1").unwrap();
+        assert!(occ.savings_pool_negative);
+    }
+
+    #[test]
+    fn savings_checkpoint_stays_pinned_on_backfill_and_delta_stays_isolated() {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 1;
+        data.savings_adjustments
+            .push(crate::model::SavingsAdjustment {
+                id: "chk-1".into(),
+                date: "2026-03-10".into(),
+                mode: crate::model::SavingsAdjustmentMode::Checkpoint,
+                amount_minor: 100_000,
+                note: Some("Statement balance".into()),
+                updated_at: 100,
+            });
+        data.savings_adjustments
+            .push(crate::model::SavingsAdjustment {
+                id: "del-1".into(),
+                date: "2026-03-15".into(),
+                mode: crate::model::SavingsAdjustmentMode::Delta,
+                amount_minor: 2_500,
+                note: Some("Bank interest".into()),
+                updated_at: 110,
+            });
+
+        let before = crate::savings::compute_savings(&data, "2026-03-20").unwrap();
+        assert_eq!(before.projected_balance_minor, 102_500);
+        assert_eq!(before.total_adjustments_net_minor, 102_500);
+
+        // Backfilling a 40k deposit before the checkpoint keeps Mar 10 pinned at 100k.
+        data.entries.push(Entry {
+            id: "bf-1".into(),
+            series_id: "bf".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::SavingsDeposit,
+            schedule: EntrySchedule::OneTime,
+            name: "Backfilled Deposit".into(),
+            subtitle: None,
+            category_id: "savings".into(),
+            amount_minor: 40_000,
+            date: "2026-03-02".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            updated_at: 120,
+        });
+
+        let after = crate::savings::compute_savings(&data, "2026-03-20").unwrap();
+        assert_eq!(after.projected_balance_minor, 102_500);
+        assert_eq!(after.total_adjustments_net_minor, 62_500);
+        let chk_item = after
+            .history
+            .iter()
+            .find(|h| h.adjustment.as_ref().is_some_and(|a| a.id == "chk-1"))
+            .unwrap();
+        assert_eq!(chk_item.balance_before_minor, 40_000);
+        assert_eq!(chk_item.delta_minor, 60_000);
+        assert_eq!(chk_item.balance_after_minor, 100_000);
+
+        // Adjustments never affect checking Safe to Spend, Insights, or period Entries.
+        let mar = compute_period_summary(&data, "2026-03-01", "2026-03-20").unwrap();
+        assert_eq!(mar.entries.len(), 1);
+        assert_eq!(mar.safe_to_spend_minor, -40_000);
+        let insights = compute_insights(&data, "2026-03-20", 1).unwrap();
+        assert_eq!(insights.total_income_minor, 0);
+        assert_eq!(insights.total_expense_minor, 0);
+    }
+
+    #[test]
+    fn savings_adjustments_merge_tombstone_reset_import_and_legacy_defaults() {
+        let legacy_json = r#"{"schemaVersion":1,"categories":[{"id":"income","name":"Income","icon":"wallet","sortOrder":0,"archived":false,"updatedAt":10}]}"#;
+        let mut legacy: KagenData = serde_json::from_str(legacy_json).unwrap();
+        assert!(legacy.savings_adjustments.is_empty());
+        crate::model::ensure_savings_category(&mut legacy, 0);
+        assert!(legacy.categories.iter().any(|c| c.id == "savings"));
+        assert_eq!(crate::merge::max_data_timestamp(&legacy), 10);
+
+        let mut local = KagenData::empty();
+        local
+            .savings_adjustments
+            .push(crate::model::SavingsAdjustment {
+                id: "a1".into(),
+                date: "2026-03-01".into(),
+                mode: crate::model::SavingsAdjustmentMode::Checkpoint,
+                amount_minor: 50_000,
+                note: None,
+                updated_at: 100,
+            });
+        local
+            .savings_adjustments
+            .push(crate::model::SavingsAdjustment {
+                id: "a2".into(),
+                date: "2026-03-05".into(),
+                mode: crate::model::SavingsAdjustmentMode::Delta,
+                amount_minor: 1_000,
+                note: None,
+                updated_at: 100,
+            });
+
+        let mut remote = local.clone();
+        remote.savings_adjustments[0].amount_minor = 75_000;
+        remote.savings_adjustments[0].updated_at = 250;
+        remote.savings_adjustments.retain(|a| a.id != "a2");
+        crate::merge::record_tombstone(
+            &mut remote,
+            TombstoneEntity::SavingsAdjustment,
+            "a2".into(),
+            300,
+        );
+
+        let merged = merge_data(&local, &remote, 400);
+        assert_eq!(merged.savings_adjustments.len(), 1);
+        assert_eq!(merged.savings_adjustments[0].id, "a1");
+        assert_eq!(merged.savings_adjustments[0].amount_minor, 75_000);
+
+        let reset = build_reset_data(&merged, 500);
+        let after_reset = merge_data(&reset, &merged, 600);
+        assert!(after_reset.savings_adjustments.is_empty());
+
+        let imported = build_import_data(&merged, KagenData::empty(), 700);
+        let after_import = merge_data(&imported, &merged, 800);
+        assert!(after_import.savings_adjustments.is_empty());
+        assert!(after_import.categories.iter().any(|c| c.id == "savings"));
+    }
+
+    #[test]
+    fn savings_category_is_protected_and_reminders_rejected_on_savings() {
+        let mut data = KagenData::empty();
+        assert!(crate::periods::delete_category_and_reassign(&mut data, "savings", 100).is_err());
+
+        data.entries.push(Entry {
+            id: "sav-rem-1".into(),
+            series_id: "sav-rem".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::SavingsDeposit,
+            schedule: EntrySchedule::Recurring,
+            name: "Auto Save".into(),
+            subtitle: None,
+            category_id: "savings".into(),
+            amount_minor: 20_000,
+            date: "2026-03-01".into(),
+            frequency_months: Some(1),
+            end_date: None,
+            total_months: None,
+            cancel_reminder: Some(crate::model::CancelReminder {
+                target_renewal_date: Some("2026-04-01".into()),
+                lead_days: Some(3),
+                remind_on_date: None,
+                snoozed_until: None,
+                note: None,
+            }),
+            updated_at: 100,
+        });
+
+        assert!(
+            crate::reminders::compute_reminders(&data, "2026-03-30")
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            crate::reminders::set_cancel_reminder(
+                &mut data,
+                "sav-rem-1",
+                Some(crate::model::CancelReminder {
+                    target_renewal_date: Some("2026-05-01".into()),
+                    lead_days: Some(3),
+                    remind_on_date: None,
+                    snoozed_until: None,
+                    note: None,
+                }),
+                200,
+            )
+            .is_err()
         );
     }
 }

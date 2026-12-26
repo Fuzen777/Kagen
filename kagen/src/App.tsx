@@ -16,6 +16,7 @@ import {
   List,
   PanelLeftClose,
   PanelLeftOpen,
+  PiggyBank,
   Plus,
   Settings as SettingsIcon,
 } from "lucide-react";
@@ -43,6 +44,8 @@ import type {
   OccurrenceView,
   OverridePatch,
   ReminderOsStatus,
+  SavingsAdjustment,
+  SavingsSummaryView,
   SettingsPatch,
   SnoozeMode,
   SpikeInfo,
@@ -67,6 +70,8 @@ import { ToastProvider, useToast } from "./components/Toast.tsx";
 import { PeriodBar } from "./components/PeriodBar.tsx";
 import { OverviewView } from "./components/OverviewView.tsx";
 import { EntriesView } from "./components/EntriesView.tsx";
+import { SavingsView } from "./components/SavingsView.tsx";
+import { SavingsAdjustmentModal } from "./components/SavingsAdjustmentModal.tsx";
 import { InsightsView } from "./components/InsightsView.tsx";
 import { EntryModal } from "./components/EntryModal.tsx";
 import type { EditScope } from "./components/EntryModal.tsx";
@@ -94,7 +99,7 @@ function readReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-type ViewId = "overview" | "entries" | "insights" | "templates" | "settings";
+type ViewId = "overview" | "entries" | "savings" | "insights" | "templates" | "settings";
 
 function KagenAppInner() {
   const { notify, history, unreadCount, markRead, markAllRead, removeHistory, clearHistory } =
@@ -109,6 +114,11 @@ function KagenAppInner() {
   const [periodId, setPeriodId] = useState<string>(todayIso());
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
   const [insights, setInsights] = useState<InsightsData | null>(null);
+  const [savings, setSavings] = useState<SavingsSummaryView | null>(null);
+  const [adjModalOpen, setAdjModalOpen] = useState(false);
+  const [editingAdj, setEditingAdj] = useState<SavingsAdjustment | null>(null);
+  const [adjInitialDate, setAdjInitialDate] = useState<string | null>(null);
+  const [adjModalNonce, setAdjModalNonce] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [connectingDrive, setConnectingDrive] = useState(false);
   const [lastSyncedAtMs, setLastSyncedAtMs] = useState<number | null>(null);
@@ -181,14 +191,16 @@ function KagenAppInner() {
     async (nextData: KagenData, targetPeriodId: string) => {
       const seq = ++projSeqRef.current;
       const today = todayIso();
-      const [dash, ins] = await Promise.all([
+      const [dash, ins, sav] = await Promise.all([
         kagenAdapter.computeDashboard(nextData, targetPeriodId, today),
         kagenAdapter.computeInsights(nextData, today, 12),
+        kagenAdapter.computeSavings(nextData, today),
       ]);
       if (seq !== projSeqRef.current) return;
       periodIdRef.current = dash.summary.periodId;
       setDashboard(dash);
       setInsights(ins);
+      setSavings(sav);
       setPeriodId(dash.summary.periodId);
     },
     [],
@@ -404,6 +416,20 @@ function KagenAppInner() {
     },
     [refreshProjections, scheduleDriveSync],
   );
+
+  const openNewAdjustment = useCallback((initialDate?: string) => {
+    setEditingAdj(null);
+    setAdjInitialDate(initialDate ?? todayIso());
+    setAdjModalNonce((n) => n + 1);
+    setAdjModalOpen(true);
+  }, []);
+
+  const openEditAdjustment = useCallback((adj: SavingsAdjustment) => {
+    setEditingAdj(adj);
+    setAdjInitialDate(adj.date);
+    setAdjModalNonce((n) => n + 1);
+    setAdjModalOpen(true);
+  }, []);
 
   const openAdd = () => {
     setEditingOcc(null);
@@ -797,6 +823,7 @@ function KagenAppInner() {
   const navItems: Array<{ id: ViewId; label: string; icon: typeof LayoutGrid }> = [
     { id: "overview", label: "Overview", icon: LayoutGrid },
     { id: "entries", label: "Entries", icon: List },
+    { id: "savings", label: "Savings", icon: PiggyBank },
     { id: "insights", label: "Insights", icon: LineChart },
   ];
 
@@ -833,6 +860,18 @@ function KagenAppInner() {
     editingOcc && data
       ? data.entries.filter((e) => e.seriesId === editingOcc.seriesId)
       : [];
+
+  const navigateToView = (nextView: ViewId) => {
+    if (nextView === view) {
+      mainScrollRef.current?.scrollTo({
+        top: 0,
+        behavior: readReducedMotion() ? "auto" : "smooth",
+      });
+      return;
+    }
+    setView(nextView);
+    setActiveChapterId(null);
+  };
 
   const mainContent =
     !data || !runtime || !dashboard ? (
@@ -873,6 +912,7 @@ function KagenAppInner() {
           await commitData(next);
         }}
         onOpenAdd={openAdd}
+        onOpenSavings={() => navigateToView("savings")}
         onEditOccurrence={(occ) => openEdit(occ)}
         onMarkReminderCancelled={(rem) => void handleMarkReminderCancelled(rem)}
         onSnoozeReminder={(rem, mode) => void handleSnoozeReminder(rem, mode)}
@@ -914,8 +954,20 @@ function KagenAppInner() {
           await commitData(next);
           notify({ tone: "info", title: "Starting Balance Reset to Auto" });
         }}
+        onOpenAdjustSavings={(date) => openNewAdjustment(date)}
         onOpenAdd={openAdd}
         onEditOccurrence={(occ) => openEdit(occ)}
+        menuHandlers={menuHandlers}
+      />
+    ) : view === "savings" ? (
+      <SavingsView
+        savings={savings}
+        currency={data.settings.currency}
+        wholeUnitsOnly={data.settings.wholeUnitsOnly}
+        onOpenAddAdjustment={(initialDate) => openNewAdjustment(initialDate)}
+        onEditAdjustment={(adj) => openEditAdjustment(adj)}
+        onEditOccurrence={(occ) => openEdit(occ)}
+        onOpenAddEntry={openAdd}
         menuHandlers={menuHandlers}
       />
     ) : view === "insights" ? (
@@ -1108,18 +1160,6 @@ function KagenAppInner() {
     });
   };
 
-  const navigateToView = (nextView: ViewId) => {
-    if (nextView === view) {
-      mainScrollRef.current?.scrollTo({
-        top: 0,
-        behavior: readReducedMotion() ? "auto" : "smooth",
-      });
-      return;
-    }
-    setView(nextView);
-    setActiveChapterId(null);
-  };
-
   const handleSelectChapter = (chapterId: string) => {
     setActiveChapterId(chapterId);
     const el = document.getElementById(chapterId);
@@ -1134,11 +1174,13 @@ function KagenAppInner() {
       ? "Overview"
       : view === "entries"
         ? "Entries"
-        : view === "insights"
-          ? "Insights"
-          : view === "templates"
-            ? "Templates"
-            : "Settings";
+        : view === "savings"
+          ? "Savings"
+          : view === "insights"
+            ? "Insights"
+            : view === "templates"
+              ? "Templates"
+              : "Settings";
 
   const viewChapters: ChapterItem[] = useMemo(() => {
     if (view === "overview") {
@@ -1165,6 +1207,19 @@ function KagenAppInner() {
           id: "sec-en-list",
           label: "Entries",
           count: dashboard?.summary.entries.length,
+        },
+      ];
+    }
+    if (view === "savings") {
+      return [
+        { id: "sec-sav-pool", label: "Savings Pool" },
+        ...(savings && savings.history.length > 0
+          ? [{ id: "sec-sav-curve", label: "Growth Curve" }]
+          : []),
+        {
+          id: "sec-sav-history",
+          label: "Savings History",
+          count: savings?.history.length,
         },
       ];
     }
@@ -1198,7 +1253,7 @@ function KagenAppInner() {
       { id: "sec-set-backup", label: "Data & Backup" },
       { id: "sec-set-about", label: "About" },
     ];
-  }, [view, dashboard, insights, data?.templates.length, data?.categories.length]);
+  }, [view, dashboard, insights, savings, data?.templates.length, data?.categories.length]);
 
   const brandBarContent = (
     <div
@@ -1368,6 +1423,7 @@ function KagenAppInner() {
                 <ViewTabs
                   current={view}
                   entryCount={dashboard?.summary.entries.length}
+                  savingsAlert={Boolean(savings?.hasInconsistency)}
                   onSelect={navigateToView}
                 />
               </div>
@@ -1570,7 +1626,15 @@ function KagenAppInner() {
                   : "text-[var(--kg-text-3)]"
               }`}
             >
-              <Icon size={17} />
+              <span className="relative">
+                <Icon size={17} />
+                {item.id === "savings" && savings?.hasInconsistency && (
+                  <span
+                    aria-label="Savings pool goes negative"
+                    className="absolute -top-0.5 -right-1 h-1.5 w-1.5 rounded-full bg-[var(--kg-red)]"
+                  />
+                )}
+              </span>
               <span>{item.label}</span>
             </button>
           );
@@ -1619,6 +1683,7 @@ function KagenAppInner() {
           categories={data.categories}
           templates={data.templates}
           historyEntries={data.entries}
+          savings={savings}
           editingOccurrence={editingOcc}
           editingBaseEntry={editingBaseEntry}
           seriesEntries={editingSeriesEntries}
@@ -1680,6 +1745,33 @@ function KagenAppInner() {
             notify({ tone: "info", title: "Entire Series Deleted" });
           }}
           onSelectHistoryVersion={(entry) => void handleSelectHistoryVersion(entry)}
+        />
+      )}
+
+      {/* Savings Adjustment Create / Edit Modal */}
+      {data && adjModalOpen && (
+        <SavingsAdjustmentModal
+          key={`${editingAdj ? editingAdj.id : `new-${adjModalNonce}`}-${adjInitialDate ?? ""}`}
+          open={adjModalOpen}
+          currency={data.settings.currency}
+          wholeUnitsOnly={data.settings.wholeUnitsOnly}
+          savings={savings}
+          editingAdjustment={editingAdj}
+          initialDate={adjInitialDate}
+          onClose={() => setAdjModalOpen(false)}
+          onSave={async (adj) => {
+            const next = await kagenAdapter.upsertSavingsAdjustment(adj);
+            await commitData(next);
+            notify({
+              tone: "success",
+              title: editingAdj ? "Savings Adjustment Updated" : "Savings Adjustment Saved",
+            });
+          }}
+          onDelete={async (id) => {
+            const next = await kagenAdapter.deleteSavingsAdjustment(id);
+            await commitData(next);
+            notify({ tone: "info", title: "Savings Adjustment Deleted" });
+          }}
         />
       )}
 

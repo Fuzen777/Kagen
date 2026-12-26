@@ -135,7 +135,7 @@ pub fn compute_reminders(
     let mut rows = Vec::new();
 
     for entry in &data.entries {
-        if entry.schedule != EntrySchedule::Recurring {
+        if entry.schedule != EntrySchedule::Recurring || entry.kind.is_savings() {
             continue;
         }
         let Some(ref rem) = entry.cancel_reminder else {
@@ -212,6 +212,9 @@ pub fn set_cancel_reminder(
         .ok_or_else(|| format!("Entry '{entry_id}' not found"))?;
 
     if let Some(raw) = reminder {
+        if entry.kind.is_savings() {
+            return Err("Cancel reminders do not apply to savings transfers".to_string());
+        }
         if entry.schedule != EntrySchedule::Recurring {
             return Err("Cancel reminders apply only to recurring entries".to_string());
         }

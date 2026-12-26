@@ -19,21 +19,24 @@ function makeCategory(id: string, archived = false): Category {
 }
 
 describe("categoryHelpers", () => {
-  it("protects income, other, and the last non-archived category", () => {
+  it("protects income, savings, other, and the last non-archived category", () => {
     expect(isProtectedCategory("income")).toBe(true);
+    expect(isProtectedCategory("savings")).toBe(true);
     expect(isProtectedCategory("other")).toBe(true);
     expect(isProtectedCategory("games")).toBe(false);
 
     const list = [
       makeCategory("income"),
+      makeCategory("savings"),
       makeCategory("other"),
       makeCategory("games"),
       makeCategory("old", true),
     ];
     expect(canDeleteCategory(list[0], list)).toBe(false);
     expect(canDeleteCategory(list[1], list)).toBe(false);
-    expect(canDeleteCategory(list[2], list)).toBe(true);
+    expect(canDeleteCategory(list[2], list)).toBe(false);
     expect(canDeleteCategory(list[3], list)).toBe(true);
+    expect(canDeleteCategory(list[4], list)).toBe(true);
 
     const solo = [makeCategory("solo"), makeCategory("old", true)];
     expect(canDeleteCategory(solo[0], solo)).toBe(false);

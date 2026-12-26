@@ -728,7 +728,9 @@ pub fn edit_entry_forward(
     };
 
     // Carry a pending cancel reminder forward if explicitly patched or anchored at/after split.
-    let (old_reminder, successor_reminder) = if let Some(explicit_rem) = patch.cancel_reminder {
+    let (old_reminder, successor_reminder) = if old_snapshot.kind.is_savings() {
+        (None, None)
+    } else if let Some(explicit_rem) = patch.cancel_reminder {
         (None, explicit_rem.and_then(normalize_cancel_reminder))
     } else if let Some(rem) = old_snapshot.cancel_reminder {
         let anchor = rem
@@ -821,6 +823,9 @@ pub fn delete_category_and_reassign(
 ) -> Result<CategoryDeleteSummary, String> {
     if category_id == "income" {
         return Err("Income category cannot be deleted.".to_string());
+    }
+    if category_id == "savings" {
+        return Err("Savings category cannot be deleted.".to_string());
     }
     if category_id == "other" {
         return Err(

@@ -1,5 +1,6 @@
 import type { ReactContextMenuEntry } from "@fuzen/ui/react";
 import { ArrowRight, Ban, Bell, BookmarkPlus, Calendar, Copy, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { isSavingsKind } from "./savingsHelpers.ts";
 import type { OccurrenceView } from "./types.ts";
 
 export interface EntryContextMenuHandlers {
@@ -88,7 +89,7 @@ export function buildEntryContextMenu(
       icon: <ArrowRight size={15} />,
       onSelect: () => handlers.onEditForward(occ),
     },
-    ...(occ.schedule === "recurring"
+    ...(occ.schedule === "recurring" && !isSavingsKind(occ.kind)
       ? [
           {
             id: "cancel-reminder",

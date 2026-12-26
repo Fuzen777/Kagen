@@ -1,4 +1,6 @@
-use crate::model::{KagenData, Tombstone, TombstoneEntity, default_categories};
+use crate::model::{
+    KagenData, Tombstone, TombstoneEntity, default_categories, ensure_savings_category,
+};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// 65 days (~2 periods) before pruning deleted entry/override tombstones.
@@ -47,6 +49,9 @@ pub fn max_data_timestamp(data: &KagenData) -> u64 {
     }
     for t in &data.templates {
         max_ts = max_ts.max(t.updated_at);
+    }
+    for a in &data.savings_adjustments {
+        max_ts = max_ts.max(a.updated_at);
     }
     for tomb in &data.tombstones {
         max_ts = max_ts.max(tomb.deleted_at);
@@ -113,6 +118,14 @@ pub fn build_reset_data(previous: &KagenData, wall_now_ms: u64) -> KagenData {
     for t in &previous.templates {
         record_tombstone(&mut fresh, TombstoneEntity::Template, t.id.clone(), ts);
     }
+    for a in &previous.savings_adjustments {
+        record_tombstone(
+            &mut fresh,
+            TombstoneEntity::SavingsAdjustment,
+            a.id.clone(),
+            ts,
+        );
+    }
     for p in &previous.periods {
         record_tombstone(&mut fresh, TombstoneEntity::Period, p.id.clone(), ts);
     }
@@ -144,6 +157,11 @@ pub fn build_import_data(
         .map(|o| o.id.clone())
         .collect();
     let imp_templates: HashSet<String> = imported.templates.iter().map(|t| t.id.clone()).collect();
+    let imp_savings_adj: HashSet<String> = imported
+        .savings_adjustments
+        .iter()
+        .map(|a| a.id.clone())
+        .collect();
     let imp_periods: HashSet<String> = imported.periods.iter().map(|p| p.id.clone()).collect();
     let imp_categories: HashSet<String> =
         imported.categories.iter().map(|c| c.id.clone()).collect();
@@ -171,6 +189,16 @@ pub fn build_import_data(
             record_tombstone(&mut imported, TombstoneEntity::Template, t.id.clone(), ts);
         }
     }
+    for a in &previous.savings_adjustments {
+        if !imp_savings_adj.contains(&a.id) {
+            record_tombstone(
+                &mut imported,
+                TombstoneEntity::SavingsAdjustment,
+                a.id.clone(),
+                ts,
+            );
+        }
+    }
     for p in &previous.periods {
         if !imp_periods.contains(&p.id) {
             record_tombstone(&mut imported, TombstoneEntity::Period, p.id.clone(), ts);
@@ -191,12 +219,16 @@ pub fn build_import_data(
     for t in &mut imported.templates {
         t.updated_at = ts;
     }
+    for a in &mut imported.savings_adjustments {
+        a.updated_at = ts;
+    }
     for p in &mut imported.periods {
         p.updated_at = ts;
     }
     for c in &mut imported.categories {
         c.updated_at = ts;
     }
+    ensure_savings_category(&mut imported, ts);
     for key in SETTINGS_KEYS {
         imported.settings_timestamps.insert(key.to_string(), ts);
     }
@@ -401,18 +433,36 @@ pub fn merge_data(local: &KagenData, remote: &KagenData, now_ms: u64) -> KagenDa
         ka.cmp(kb).then_with(|| a.id.cmp(&b.id))
     });
 
+    let mut savings_adjustments = merge_lww_map(
+        &local.savings_adjustments,
+        &remote.savings_adjustments,
+        TombstoneEntity::SavingsAdjustment,
+        &tomb_map,
+        |a| &a.id,
+        |a| a.updated_at,
+    );
+    savings_adjustments.sort_by(|a, b| {
+        a.date
+            .cmp(&b.date)
+            .then_with(|| a.updated_at.cmp(&b.updated_at))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+
     let mut tombstones: Vec<Tombstone> = tomb_map
         .into_values()
         .filter(|t| match t.entity {
             TombstoneEntity::Entry | TombstoneEntity::PeriodOverride => {
                 now_ms.saturating_sub(t.deleted_at) <= TOMBSTONE_TTL_MS
             }
-            TombstoneEntity::Category | TombstoneEntity::Template | TombstoneEntity::Period => true,
+            TombstoneEntity::Category
+            | TombstoneEntity::Template
+            | TombstoneEntity::Period
+            | TombstoneEntity::SavingsAdjustment => true,
         })
         .collect();
     tombstones.sort_by(|a, b| a.id.cmp(&b.id));
 
-    KagenData {
+    let mut merged = KagenData {
         schema_version: local.schema_version.max(remote.schema_version),
         settings,
         settings_timestamps,
@@ -421,8 +471,11 @@ pub fn merge_data(local: &KagenData, remote: &KagenData, now_ms: u64) -> KagenDa
         period_overrides,
         categories,
         templates,
+        savings_adjustments,
         tombstones,
         ui_state,
         ui_state_timestamps,
-    }
+    };
+    ensure_savings_category(&mut merged, 0);
+    merged
 }
