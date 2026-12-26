@@ -65,16 +65,12 @@ pub fn run() {
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
-        builder = builder
-            .plugin(tauri_plugin_fuzen_title_bar::init())
-            .plugin(
-                tauri_plugin_fuzen_updater::Builder::new()
-                    .is_busy(move || sync_busy.load(std::sync::atomic::Ordering::SeqCst))
-                    .on_before_exit(move || {
-                        let _guard = local_lock.lock();
-                    })
-                    .build(),
-            )
+        builder = tauri_plugin_fuzen_updater::Builder::new()
+            .is_busy(move || sync_busy.load(std::sync::atomic::Ordering::SeqCst))
+            .on_before_exit(move || {
+                let _guard = local_lock.lock();
+            })
+            .register(builder.plugin(tauri_plugin_fuzen_title_bar::init()))
             .setup(|app| {
                 use tauri::Manager;
                 if let Some(win) = app.get_webview_window("main")

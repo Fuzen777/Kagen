@@ -1980,7 +1980,7 @@ dependencies = [
 
 [[package]]
 name = "kagen"
-version = "0.0.36"
+version = "0.0.37"
 dependencies = [
  "chrono",
  "kagen-core",
@@ -2001,7 +2001,7 @@ dependencies = [
 
 [[package]]
 name = "kagen-core"
-version = "0.0.36"
+version = "0.0.37"
 dependencies = [
  "serde",
  "serde_json",
@@ -3909,8 +3909,8 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-title-bar"
-version = "0.8.1"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.8.1#38f80a4bf4544ce3d01ea1019c385a8da4ab3a51"
+version = "0.8.2"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.8.2#8f4d44110cf978c386ddc6468e89c3103a2a70c4"
 dependencies = [
  "serde",
  "tauri",
@@ -3920,8 +3920,8 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-updater"
-version = "0.8.1"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.8.1#38f80a4bf4544ce3d01ea1019c385a8da4ab3a51"
+version = "0.8.2"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.8.2#8f4d44110cf978c386ddc6468e89c3103a2a70c4"
 dependencies = [
  "serde",
  "serde_json",
