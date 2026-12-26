@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "version": "0.1.2",
+  "kind": "patch",
+  "status": "published",
+  "published_at": "2026-12-26T09:31:47Z",
+  "source_task_ids": [
+    "KAGE-051"
+  ],
+  "markdown": "### Fixed\n\n- **Grouped Category Order** - Entries grouped by category now follow your custom category sort order from Settings instead of sorting alphabetically. <!-- icon: list-ordered -->",
+  "created_at": "2026-12-26T09:31:47Z",
+  "updated_at": "2026-12-26T09:31:47Z"
+}

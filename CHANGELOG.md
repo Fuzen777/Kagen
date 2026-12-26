@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2 - 2026-12-26
+
+### Fixed
+
+- **Grouped Category Order** - Entries grouped by category now follow your custom category sort order from Settings instead of sorting alphabetically. <!-- icon: list-ordered -->
+
 ## 0.1.0 - 2026-12-26
 
 First public release of Kagen: a paycheck-to-paycheck budgeting app for everyday month-to-month living on Windows and Android.
