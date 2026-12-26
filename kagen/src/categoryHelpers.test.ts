@@ -3,16 +3,22 @@ import {
   canDeleteCategory,
   countCategoryReferences,
   formatCategoryDeleteTooltip,
+  groupEntriesByCategory,
   isProtectedCategory,
 } from "./categoryHelpers.ts";
 import type { Category, Entry, PeriodOverride, Template } from "./types.ts";
 
-function makeCategory(id: string, archived = false): Category {
+function makeCategory(
+  id: string,
+  archived = false,
+  sortOrder = 0,
+  name = id,
+): Category {
   return {
     id,
-    name: id,
+    name,
     icon: "sparkles",
-    sortOrder: 0,
+    sortOrder,
     archived,
     updatedAt: 1,
   };
@@ -83,5 +89,37 @@ describe("categoryHelpers", () => {
         "Other",
       ),
     ).toBe("Delete Unused Category");
+  });
+
+  it("groups entries by custom category sortOrder, tie-breaking by name and placing unknown IDs last", () => {
+    const catMap: Record<string, Category> = {
+      housing: makeCategory("housing", false, 0, "Housing"),
+      groceries: makeCategory("groceries", false, 1, "Groceries"),
+      bills: makeCategory("bills", false, 2, "Bills"),
+      zeta: makeCategory("zeta", false, 5, "Zeta"),
+      alpha: makeCategory("alpha", false, 5, "Alpha"),
+    };
+    const entries = [
+      { id: "e1", categoryId: "bills" },
+      { id: "e2", categoryId: "missing-b" },
+      { id: "e3", categoryId: "zeta" },
+      { id: "e4", categoryId: "groceries" },
+      { id: "e5", categoryId: "housing" },
+      { id: "e6", categoryId: "missing-a" },
+      { id: "e7", categoryId: "alpha" },
+      { id: "e8", categoryId: "housing" },
+    ];
+
+    const grouped = groupEntriesByCategory(entries, catMap);
+    expect(grouped.map(([catId]) => catId)).toEqual([
+      "housing",
+      "groceries",
+      "bills",
+      "alpha",
+      "zeta",
+      "missing-a",
+      "missing-b",
+    ]);
+    expect(grouped[0][1].map((e) => e.id)).toEqual(["e5", "e8"]);
   });
 });

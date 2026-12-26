@@ -6,6 +6,7 @@
 
 ### Fixed
 
+- **KAGE-051** - **Grouped Category Order** - Entries grouped by category now follow your custom category sort order from Settings instead of sorting alphabetically.
 - **KAGE-040** - Close and Minimize aren’t working anymore *(internal)*
 
 ### Task

@@ -3,6 +3,7 @@ import { useContextMenu } from "@fuzen/ui/react";
 import { ArrowUpDown, Bell, Layers, List, Plus, Search, SlidersHorizontal } from "lucide-react";
 import type { Category, OccurrenceView, PeriodSummary } from "../types.ts";
 import { exactMoneyTooltip, fmtMoney } from "../format.ts";
+import { groupEntriesByCategory } from "../categoryHelpers.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 import { isCheckingInflow, isSavingsKind } from "../savingsHelpers.ts";
@@ -268,18 +269,7 @@ export function EntriesView({
 
   const grouped = useMemo(() => {
     if (!groupByCategory) return null;
-    const map = new Map<string, OccurrenceView[]>();
-    for (const row of filtered) {
-      const key = row.categoryId;
-      const list = map.get(key) ?? [];
-      list.push(row);
-      map.set(key, list);
-    }
-    return [...map.entries()].sort((a, b) => {
-      const na = catMap[a[0]]?.name ?? a[0];
-      const nb = catMap[b[0]]?.name ?? b[0];
-      return na.localeCompare(nb);
-    });
+    return groupEntriesByCategory(filtered, catMap);
   }, [filtered, groupByCategory, catMap]);
 
   return (

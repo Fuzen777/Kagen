@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-051",
+  "aliases": [],
+  "title": "Fix Entries Grouped Categories to Follow Custom Sort Order",
+  "description": "## Steps to Reproduce\n\n1. Reorder categories in **Settings › Categories** via drag-and-drop so they are not in alphabetical order (e.g. move *Housing* or *Groceries* to the top).\n2. Switch to **Entries** and enable **Group** (`Group by Category`).\n\n## Expected\n\nGrouped category sections in **Entries** appear in the user's custom category `sortOrder` from **Settings** (matching `data.categories` order, with unknown/fallback IDs last).\n\n## Actual\n\n`EntriesView` sorts grouped categories alphabetically by display name (`na.localeCompare(nb)` in `kagen/src/components/EntriesView.tsx`), completely ignoring the user's custom category order.\n\n## Notes\n\n- Fix the `grouped` memo sort comparator in `kagen/src/components/EntriesView.tsx` to compare `catMap[a[0]]?.sortOrder` vs `catMap[b[0]]?.sortOrder` (falling back to `Number.MAX_SAFE_INTEGER`, then `name.localeCompare` as tiebreaker).\n- Add a unit test (extracting a small pure sort/group helper if needed) verifying custom `sortOrder` is respected.",
+  "type": "bug",
+  "status": "done",
+  "priority": 5,
+  "labels": [
+    "agent-ready",
+    "quick-win"
+  ],
+  "order": 19000.0,
+  "parent": null,
+  "blocked_by": [],
+  "related": [
+    "KAGE-052"
+  ],
+  "comments": [
+    {
+      "id": "cb7ac523-ad0e-471a-ba2c-e1f3086eb973",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "Effort: `xs` — single sort comparator update in `kagen/src/components/EntriesView.tsx` to sort by `sortOrder` instead of alphabetical name, plus a small unit test.",
+      "created_at": "2026-12-26T07:08:24Z",
+      "updated_at": "2026-12-26T07:08:24Z"
+    },
+    {
+      "id": "76764a71-7e2a-487f-adb7-2e1f52651b39",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-26)\n\n- **Changes**: Extracted pure `groupEntriesByCategory` helper in `kagen/src/categoryHelpers.ts` that groups entries while preserving row order and sorts category groups by `catMap[id]?.sortOrder` (falling back to `Number.MAX_SAFE_INTEGER` for unknown IDs, then `name.localeCompare` as tiebreaker). Wired it into `kagen/src/components/EntriesView.tsx` and added unit coverage in `kagen/src/categoryHelpers.test.ts`. Bumped patch version `0.1.0` → `0.1.1` across `kagen/package.json`, `kagen/package-lock.json`, `kagen/Cargo.toml`, and `kagen/Cargo.lock` (without editing `CHANGELOG.md` or tagging).\n- **Verification**: `Scripts\\Check.cmd` passed (`cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `5/5` `kagen_lib` + `49/49` `kagen_core` tests, `tsc -b`, `eslint --max-warnings 0`, `14/14` Vitest files / `54/54` tests) and `npm run build` passed (`Bundle check passed: React=1, ReactDOM=1 across 1 asset(s).`). Skipped `Build-Portable` as requested so the local portable copy remains on `0.1.0` for auto-update testing.",
+      "created_at": "2026-12-26T09:28:44Z",
+      "updated_at": "2026-12-26T09:28:44Z"
+    }
+  ],
+  "effort": "xs",
+  "template": "bug",
+  "changelog_entry": "**Grouped Category Order** - Entries grouped by category now follow your custom category sort order from Settings instead of sorting alphabetically.",
+  "changelog_icon": "list-ordered",
+  "created_at": "2026-12-26T07:08:16Z",
+  "updated_at": "2026-12-26T09:28:44Z",
+  "closed_at": "2026-12-26T09:28:44Z"
+}
