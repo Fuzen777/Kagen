@@ -2,8 +2,74 @@
   "schema_version": 1,
   "id": "cancel-reminder-os-notifications-windows-android",
   "title": "Cancel Reminder OS Notifications (Windows & Android)",
-  "steps": "1. On **Windows**, open **Settings › Cancel Reminder Notifications**, verify **Background OS Notifications** is enabled, and click **Send Test Notification** (confirm a native Kagen toast appears).\n2. Add a recurring entry with a **Cancel Reminder** due today (or custom date today), close Kagen completely, and trigger the `\\Kagen\\SubscriptionReminders` Task Scheduler entry (or run `Kagen.exe --check-reminders`). Confirm the toast fires while closed and does not duplicate on re-run.\n3. Build and install on **Android** (`Scripts\\Build-Android.cmd -Install`), open **Settings › Cancel Reminder Notifications**, grant notification permission if prompted, tap **Send Test Notification**, and schedule a near-future reminder to confirm Android delivers it with the app closed.",
-  "expected": "Windows shows a native Kagen toast both from Send Test Notification and from Task Scheduler while Kagen is closed; Android prompts for notification permission, delivers the test toast, and fires scheduled cancel reminders while the app is closed.",
+  "sections": {
+    "main": [
+      {
+        "header": "Windows Notifications",
+        "items": [
+          {
+            "id": "m-1",
+            "text": "On Windows, open Settings › Cancel Reminder Notifications, verify Background OS Notifications is enabled, and click Send Test Notification.",
+            "expected": "A native Kagen toast appears on Windows."
+          },
+          {
+            "id": "m-2",
+            "text": "Add a recurring entry with a Cancel Reminder due today, close Kagen completely, and trigger the \\Kagen\\SubscriptionReminders Task Scheduler entry.",
+            "expected": "A native Kagen toast fires while Kagen is closed."
+          }
+        ]
+      },
+      {
+        "header": "Android Notifications",
+        "items": [
+          {
+            "id": "m-3",
+            "text": "Build and install the Android app with Scripts\\Build-Android.cmd -Install, open Settings › Cancel Reminder Notifications, and grant notification permission if prompted.",
+            "expected": "Android prompts for notification permission and grants it when approved."
+          },
+          {
+            "id": "m-4",
+            "text": "Tap Send Test Notification in Settings › Cancel Reminder Notifications.",
+            "expected": "Android delivers the test toast notification."
+          },
+          {
+            "id": "m-5",
+            "text": "Schedule a near-future Cancel Reminder and close Kagen completely.",
+            "expected": "Android fires the scheduled cancel reminder while the app is closed."
+          }
+        ]
+      }
+    ],
+    "sub": [
+      {
+        "header": "Deduplication & Alternate Triggers",
+        "items": [
+          {
+            "id": "s-1",
+            "text": "Re-run the \\Kagen\\SubscriptionReminders Task Scheduler entry after the due reminder toast has already fired.",
+            "expected": "No duplicate toast appears."
+          },
+          {
+            "id": "s-2",
+            "text": "Add a recurring entry with a custom Cancel Reminder date set to today, close Kagen completely, and run Kagen.exe --check-reminders directly.",
+            "expected": "A native Kagen toast fires while Kagen is closed without opening the app window."
+          }
+        ]
+      },
+      {
+        "header": "Cleanup",
+        "items": [
+          {
+            "id": "s-3",
+            "text": "Remove the temporary test recurring entries created on Windows and Android.",
+            "expected": "No test reminders remain scheduled."
+          }
+        ]
+      }
+    ]
+  },
+  "steps": "",
+  "expected": "",
   "tasks": [
     "KAGE-015"
   ],
@@ -18,5 +84,5 @@
     }
   ],
   "created_at": "2026-12-25T20:20:52Z",
-  "updated_at": "2026-12-25T20:20:52Z"
+  "updated_at": "2026-12-26T01:11:57Z"
 }
