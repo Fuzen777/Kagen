@@ -4,6 +4,10 @@
 
 ## Unversioned - 2026-12-26
 
+### Fixed
+
+- **KAGE-040** - Close and Minimize aren’t working anymore *(internal)*
+
 ### Task
 
 - **KAGE-001** - **Series History, Amount Stepper & Right-Click Menus** - Linked Edit Forward versions with expandable rule history, added hover- and caret-aware amount stepping, replaced the default browser menu with custom entry actions, and made Connect Drive sign in immediately.

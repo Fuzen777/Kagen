@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-040",
+  "aliases": [],
+  "title": "Close and Minimize aren’t working anymore",
+  "description": "",
+  "type": "bug",
+  "status": "done",
+  "priority": 10,
+  "labels": [],
+  "order": 8000.0,
+  "parent": null,
+  "blocked_by": [
+    "APPS-023"
+  ],
+  "comments": [
+    {
+      "id": "61edbe02-1a23-4e7b-ac15-c7810c85a681",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-26 — Partial)\n\n1. **Tracking Split**: Filed `@APPS-023` under `Apps` (`Fuzen-Kit`) for the `tauri-plugin-fuzen-updater` v0.8.1 startup Mutex deadlock (to be handled by the `Fuzen-Kit` thread); kept `KAGE-040` focused on the Close and Minimize button failure.\n2. **Observed Symptoms**: Hover highlights still appeared on Close and Minimize, Maximize and title-bar dragging still worked, and clicks on Close and Minimize did nothing. In addition, `Publish-Portable.ps1` (`CloseMainWindow()`) also failed to close that same running Kagen instance earlier at 07:15 during `KAGE-034`.\n\n**Current state**: Static audit of `kagen/src/App.tsx`, `@fuzen/ui` (`TitleBar` / `WindowControls` / `windowHost`), `kagen/src-tauri/capabilities/desktop.json` (and compiled ACL manifests), `tauri-plugin-fuzen-title-bar`, Tauri `drag.js`, `tauri-runtime-wry`, `tao`, and fixed-position CSS overlays found no static breakage; all layers match working sibling apps (`Tsundoku`, `Koma`, `Hodoku`).\n\n**Open / Blocked**: Live reproduction and IPC/Win32 inspection on Kagen `0.0.36` are blocked by `@APPS-023` because the current binary deadlocks before creating the `main` window. `agent-ready` was intentionally withheld until `@APPS-023` is fixed and pulled into Kagen, after which we can launch Kagen, test Close/Minimize and `CloseMainWindow()` live, and fix the underlying cause if it still reproduces.",
+      "created_at": "2026-12-26T07:49:59Z",
+      "updated_at": "2026-12-26T07:49:59Z"
+    },
+    {
+      "id": "ab9a51fb-0e9f-40f6-940a-fa2f61bd987f",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "`@APPS-023` is now fixed and released in `Fuzen-Kit` `v0.8.2`, and Kagen `0.0.37` has been updated and rebuilt.\n\nLive startup smoke test on fresh `kagen/target/release/Kagen.exe` (`0.0.37`):\n- `STARTUP_HWND=5840444` (main window created cleanly)\n- `WEBVIEW2_CHILDREN=1`, `WORKING_SET_MB=38.3`\n- `CLOSE_MAIN_WINDOW_SENT=True`, `CLEAN_EXIT=False` (process did not exit within 5s after `WM_CLOSE`)\n\nSo `@KAGE-040` is now unblocked for live reproduction/debugging, and `CloseMainWindow()` failing to exit is confirmed on `0.0.37` as well.",
+      "created_at": "2026-12-26T08:15:12Z",
+      "updated_at": "2026-12-26T08:15:12Z"
+    },
+    {
+      "id": "d8519501-8906-48a0-adcd-1fe7fb8d33be",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Verification & Resolution (2026-12-26)\n\n1. **Close & Minimize Buttons (`0.0.37`)**: Verified live on `D:\\Apps\\Fuzen\\Kagen\\Kagen.exe` (`0.0.37`, using `Fuzen-Kit v0.8.2` after `@APPS-023`) across normal (`1080×760`) and maximized (`2560×1392`) states via both WebView2 and direct Win32 `WM_LBUTTONDOWN`/`WM_LBUTTONUP` clicks with zero JS/IPC errors. User confirmed both Minimize and Close work again on `0.0.37`.\n2. **Graceful Close in `Apps/Publish-Portable.ps1`**: Fixed `CloseMainWindow()` failing on `visible: false` Tauri startup where `.NET`'s `Process.MainWindowHandle` picked `Tao Thread Event Target` (`Title=''`) instead of `Tauri Window` (`Kagen`). Added a C# 5 `FuzenPublishWindowClose` helper that skips helper/IME/Tao windows and posts `WM_CLOSE` to real visible top-level app windows (used by both `Request-AppExit` and `Get-ElevatedCloseScript`).\n3. **End-to-End Check**:\n   - Windows PowerShell 5.1 AST parse passed (0 errors) for both `Apps/Publish-Portable.ps1` and the generated elevated close script, and `FuzenPublishWindowClose` compiled cleanly.\n   - Ran `Scripts\\Kagen - Build-Portable.cmd` while `Kagen.exe` (`PID 19852`, `Tauri Window` `0x1F0806`) was running: it exited `0`, closed `PID 19852` cleanly, printed `Published and launched Kagen in D:\\Apps\\Fuzen\\Kagen`, and launched fresh `PID 20892` (`Tauri Window` `0x9E14AC`, title `'Kagen'`).",
+      "created_at": "2026-12-26T08:32:54Z",
+      "updated_at": "2026-12-26T08:32:54Z"
+    }
+  ],
+  "template": "bug",
+  "include_in_changelog": false,
+  "created_at": "2026-12-26T06:58:20Z",
+  "updated_at": "2026-12-26T08:32:54Z",
+  "closed_at": "2026-12-26T08:32:54Z"
+}
