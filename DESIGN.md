@@ -39,6 +39,15 @@ Matches `@fuzen/ui`'s zero-chroma light neutral ladder via CSS `light-dark(...)`
 - Status: Success `#0f7b0f`, Warning `#9a5b00`, Error `#b3261e`.
 - Windows title bar caption border syncs dynamically with the resolved theme via `@fuzen/ui/tauri/react`.
 
+### Window Backdrop (Windows)
+
+Follows the shared Mica Variant, with **Mica**, **Acrylic**, or **Off** (default) chosen in Settings and stored per device.
+
+- The sidebar and main column carry `.kg-backdrop-scope`, which swaps the neutral tokens for translucent ones while `html[data-backdrop]` is set. Everything outside it (dialogs, drawers, toasts) keeps the solid tokens.
+- `--kg-title-bar`, `--kg-sidebar`, and `--kg-content` are the window layers. Acrylic makes all three firmer, since bright windows can sit behind it.
+- Inside the scope, floating surfaces use `--kg-popover` and chart dots use `--kg-chart-knockout`, which stay solid.
+- Text Muted is stronger over a material: `#949494` dark, `#636363` light.
+
 ## App Icon
 
 - **Balance Beam (`加減`)**: Monochrome Gold (`#e0bf62`) equilibrium beam on a central fulcrum with `+` and `−` marks on the shared `1024 × 1024` tile (`rx = 200`, `#111111` fill, `#404040` border).

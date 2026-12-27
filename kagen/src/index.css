@@ -13,6 +13,12 @@
   --kg-border: light-dark(#d4d4d4, #404040);
   --kg-border-soft: light-dark(#e5e5e5, #2a2a2a);
   --kg-accent: light-dark(#575757, #a1a1a1);
+  /* Window layers and floating surfaces: solid here, so they stay readable over a Mica or Acrylic window */
+  --kg-title-bar: var(--kg-page);
+  --kg-sidebar: var(--kg-surface);
+  --kg-content: transparent;
+  --kg-popover: var(--kg-control);
+  --kg-chart-knockout: var(--kg-surface);
   --kg-text-1: light-dark(#1b1b1b, #f5f5f5);
   --kg-text-2: light-dark(#525252, #a1a1a1);
   --kg-text-3: light-dark(#737373, #737373);
@@ -76,6 +82,44 @@ body,
   color: var(--kg-text-1);
   font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+.kg-window {
+  background-color: var(--kg-page);
+}
+
+/* Mica and Acrylic (Windows): the window shows through, and only the sidebar and main column turn translucent.
+   Dialogs, drawers, menus and toasts sit outside them and keep the solid tokens above. */
+html[data-backdrop],
+html[data-backdrop] body,
+html[data-backdrop] #root,
+html[data-backdrop] .kg-window {
+  background-color: transparent;
+}
+html[data-backdrop] .kg-backdrop-scope {
+  --kg-title-bar: transparent;
+  --kg-sidebar: light-dark(rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.05));
+  --kg-content: light-dark(rgb(0 0 0 / 0.035), rgb(0 0 0 / 0.58));
+  --kg-page: light-dark(rgb(0 0 0 / 0.045), rgb(0 0 0 / 0.38));
+  --kg-surface: light-dark(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.05));
+  --kg-control: light-dark(rgb(0 0 0 / 0.06), rgb(255 255 255 / 0.085));
+  --kg-control-hover: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.12));
+  --kg-active: light-dark(rgb(0 0 0 / 0.14), rgb(255 255 255 / 0.18));
+  --kg-border: light-dark(rgb(0 0 0 / 0.16), rgb(255 255 255 / 0.22));
+  --kg-border-soft: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.12));
+  /* Stronger than on solid surfaces, to stay readable on a tinted window */
+  --kg-text-3: light-dark(#636363, #949494);
+}
+/* Acrylic shows the windows behind it, however bright, so every layer is firmer */
+html[data-backdrop="acrylic"] .kg-backdrop-scope {
+  --kg-title-bar: light-dark(rgb(243 243 243 / 0.6), rgb(12 12 12 / 0.64));
+  --kg-sidebar: light-dark(rgb(255 255 255 / 0.6), rgb(23 23 23 / 0.64));
+  --kg-content: light-dark(rgb(243 243 243 / 0.72), rgb(12 12 12 / 0.72));
+}
+/* A native dropdown list can't be translucent */
+html[data-backdrop] .kg-backdrop-scope option {
+  background-color: var(--kg-popover);
+  color: var(--kg-text-1);
 }
 
 .kg-focus:focus-visible {

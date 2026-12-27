@@ -64,6 +64,7 @@ import type {
   StartDayScope,
 } from "../types.ts";
 import type { ResolvedTheme, ThemePreference } from "../theme.ts";
+import type { WindowBackdrop, WindowBackdropSupport } from "../backdrop.ts";
 import type { AndroidUpdateState } from "../androidUpdate.ts";
 import { evaluateAmountExpression } from "../amountMath.ts";
 import {
@@ -88,6 +89,7 @@ import {
 } from "../icons.tsx";
 import { describeDriveSyncState, type DriveSyncState } from "../syncState.ts";
 import { AmountInput } from "./AmountInput.tsx";
+import { ChoiceSegments } from "./ChoiceSegments.tsx";
 
 interface Props {
   data: KagenData;
@@ -95,6 +97,12 @@ interface Props {
   themePref: ThemePreference;
   resolvedTheme: ResolvedTheme;
   onChangeTheme: (pref: ThemePreference) => void;
+  /** Present only on Windows, where the window can show a material. */
+  backdrop?: {
+    value: WindowBackdrop;
+    support: WindowBackdropSupport;
+    onChange: (next: WindowBackdrop) => void;
+  };
   syncing: boolean;
   connectingDrive: boolean;
   syncState: DriveSyncState;
@@ -371,6 +379,7 @@ export function SettingsView({
   themePref,
   resolvedTheme,
   onChangeTheme,
+  backdrop,
   syncing,
   connectingDrive,
   syncState,
@@ -525,39 +534,47 @@ export function SettingsView({
                 : `Always use ${themePref === "dark" ? "Dark" : "Light"} theme on this device.`}
             </p>
           </div>
-          <div
-            role="group"
-            aria-label="Theme"
-            className="inline-flex gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-0.5 text-xs"
-          >
-            {(
-              [
-                { id: "auto", label: "Auto", icon: Monitor },
-                { id: "dark", label: "Dark", icon: Moon },
-                { id: "light", label: "Light", icon: Sun },
-              ] as const
-            ).map((opt) => {
-              const Icon = opt.icon;
-              const active = themePref === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => onChangeTheme(opt.id)}
-                  className={`kg-focus inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 font-medium ${
-                    active
-                      ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
-                      : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-                  }`}
-                >
-                  <Icon size={13} />
-                  <span>{opt.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          <ChoiceSegments
+            label="Theme"
+            value={themePref}
+            onChange={onChangeTheme}
+            options={[
+              { id: "auto", label: "Auto", icon: Monitor },
+              { id: "dark", label: "Dark", icon: Moon },
+              { id: "light", label: "Light", icon: Sun },
+            ]}
+          />
         </div>
+        {backdrop && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--kg-border-soft)] pt-3">
+            <div>
+              <h3 className="text-xs font-medium text-[var(--kg-text-1)]">Window Backdrop</h3>
+              <p className="text-xs text-[var(--kg-text-3)]">
+                Mica tints the window with your wallpaper. Acrylic blurs what is behind it.
+              </p>
+            </div>
+            <ChoiceSegments
+              label="Window Backdrop"
+              value={backdrop.value}
+              onChange={backdrop.onChange}
+              options={[
+                {
+                  id: "mica",
+                  label: "Mica",
+                  unavailable: backdrop.support.mica ? undefined : "Needs Windows 11",
+                },
+                {
+                  id: "acrylic",
+                  label: "Acrylic",
+                  unavailable: backdrop.support.acrylic
+                    ? undefined
+                    : "Needs a Newer Windows Version",
+                },
+                { id: "off", label: "Off" },
+              ]}
+            />
+          </div>
+        )}
       </section>
 
       {/* Budget Periods */}

@@ -131,7 +131,7 @@ export function ChartTooltip({
   return (
     <div
       ref={tooltipRef}
-      className={`pointer-events-none absolute z-10 w-max max-w-[calc(100%-0.75rem)] rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] text-xs shadow-lg ${className}`}
+      className={`pointer-events-none absolute z-10 w-max max-w-[calc(100%-0.75rem)] rounded-lg border border-[var(--kg-border)] bg-[var(--kg-popover)] text-xs shadow-lg ${className}`}
     >
       {children}
     </div>

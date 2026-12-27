@@ -1,4 +1,5 @@
 mod android_update;
+mod backdrop;
 mod data_location;
 mod oauth;
 mod reminders_os;
@@ -84,6 +85,7 @@ pub fn run() {
     let mut builder = tauri::Builder::default()
         .manage(oauth::SpikeState::default())
         .manage(store_state)
+        .manage(backdrop::BackdropState::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init());
@@ -98,7 +100,13 @@ pub fn run() {
             .register(builder.plugin(tauri_plugin_fuzen_title_bar::init()))
             .setup(|app| {
                 use tauri::Manager;
-                if let Some(win) = app.get_webview_window("main")
+                let main_window = app.get_webview_window("main");
+                #[cfg(windows)]
+                if let Some(win) = &main_window {
+                    let dark = !matches!(win.theme(), Ok(tauri::Theme::Light));
+                    backdrop::paint_solid(win, dark);
+                }
+                if let Some(win) = main_window
                     && !tauri_plugin_fuzen_updater::restore_window_after_update(&win)
                         .unwrap_or(false)
                 {
@@ -161,6 +169,8 @@ pub fn run() {
         data_location::open_data_folder,
         data_location::move_data_location,
         android_update::check_android_update,
+        backdrop::get_window_backdrop_support,
+        backdrop::set_window_backdrop,
     ]);
 
     #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unused_mut))]

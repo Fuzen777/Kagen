@@ -103,6 +103,13 @@ import { TemplatesView } from "./components/TemplatesView.tsx";
 import { TemplateEditorModal } from "./components/TemplateEditorModal.tsx";
 import { ViewTabs } from "./components/ViewTabs.tsx";
 import { ChapterSidebar, type ChapterItem } from "./components/ChapterSidebar.tsx";
+import {
+  applyWindowBackdrop,
+  readWindowBackdrop,
+  saveWindowBackdrop,
+  type WindowBackdrop,
+  type WindowBackdropSupport,
+} from "./backdrop.ts";
 import { isCompactMobileLandscapeViewport } from "./mobileLayout.ts";
 import { resolveDefaultSavingsEntryKind } from "./savingsHelpers.ts";
 import {
@@ -235,6 +242,8 @@ function KagenAppInner() {
   const [themePref, setThemePref] = useState<ThemePreference>(readThemePreference);
   const [systemDark, setSystemDark] = useState<boolean>(getSystemDark);
   const resolvedTheme = resolveTheme(themePref, systemDark);
+  const [backdropPref, setBackdropPref] = useState<WindowBackdrop>(readWindowBackdrop);
+  const [backdropSupport, setBackdropSupport] = useState<WindowBackdropSupport | null>(null);
   const currencyFormat = data?.settings.currencyFormat ?? "symbol_before";
   const numberFormat = data?.settings.numberFormat ?? "comma_dot";
   // Keep global formatters synchronized before children render with updated settings.
@@ -250,6 +259,35 @@ function KagenAppInner() {
       applyTheme("auto");
     });
   }, [themePref]);
+
+  useEffect(() => {
+    if (runtime?.platform !== "desktop") return;
+    kagenAdapter
+      .getWindowBackdropSupport()
+      .then(setBackdropSupport)
+      .catch(() => setBackdropSupport(null));
+  }, [runtime?.platform]);
+
+  useEffect(() => {
+    let active = true;
+    void applyWindowBackdrop(
+      backdropPref,
+      resolvedTheme === "dark",
+      kagenAdapter.setWindowBackdrop,
+    ).then((shown) => {
+      if (!active || shown === backdropPref) return;
+      saveWindowBackdrop("off");
+      setBackdropPref("off");
+      notify({
+        tone: "error",
+        title: "Backdrop Unavailable",
+        message: "Windows couldn't show this backdrop, so Kagen went back to a solid window.",
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [backdropPref, resolvedTheme, notify]);
 
   const isIdleRef = useRef(false);
   const idleTimerRef = useRef<number | null>(null);
@@ -1715,6 +1753,18 @@ function KagenAppInner() {
         themePref={themePref}
         resolvedTheme={resolvedTheme}
         onChangeTheme={setThemePref}
+        backdrop={
+          backdropSupport?.mica || backdropSupport?.acrylic
+            ? {
+                value: backdropPref,
+                support: backdropSupport,
+                onChange: (next) => {
+                  saveWindowBackdrop(next);
+                  setBackdropPref(next);
+                },
+              }
+            : undefined
+        }
         syncing={syncing}
         connectingDrive={connectingDrive}
         syncState={driveSyncState}
@@ -2051,10 +2101,10 @@ function KagenAppInner() {
       : "expense";
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-[var(--kg-page)] text-[var(--kg-text-1)]">
+    <div className="kg-window flex h-full w-full overflow-hidden text-[var(--kg-text-1)]">
       {/* Option C Left Collapsible Sidebar (Desktop >= 768px) */}
       <aside
-        className={`kg-safe-aside hidden min-h-0 shrink-0 flex-col overflow-hidden border-r border-[var(--kg-border-soft)] bg-[var(--kg-surface)] transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex ${
+        className={`kg-backdrop-scope kg-safe-aside hidden min-h-0 shrink-0 flex-col overflow-hidden border-r border-[var(--kg-border-soft)] bg-[var(--kg-sidebar)] transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex ${
           effectiveSidebarCollapsed ? "kg-aside-collapsed" : "kg-aside-expanded"
         }`}
       >
@@ -2170,12 +2220,12 @@ function KagenAppInner() {
       </aside>
 
       {/* Right Column: Top Bar + Scrollable Workspace + Mobile Bottom Nav */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="kg-backdrop-scope flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Desktop Custom Title Bar (always mounted on desktop so window controls stay reachable) */}
         {isDesktop && (
           <TitleBar
             height={44}
-            className="border-b border-[var(--kg-border-soft)] bg-[var(--kg-page)]"
+            className="border-b border-[var(--kg-border-soft)] bg-[var(--kg-title-bar)]"
             left={
               <div className="flex h-full min-w-0 items-center">
                 <div className="flex shrink-0 items-baseline gap-1.5 pl-3 pr-1 md:hidden">
@@ -2368,7 +2418,7 @@ function KagenAppInner() {
         )}
 
         {/* Scrollable Content Pane */}
-        <main ref={mainScrollRef} className="kg-scroll kg-safe-right min-w-0 flex-1 overflow-y-auto p-3 sm:p-5">
+        <main ref={mainScrollRef} className="kg-scroll kg-safe-right min-w-0 flex-1 overflow-y-auto bg-[var(--kg-content)] p-3 sm:p-5">
           <div className="mx-auto max-w-[960px] space-y-4">
             {dashboard &&
               (view === "overview" ||

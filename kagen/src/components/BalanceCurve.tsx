@@ -158,7 +158,7 @@ export function BalanceCurve({
               cx={startX}
               cy={suggestedY}
               r={3.5}
-              fill="var(--kg-surface)"
+              fill="var(--kg-chart-knockout)"
               stroke="var(--kg-amber)"
               strokeWidth={1.75}
             />
@@ -167,7 +167,7 @@ export function BalanceCurve({
               cy={startY}
               r={4}
               fill="var(--kg-amber)"
-              stroke="var(--kg-surface)"
+              stroke="var(--kg-chart-knockout)"
               strokeWidth={1.5}
             />
           </g>
@@ -196,7 +196,7 @@ export function BalanceCurve({
                   ? "var(--kg-amber)"
                   : "var(--kg-red)"
               }
-              stroke="var(--kg-surface)"
+              stroke="var(--kg-chart-knockout)"
               strokeWidth={1.5}
             />
           </>

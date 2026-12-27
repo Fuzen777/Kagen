@@ -172,7 +172,7 @@ export function SavingsCurve({ points, currency, wholeUnitsOnly = false }: Props
                 cx={x}
                 cy={preY}
                 r={3.5}
-                fill="var(--kg-surface)"
+                fill="var(--kg-chart-knockout)"
                 stroke="var(--kg-amber)"
                 strokeWidth={1.75}
               />
@@ -181,7 +181,7 @@ export function SavingsCurve({ points, currency, wholeUnitsOnly = false }: Props
                 cy={postY}
                 r={4}
                 fill="var(--kg-amber)"
-                stroke="var(--kg-surface)"
+                stroke="var(--kg-chart-knockout)"
                 strokeWidth={1.5}
               />
             </g>
@@ -210,7 +210,7 @@ export function SavingsCurve({ points, currency, wholeUnitsOnly = false }: Props
                     ? "var(--kg-sig-text)"
                     : "var(--kg-red)"
               }
-              stroke="var(--kg-surface)"
+              stroke="var(--kg-chart-knockout)"
               strokeWidth={1.5}
             />
           </>

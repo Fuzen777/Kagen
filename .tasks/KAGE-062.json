@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-062",
+  "aliases": [],
+  "title": "Window Backdrop Setting (Mica, Acrylic, Off) on Windows",
+  "description": "",
+  "type": "feature",
+  "status": "done",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 26000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "616fd713-6fd5-4be1-af26-8adcd15895dc",
+      "author": "Claude Opus 5.6",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-27)\n\n> [!abstract] TL;DR\n> Kagen gets a Windows-only Backdrop setting with Mica, Acrylic and Off. It is off by default and shows across the whole window when turned on.\n\n1. **Choices**: Mica, Acrylic, Off, as in Koma. No Mica Alt.\n2. **Default**: Off, so Kagen looks the same until it is switched on.\n3. **Coverage**: The whole window, following the shared Mica Variant: clearest in the sidebar and title bar, with a sunk content area behind the cards.\n\n> [!note]- Technical Details\n> - **Current state**: opaque window; colors come from `--kg-*` tokens in `kagen/src/index.css`; theme is stored per device in `kagen/src/theme.ts`. Koma and Hodoku apply effects through `window-vibrancy` on a transparent window.\n> - **Assumed, shown to the user with no objection**: saved per device like the theme; works in Light and Dark; menus, dialogs and toasts stay solid; unsupported materials are disabled; hidden on Android; adds the `window-vibrancy` dependency.\n> - **Effort (`m`)**: small native command plus token work across surfaces that float over content.\n\n> [!tip] **Now:** Agent-ready (`effort: m`) — ready for autonomous implementation.",
+      "created_at": "2026-12-27T20:34:58Z",
+      "updated_at": "2026-12-27T20:34:58Z",
+      "reasoning_effort": "medium"
+    },
+    {
+      "id": "7bd5be94-232b-4545-be18-baa624f3da2e",
+      "author": "Claude Opus 5.6",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-27)\n\n> [!abstract] TL;DR\n> Settings → Appearance now has a Window Backdrop choice of Mica, Acrylic or Off on Windows. It is off by default, so nothing changes until it is switched on.\n\n- **What changed**: The material shows through the sidebar, title bar and content area in Light and Dark. Dialogs, drawers, menus and toasts stay solid.\n- **What changed**: The choice is saved per device. Materials the Windows version lacks are disabled, and Android never shows the setting.\n- **Decided autonomously**: Acrylic layers are firmer than Mica's and muted text is stronger over both, because muted labels were unreadable with a bright window behind dark Acrylic.\n- **Decided autonomously**: If Windows refuses a material, Kagen returns to Off and says so.\n\n> [!note]- Technical Details\n> - **Implementation**: `kagen/src-tauri/src/backdrop.rs` (`get_window_backdrop_support`, `set_window_backdrop`), `kagen/src/backdrop.ts`, `ChoiceSegments.tsx` (now also used by the theme choice), `.kg-backdrop-scope` tokens in `index.css`. The Windows window is created transparent and painted with the page color while the backdrop is off. New direct dependencies: `window-vibrancy`, `windows-version`.\n> - **Verification**: every check in `Scripts\\Check.cmd` passed (69 Rust tests, 114 Vitest tests), run as separate parallel commands. In a real Windows 11 window with stand-in data: Mica and Acrylic in Light and Dark, a solid Add Entry dialog over Acrylic, the choice kept after a reload, and Off returning to solid. Not tested: Windows 10, and a Windows light/dark switch while on Auto.\n\n> [!tip] **Now:** Verified locally — marked Done.",
+      "created_at": "2026-12-27T20:45:33Z",
+      "updated_at": "2026-12-27T20:45:33Z",
+      "reasoning_effort": "medium"
+    }
+  ],
+  "effort": "m",
+  "template": "feature",
+  "changelog_entry": "**Window Backdrop** - On Windows, Settings → Appearance can now show Mica or Acrylic through Kagen's window, in both Light and Dark. It is off by default.",
+  "changelog_icon": "app-window",
+  "created_at": "2026-12-27T20:22:11Z",
+  "updated_at": "2026-12-27T20:45:33Z",
+  "closed_at": "2026-12-27T20:45:33Z"
+}
