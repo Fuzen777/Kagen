@@ -37,12 +37,29 @@ export function resolveTheme(
   return systemDark ? "dark" : "light";
 }
 
+interface KagenAndroidBridge {
+  setSystemBarsTheme?: (isDark: boolean) => void;
+}
+
+export function syncAndroidSystemBars(resolved: ResolvedTheme): void {
+  try {
+    const win =
+      typeof window !== "undefined"
+        ? (window as Window & { KagenAndroidBridge?: KagenAndroidBridge })
+        : undefined;
+    win?.KagenAndroidBridge?.setSystemBarsTheme?.(resolved === "dark");
+  } catch {
+    // Ignore bridge errors outside Android.
+  }
+}
+
 export function applyTheme(pref: ThemePreference): ResolvedTheme {
   const resolved = resolveTheme(pref);
   const root = document.documentElement;
   root.dataset.theme = resolved;
   root.style.colorScheme = resolved;
   root.classList.toggle("dark", resolved === "dark");
+  syncAndroidSystemBars(resolved);
   return resolved;
 }
 

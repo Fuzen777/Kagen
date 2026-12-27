@@ -102,6 +102,11 @@ try {
             Copy-Item -Path (Join-Path $iconsSrc '*') -Destination $resDst -Recurse -Force
         }
 
+        $overlaySrc = Join-Path $kagenDir 'src-tauri\android-overlay'
+        if (Test-Path -LiteralPath $overlaySrc -PathType Container) {
+            Copy-Item -Path (Join-Path $overlaySrc '*') -Destination $genAndroid -Recurse -Force
+        }
+
         Write-Host "Building Kagen v$version Android release APK ($Target)..."
         & npx.cmd tauri android build --apk --target $Target
         if ($LASTEXITCODE -ne 0) {

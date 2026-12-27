@@ -416,6 +416,8 @@ jobs:
 
           # Ensure tracked Kagen launcher icons override Tauri's default generated icons.
           cp -r kagen/src-tauri/icons/android/* kagen/src-tauri/gen/android/app/src/main/res/
+          # Apply tracked Android Kotlin/ProGuard/theme overlay over generated project.
+          cp -r kagen/src-tauri/android-overlay/* kagen/src-tauri/gen/android/
 
       - name: Build ARM64 release APK
         working-directory: kagen
