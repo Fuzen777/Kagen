@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { filterEntries } from "./entryFilterHelpers.ts";
+import {
+  ENTRIES_CURVE_OPEN_KEY,
+  filterEntries,
+  readEntriesCurveOpen,
+  saveEntriesCurveOpen,
+} from "./entryFilterHelpers.ts";
 import type { Category, EntryKind, EntrySchedule, OccurrenceView } from "./types.ts";
 
 function makeOcc(
@@ -133,5 +138,41 @@ describe("filterEntries", () => {
         catMap,
       }).map((e) => e.entryId),
     ).toEqual(["e2"]);
+  });
+});
+
+describe("entries balance curve preference", () => {
+  it("defaults to collapsed and persists open/closed state", () => {
+    const map = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        map.set(k, v);
+      },
+    };
+
+    expect(readEntriesCurveOpen(storage)).toBe(false);
+    saveEntriesCurveOpen(true, storage);
+    expect(map.get(ENTRIES_CURVE_OPEN_KEY)).toBe("1");
+    expect(readEntriesCurveOpen(storage)).toBe(true);
+    saveEntriesCurveOpen(false, storage);
+    expect(map.get(ENTRIES_CURVE_OPEN_KEY)).toBe("0");
+    expect(readEntriesCurveOpen(storage)).toBe(false);
+  });
+
+  it("handles missing or throwing storage gracefully", () => {
+    expect(readEntriesCurveOpen(null)).toBe(false);
+    expect(() => saveEntriesCurveOpen(true, null)).not.toThrow();
+
+    const throwing = {
+      getItem: () => {
+        throw new Error("denied");
+      },
+      setItem: () => {
+        throw new Error("quota");
+      },
+    };
+    expect(readEntriesCurveOpen(throwing)).toBe(false);
+    expect(() => saveEntriesCurveOpen(true, throwing)).not.toThrow();
   });
 });

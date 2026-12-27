@@ -3,15 +3,17 @@ import { useContextMenu } from "@fuzen/ui/react";
 import {
   ArrowUpDown,
   Bell,
+  ChevronDown,
   ChevronRight,
   Layers,
   List,
   Plus,
   Search,
   SlidersHorizontal,
+  TrendingUp,
 } from "lucide-react";
 import type { Category, OccurrenceView, PeriodSummary } from "../types.ts";
-import { exactMoneyTooltip, fmtMoney } from "../format.ts";
+import { balanceTone, exactMoneyTooltip, fmtMoney } from "../format.ts";
 import {
   areAllGroupsCollapsed,
   groupEntriesByCategory,
@@ -22,11 +24,14 @@ import {
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import {
   filterEntries,
+  readEntriesCurveOpen,
+  saveEntriesCurveOpen,
   type EntryScheduleFilter,
   type EntryTypeFilter,
 } from "../entryFilterHelpers.ts";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 import { isCheckingInflow, isSavingsKind } from "../savingsHelpers.ts";
+import { BalanceCurve } from "./BalanceCurve.tsx";
 import { StartingBalanceEditor } from "./StartingBalanceEditor.tsx";
 
 interface Props {
@@ -71,6 +76,25 @@ export function EntriesView({
   const [collapsedCats, setCollapsedCats] = useState<Set<string>>(() =>
     readCollapsedCategories(),
   );
+  const [showCurve, setShowCurve] = useState<boolean>(() => readEntriesCurveOpen());
+
+  const safeTone = balanceTone(summary.safeToSpendMinor, summary.overdraftLimitMinor);
+  const hasSavingsTransfers =
+    summary.totalSavingsDepositsMinor > 0 || summary.totalSavingsWithdrawalsMinor > 0;
+  const savingsMetricLabel =
+    summary.totalSavingsWithdrawalsMinor === 0
+      ? "To Savings"
+      : summary.totalSavingsDepositsMinor === 0
+        ? "From Savings"
+        : "Net Savings";
+
+  const handleToggleCurve = () => {
+    setShowCurve((prev) => {
+      const next = !prev;
+      saveEntriesCurveOpen(next);
+      return next;
+    });
+  };
 
   const hasCombinedFilter = typeFilter !== "all" && scheduleFilter !== "all";
   const hasChipFilter = typeFilter !== "all" || scheduleFilter !== "all";
@@ -315,6 +339,123 @@ export function EntriesView({
 
   return (
     <div className="space-y-3">
+      {/* Compact Live Period Summary Strip */}
+      <section
+        id="sec-en-summary"
+        className="scroll-mt-4 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] px-3.5 py-2.5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs tabular-nums">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <div>
+              <span className="text-[var(--kg-text-3)]">Start </span>
+              <span
+                className="font-medium text-[var(--kg-text-1)]"
+                data-tooltip={exactMoneyTooltip(
+                  summary.startingBalanceMinor,
+                  currency,
+                  wholeUnitsOnly,
+                )}
+              >
+                {fmtMoney(summary.startingBalanceMinor, currency, wholeUnitsOnly)}
+              </span>
+            </div>
+            <div>
+              <span className="text-[var(--kg-text-3)]">Income </span>
+              <span
+                className="font-medium text-[var(--kg-green)]"
+                data-tooltip={exactMoneyTooltip(
+                  summary.totalIncomeMinor,
+                  currency,
+                  wholeUnitsOnly,
+                )}
+              >
+                {fmtMoney(summary.totalIncomeMinor, currency, wholeUnitsOnly)}
+              </span>
+            </div>
+            <div>
+              <span className="text-[var(--kg-text-3)]">Planned </span>
+              <span
+                className="font-medium text-[var(--kg-text-1)]"
+                data-tooltip={exactMoneyTooltip(
+                  summary.totalPlannedExpensesMinor,
+                  currency,
+                  wholeUnitsOnly,
+                )}
+              >
+                {fmtMoney(summary.totalPlannedExpensesMinor, currency, wholeUnitsOnly)}
+              </span>
+            </div>
+            {hasSavingsTransfers && (
+              <div>
+                <span className="text-[var(--kg-text-3)]">{savingsMetricLabel} </span>
+                <span
+                  className="font-medium"
+                  style={{ color: "var(--kg-sig-text)" }}
+                  data-tooltip={exactMoneyTooltip(
+                    summary.netSavingsMinor,
+                    currency,
+                    wholeUnitsOnly,
+                  )}
+                >
+                  {summary.netSavingsMinor > 0 ? "+" : summary.netSavingsMinor < 0 ? "−" : ""}
+                  {fmtMoney(Math.abs(summary.netSavingsMinor), currency, wholeUnitsOnly)}
+                </span>
+              </div>
+            )}
+            <div>
+              <span className="text-[var(--kg-text-3)]">Safe to Spend </span>
+              <span
+                className="font-semibold"
+                style={{ color: safeTone.color }}
+                data-tooltip={exactMoneyTooltip(
+                  summary.safeToSpendMinor,
+                  currency,
+                  wholeUnitsOnly,
+                )}
+              >
+                {fmtMoney(summary.safeToSpendMinor, currency, wholeUnitsOnly)}
+              </span>
+            </div>
+          </div>
+
+          {summary.balanceCurve.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={showCurve}
+              onClick={handleToggleCurve}
+              data-tooltip={showCurve ? "Hide Balance Curve" : "Show Balance Curve"}
+              className={`kg-focus inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] font-medium ${
+                showCurve
+                  ? "border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
+                  : "border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
+              }`}
+            >
+              <TrendingUp size={12} />
+              <span>Curve</span>
+              <ChevronDown
+                size={12}
+                className={`transition-transform duration-150 ${showCurve ? "rotate-180" : ""}`}
+              />
+            </button>
+          )}
+        </div>
+
+        {showCurve && summary.balanceCurve.length > 0 && (
+          <div className="mt-2.5 border-t border-[var(--kg-border-soft)] pt-2.5">
+            <BalanceCurve
+              compact
+              points={summary.balanceCurve}
+              overdraftLimitMinor={summary.overdraftLimitMinor}
+              currency={currency}
+              wholeUnitsOnly={wholeUnitsOnly}
+              suggestedStartingBalanceMinor={summary.suggestedStartingBalanceMinor}
+              startingBalanceAdjustmentMinor={summary.startingBalanceAdjustmentMinor}
+              firstEntryDayIndex={summary.firstEntryDayIndex}
+            />
+          </div>
+        )}
+      </section>
+
       {/* Search & Controls */}
       <div id="sec-en-search" className="flex scroll-mt-4 flex-wrap items-center gap-2">
         <div className="relative min-w-[180px] flex-1">

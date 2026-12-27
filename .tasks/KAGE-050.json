@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-050",
+  "aliases": [],
+  "title": "Compact Live Period Summary Strip in Entries",
+  "description": "## Goal\n\nLet users see live balance impact (`Start`, `Income`, `Planned`, `Safe to Spend`) directly while adding, editing, or filtering entries in the Entries tab without switching back to Overview.\n\n## Behavior\n\n- Render a slim period summary strip near the top of `EntriesView` displaying `Start`, `Income`, `Planned`, and color-coded `Safe to Spend` (plus `Net Savings` when savings transfers exist in the period).\n- Optionally support toggling an inline compact Balance Curve right from the strip (confirm default collapsed/expanded behavior during `/koma-grill`).\n\n## Out of Scope\n\n- Duplicating Overview's Category Breakdown or Radar cards inside Entries.",
+  "type": "feature",
+  "status": "done",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 18000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "7d7b99af-87dc-4d40-8d3f-ebf8b0dbc100",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-27)\n\n1. **Live Summary Strip**: Render a slim period summary strip near the top of `EntriesView` (`This Period` mode) displaying `Start`, `Income`, `Planned`, color-coded `Safe to Spend`, and `Net Savings` (shown when savings transfers exist in the period).\n2. **Optional Inline Balance Curve**: Include a compact toggle button on the strip to expand/collapse a compact inline `BalanceCurve` directly below it — **collapsed by default**, persisted device-locally (`localStorage`).\n\n**Current state**: `EntriesView.tsx` already receives the full `summary: PeriodSummary` (including `balanceCurve` and savings totals) but starts directly with Search/Filters.\n\n**Assumed, not discussed**: Reuses `BalanceCurve` (with compact height prop/mode) and `balanceTone` + `exactMoneyTooltip` formatting so numbers stay identical to Overview and update live on every add/edit/skip.\n\n**Effort (`s`)**: Compact summary strip + localStorage-persisted collapsible `BalanceCurve` toggle in `EntriesView.tsx` (with compact `BalanceCurve` variant) + responsive layout check.",
+      "created_at": "2026-12-27T14:04:09Z",
+      "updated_at": "2026-12-27T14:04:09Z"
+    },
+    {
+      "id": "c16b8b35-e2d9-4d24-a7f3-cb21c80e4eb9",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-27)\n\n- **Changes**: Added `compact?: boolean` mode to `BalanceCurve.tsx`, added device-local `localStorage` preference helpers (`ENTRIES_CURVE_OPEN_KEY`, `readEntriesCurveOpen`, `saveEntriesCurveOpen`) in `entryFilterHelpers.ts` (with unit tests), and rendered a slim live period summary strip (`#sec-en-summary`) above search/filters in `EntriesView.tsx` showing `Start`, `Income`, `Planned`, conditional `To Savings` / `From Savings` / `Net Savings`, and color-coded `Safe to Spend` with exact-money tooltips plus a collapsed-by-default Balance Curve toggle. Updated `FEATURES.md`.\n- **Verification**: `cargo update --workspace --offline` + `Scripts\\Check.cmd` passed (fmt, clippy `-D warnings`, 12/12 `kagen_lib`, 51/51 `kagen_core`, `tsc -b`, `eslint --max-warnings 0`, 20/20 Vitest files / 88/88 tests).\n- **Decided autonomously**: Matched Overview's dynamic savings metric label (`To Savings` / `From Savings` / `Net Savings`) and hid the curve toggle when a period has no balance-curve points.",
+      "created_at": "2026-12-27T14:39:45Z",
+      "updated_at": "2026-12-27T14:39:45Z"
+    }
+  ],
+  "effort": "s",
+  "template": "feature",
+  "changelog_entry": "**Entries Live Summary Strip** - Added a compact period summary strip at the top of Entries with an optional collapsible Balance Curve.",
+  "created_at": "2026-12-26T07:08:15Z",
+  "updated_at": "2026-12-27T14:39:45Z",
+  "closed_at": "2026-12-27T14:39:45Z"
+}

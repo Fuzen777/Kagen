@@ -7,6 +7,7 @@ interface Props {
   overdraftLimitMinor: number;
   currency: string;
   wholeUnitsOnly?: boolean;
+  compact?: boolean;
   suggestedStartingBalanceMinor?: number;
   startingBalanceAdjustmentMinor?: number;
   firstEntryDayIndex?: number | null;
@@ -17,15 +18,16 @@ export function BalanceCurve({
   overdraftLimitMinor,
   currency,
   wholeUnitsOnly = false,
+  compact = false,
   suggestedStartingBalanceMinor,
   startingBalanceAdjustmentMinor = 0,
   firstEntryDayIndex = null,
 }: Props) {
   const width = 420;
-  const height = 118;
+  const height = compact ? 84 : 118;
   const padX = 10;
-  const padTop = 16;
-  const padBot = 20;
+  const padTop = compact ? 12 : 16;
+  const padBot = compact ? 16 : 20;
 
   const { containerRef, activeIndex, svgProps } = useChartScrub({
     pointCount: points.length,

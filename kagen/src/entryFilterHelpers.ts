@@ -46,3 +46,38 @@ export function filterEntries(
 
   return rows;
 }
+
+export const ENTRIES_CURVE_OPEN_KEY = "kagen-entries-show-balance-curve";
+
+export function readEntriesCurveOpen(
+  storage?: Pick<Storage, "getItem"> | null,
+): boolean {
+  try {
+    const store =
+      storage !== undefined
+        ? storage
+        : typeof window !== "undefined"
+          ? window.localStorage
+          : null;
+    return store?.getItem(ENTRIES_CURVE_OPEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function saveEntriesCurveOpen(
+  open: boolean,
+  storage?: Pick<Storage, "setItem"> | null,
+): void {
+  try {
+    const store =
+      storage !== undefined
+        ? storage
+        : typeof window !== "undefined"
+          ? window.localStorage
+          : null;
+    store?.setItem(ENTRIES_CURVE_OPEN_KEY, open ? "1" : "0");
+  } catch {
+    // Ignore storage errors (private mode / quota).
+  }
+}
