@@ -716,7 +716,7 @@ export function SettingsView({
                 <div
                   role="group"
                   aria-label="Symbol Placement"
-                  className="inline-flex gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-0.5"
+                  className="inline-flex flex-wrap gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-0.5"
                 >
                   {CURRENCY_FORMAT_OPTIONS.map((opt) => {
                     const active = (data.settings.currencyFormat ?? "symbol_before") === opt.id;
@@ -726,6 +726,7 @@ export function SettingsView({
                         key={opt.id}
                         type="button"
                         aria-pressed={active}
+                        data-tooltip={opt.tooltip}
                         onClick={() => void onUpdateSettings({ currencyFormat: opt.id })}
                         className={`kg-focus h-8 cursor-pointer rounded-md px-2.5 text-xs font-medium tabular-nums ${
                           active
@@ -745,7 +746,7 @@ export function SettingsView({
                 <div
                   role="group"
                   aria-label="Number Separators"
-                  className="inline-flex gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-0.5"
+                  className="inline-flex flex-wrap gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-0.5"
                 >
                   {NUMBER_FORMAT_OPTIONS.map((opt) => {
                     const active = (data.settings.numberFormat ?? "comma_dot") === opt.id;
@@ -754,6 +755,7 @@ export function SettingsView({
                         key={opt.id}
                         type="button"
                         aria-pressed={active}
+                        data-tooltip={opt.tooltip}
                         onClick={() => void onUpdateSettings({ numberFormat: opt.id })}
                         className={`kg-focus h-8 cursor-pointer rounded-md px-2.5 text-xs font-medium tabular-nums ${
                           active

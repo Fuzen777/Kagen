@@ -77,9 +77,11 @@ pub struct SavingsAdjustment {
 #[serde(rename_all = "snake_case")]
 pub enum CurrencyFormat {
     SymbolSpaceBefore,
+    SymbolNarrowSpaceBefore,
     #[default]
     SymbolBefore,
     SymbolAfter,
+    SymbolNarrowSpaceAfter,
     SymbolSpaceAfter,
 }
 

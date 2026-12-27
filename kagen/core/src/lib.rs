@@ -1573,6 +1573,44 @@ mod integration_tests {
             merged.settings.number_format,
             crate::model::NumberFormat::CommaDot
         );
+
+        let thin_json = serde_json::json!({
+            "defaultStartDay": 1,
+            "currency": "EUR",
+            "allowedOverdraftMinor": 0,
+            "renewalsCount": 6,
+            "renewalsMinFrequency": 2,
+            "currencyFormat": "symbol_narrow_space_after",
+            "numberFormat": "space_comma"
+        });
+        let thin_parsed: crate::model::Settings = serde_json::from_value(thin_json).unwrap();
+        assert_eq!(
+            thin_parsed.currency_format,
+            crate::model::CurrencyFormat::SymbolNarrowSpaceAfter
+        );
+        let thin_before_json = serde_json::json!({
+            "defaultStartDay": 1,
+            "currency": "EUR",
+            "allowedOverdraftMinor": 0,
+            "renewalsCount": 6,
+            "renewalsMinFrequency": 2,
+            "currencyFormat": "symbol_narrow_space_before"
+        });
+        let thin_before_parsed: crate::model::Settings =
+            serde_json::from_value(thin_before_json).unwrap();
+        assert_eq!(
+            thin_before_parsed.currency_format,
+            crate::model::CurrencyFormat::SymbolNarrowSpaceBefore
+        );
+        local.settings.currency_format = crate::model::CurrencyFormat::SymbolNarrowSpaceBefore;
+        local
+            .settings_timestamps
+            .insert("currencyFormat".into(), 500);
+        let merged_thin = merge_data(&local, &remote, 600);
+        assert_eq!(
+            merged_thin.settings.currency_format,
+            crate::model::CurrencyFormat::SymbolNarrowSpaceBefore
+        );
     }
 
     #[test]

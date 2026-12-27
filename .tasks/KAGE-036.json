@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-036",
+  "aliases": [],
+  "title": "Add Narrow Non-Breaking Space Option to Currency Format",
+  "description": "## Goal\n\nIn case it can’t be parsed, that’s French narrow NBSP.\n\n## Behavior\n\n## Out of Scope\n",
+  "type": "improvement",
+  "status": "done",
+  "priority": 5,
+  "labels": [
+    "agent-ready",
+    "quick-win"
+  ],
+  "order": 4000.0,
+  "parent": "KAGE-031",
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "4cec4bb9-1c77-4038-82dd-3ee2ab80e1b0",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-27)\n\n1. **Symbol Placement Options**: Add two new `CurrencyFormat` variants using French narrow NBSP (`\\u{202F}`): `symbol_narrow_space_before` (`€ 1`) and `symbol_narrow_space_after` (`1 €`), alongside existing `symbol_space_before` (`€ 1`), `symbol_before` (`€1`), `symbol_after` (`1€`), and `symbol_space_after` (`1 €`). Add distinct `data-tooltip` labels on every option so narrow vs regular space pills are unmistakable.\n2. **Space-Grouped Number Separator**: Update `NumberFormat::SpaceComma` (`space_comma`) to use narrow NBSP (`\\u{202F}`) instead of regular NBSP (`\\u{00A0}`) so French-style thousands grouping renders as `1 234,56`.\n3. **Unified Formatting**: Apply consistently across `kagen/src/format.ts` (all UI displays + tooltips + Settings preview) and `kagen/src-tauri/src/reminders_os.rs` (Windows reminder toast copy), with LWW merge support in `kagen/core/src/model.rs` / `merge.rs` and unit tests in Rust + Vitest.\n\n**Current state**: `kagen/src/format.ts` and `kagen/src-tauri/src/reminders_os.rs` use `\\u00A0` for `symbol_space_before`, `symbol_space_after`, and `space_comma`. `kagen/src/amountMath.ts` already strips all `\\s+` (including `\\u202F`) when parsing inputs.\n\n**Assumed, not discussed**: Existing `symbol_space_before` / `symbol_space_after` saved values remain valid without migration; `space_comma` keeps its serde key `\"space_comma\"` while switching its rendered thousands separator to `\\u{202F}`.\n\n**Effort (`s`)**: Small enum + formatter + Settings picker update across `model.rs`, `reminders_os.rs`, `types.ts`, `format.ts`, `SettingsView.tsx`, and tests.",
+      "created_at": "2026-12-27T12:47:32Z",
+      "updated_at": "2026-12-27T12:47:32Z"
+    },
+    {
+      "id": "cf36296e-2dee-4487-9622-0922cc276dfa",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-27)\n\n- **Changes**:\n  - Added `SymbolNarrowSpaceBefore` (`€ 1`) and `SymbolNarrowSpaceAfter` (`1 €`) to `CurrencyFormat` in `kagen/core/src/model.rs`, `kagen/src/types.ts`, `kagen/src/format.ts`, and `kagen/src-tauri/src/reminders_os.rs`.\n  - Updated `NumberFormat::SpaceComma` to render `\\u{202F}` (French narrow NBSP) consistently across UI displays, tooltips, Settings preview, and Windows reminder toast copy.\n  - Added distinguishing `data-tooltip` labels and `flex-wrap` on **Settings → Currency Display Format** pills, updated `FEATURES.md`, and extended Rust (`lib.rs`, `reminders_os.rs`) and Vitest (`format.test.ts`) tests.\n- **Verification**: Ran `Scripts\\Check.cmd` (`fmt`, `clippy -D warnings`, 12/12 `kagen_lib`, 50/50 `kagen_core`, `tsc -b`, `eslint --max-warnings 0`, 19/19 Vitest / 79/79 tests) — all passed.\n- **Decided autonomously**: None.",
+      "created_at": "2026-12-27T14:27:47Z",
+      "updated_at": "2026-12-27T14:27:47Z"
+    }
+  ],
+  "effort": "s",
+  "template": "improvement",
+  "changelog_entry": "**Narrow Non-Breaking Space Currency Format** - Added French narrow space symbol placement options (€ 1, 1 €) and switched space-grouped numbers (1 234,56) to narrow non-breaking spaces across the app and notifications.",
+  "changelog_icon": "sliders-horizontal",
+  "created_at": "2026-12-26T03:49:14Z",
+  "updated_at": "2026-12-27T14:27:47Z",
+  "closed_at": "2026-12-27T14:27:47Z"
+}

@@ -9,20 +9,36 @@ export interface MoneyFormatOptions {
 export const CURRENCY_FORMAT_OPTIONS: readonly {
   id: CurrencyFormat;
   label: (symbol: string) => string;
+  tooltip: string;
 }[] = [
-  { id: "symbol_space_before", label: (s) => `${s}\u00A01` },
-  { id: "symbol_before", label: (s) => `${s}1` },
-  { id: "symbol_after", label: (s) => `1${s}` },
-  { id: "symbol_space_after", label: (s) => `1\u00A0${s}` },
+  { id: "symbol_space_before", label: (s) => `${s}\u00A01`, tooltip: "Space Before (NBSP)" },
+  {
+    id: "symbol_narrow_space_before",
+    label: (s) => `${s}\u202F1`,
+    tooltip: "Narrow Space Before (French Thin NBSP)",
+  },
+  { id: "symbol_before", label: (s) => `${s}1`, tooltip: "No Space Before" },
+  { id: "symbol_after", label: (s) => `1${s}`, tooltip: "No Space After" },
+  {
+    id: "symbol_narrow_space_after",
+    label: (s) => `1\u202F${s}`,
+    tooltip: "Narrow Space After (French Thin NBSP)",
+  },
+  { id: "symbol_space_after", label: (s) => `1\u00A0${s}`, tooltip: "Space After (NBSP)" },
 ];
 
 export const NUMBER_FORMAT_OPTIONS: readonly {
   id: NumberFormat;
   label: string;
+  tooltip: string;
 }[] = [
-  { id: "comma_dot", label: "1,234.56" },
-  { id: "space_comma", label: "1\u00A0234,56" },
-  { id: "dot_comma", label: "1.234,56" },
+  { id: "comma_dot", label: "1,234.56", tooltip: "Comma Thousands, Dot Decimal" },
+  {
+    id: "space_comma",
+    label: "1\u202F234,56",
+    tooltip: "Narrow NBSP Thousands, Comma Decimal",
+  },
+  { id: "dot_comma", label: "1.234,56", tooltip: "Dot Thousands, Comma Decimal" },
 ];
 
 const symbolCache = new Map<string, string>();
@@ -89,7 +105,7 @@ export function fmtMoney(
   const numberFormat: NumberFormat =
     options?.numberFormat ?? activeMoneyFormat.numberFormat ?? "comma_dot";
   const thousandsSep =
-    numberFormat === "space_comma" ? "\u00A0" : numberFormat === "dot_comma" ? "." : ",";
+    numberFormat === "space_comma" ? "\u202F" : numberFormat === "dot_comma" ? "." : ",";
   const decimalSep = numberFormat === "comma_dot" ? "." : ",";
 
   const absMinor = Math.abs(Math.round(minor));
@@ -112,8 +128,14 @@ export function fmtMoney(
     case "symbol_space_before":
       formatted = `${symbol}\u00A0${numStr}`;
       break;
+    case "symbol_narrow_space_before":
+      formatted = `${symbol}\u202F${numStr}`;
+      break;
     case "symbol_after":
       formatted = `${numStr}${symbol}`;
+      break;
+    case "symbol_narrow_space_after":
+      formatted = `${numStr}\u202F${symbol}`;
       break;
     case "symbol_space_after":
       formatted = `${numStr}\u00A0${symbol}`;

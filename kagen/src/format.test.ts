@@ -30,15 +30,21 @@ describe("format helpers", () => {
     expect(exactMoneyTooltip(1249, "EUR", true)).toBe("Exact: €12.49");
   });
 
-  it("supports all 4 currency symbol placements and 3 number separator styles", () => {
+  it("supports all 6 currency symbol placements and 3 number separator styles", () => {
     expect(resolveCurrencySymbol("EUR")).toBe("€");
     expect(resolveCurrencySymbol("USD")).toBe("$");
 
     expect(fmtMoney(123456, "EUR", false, { currencyFormat: "symbol_space_before" })).toBe(
       "€\u00A01,234.56",
     );
+    expect(fmtMoney(123456, "EUR", false, { currencyFormat: "symbol_narrow_space_before" })).toBe(
+      "€\u202F1,234.56",
+    );
     expect(fmtMoney(123456, "EUR", false, { currencyFormat: "symbol_before" })).toBe("€1,234.56");
     expect(fmtMoney(123456, "EUR", false, { currencyFormat: "symbol_after" })).toBe("1,234.56€");
+    expect(fmtMoney(123456, "EUR", false, { currencyFormat: "symbol_narrow_space_after" })).toBe(
+      "1,234.56\u202F€",
+    );
     expect(fmtMoney(123456, "EUR", false, { currencyFormat: "symbol_space_after" })).toBe(
       "1,234.56\u00A0€",
     );
@@ -48,7 +54,13 @@ describe("format helpers", () => {
         currencyFormat: "symbol_space_after",
         numberFormat: "space_comma",
       }),
-    ).toBe("1\u00A0234,56\u00A0€");
+    ).toBe("1\u202F234,56\u00A0€");
+    expect(
+      fmtMoney(-123456, "EUR", false, {
+        currencyFormat: "symbol_narrow_space_after",
+        numberFormat: "space_comma",
+      }),
+    ).toBe("-1\u202F234,56\u202F€");
     expect(
       fmtMoney(-123456, "EUR", false, {
         currencyFormat: "symbol_after",
@@ -58,10 +70,10 @@ describe("format helpers", () => {
 
     expect(
       exactMoneyTooltip(1249, "EUR", true, {
-        currencyFormat: "symbol_space_after",
+        currencyFormat: "symbol_narrow_space_after",
         numberFormat: "space_comma",
       }),
-    ).toBe("Exact: 12,49\u00A0€");
+    ).toBe("Exact: 12,49\u202F€");
   });
 
   it("classifies balance zones against allowed overdraft", () => {

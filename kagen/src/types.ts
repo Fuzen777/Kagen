@@ -69,8 +69,10 @@ export interface SavingsSummaryView {
 
 export type CurrencyFormat =
   | "symbol_space_before"
+  | "symbol_narrow_space_before"
   | "symbol_before"
   | "symbol_after"
+  | "symbol_narrow_space_after"
   | "symbol_space_after";
 export type NumberFormat = "comma_dot" | "space_comma" | "dot_comma";
 export type SavingsDirection = "deposit" | "withdraw";

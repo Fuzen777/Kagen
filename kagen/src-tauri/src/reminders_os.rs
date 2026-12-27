@@ -155,7 +155,7 @@ fn format_minor_simple(
 ) -> String {
     let (thousands_sep, decimal_sep) = match number_format {
         NumberFormat::CommaDot => (",", "."),
-        NumberFormat::SpaceComma => ("\u{00A0}", ","),
+        NumberFormat::SpaceComma => ("\u{202F}", ","),
         NumberFormat::DotComma => (".", ","),
     };
     let abs = amount_minor.unsigned_abs();
@@ -174,8 +174,10 @@ fn format_minor_simple(
     let symbol = resolve_currency_symbol(currency);
     let formatted = match currency_format {
         CurrencyFormat::SymbolSpaceBefore => format!("{symbol}\u{00A0}{number_str}"),
+        CurrencyFormat::SymbolNarrowSpaceBefore => format!("{symbol}\u{202F}{number_str}"),
         CurrencyFormat::SymbolBefore => format!("{symbol}{number_str}"),
         CurrencyFormat::SymbolAfter => format!("{number_str}{symbol}"),
+        CurrencyFormat::SymbolNarrowSpaceAfter => format!("{number_str}\u{202F}{symbol}"),
         CurrencyFormat::SymbolSpaceAfter => format!("{number_str}\u{00A0}{symbol}"),
     };
     if is_negative {
@@ -660,6 +662,30 @@ mod tests {
         assert_eq!(
             body_fr,
             "Renews in 3 days (2027-03-18) · 100,00\u{00A0}€ — Downgrade to Pro"
+        );
+        let mut big = view.clone();
+        big.amount_minor = 123_456;
+        let (_, body_thin) = format_reminder_toast_copy(
+            &big,
+            "EUR",
+            false,
+            CurrencyFormat::SymbolNarrowSpaceAfter,
+            NumberFormat::SpaceComma,
+        );
+        assert_eq!(
+            body_thin,
+            "Renews in 3 days (2027-03-18) · 1\u{202F}234,56\u{202F}€ — Downgrade to Pro"
+        );
+        let (_, body_thin_before) = format_reminder_toast_copy(
+            &big,
+            "EUR",
+            false,
+            CurrencyFormat::SymbolNarrowSpaceBefore,
+            NumberFormat::SpaceComma,
+        );
+        assert_eq!(
+            body_thin_before,
+            "Renews in 3 days (2027-03-18) · €\u{202F}1\u{202F}234,56 — Downgrade to Pro"
         );
     }
 }
