@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "version": "0.2.0",
+  "kind": "minor",
+  "status": "published",
+  "published_at": "2026-12-27T06:20:01Z",
+  "source_task_ids": [
+    "KAGE-051"
+  ],
+  "markdown": "### Features\n\n- **Keep Data Beside App** - **Settings → About** now includes a **Keep Data Beside App** switcher on Windows with an **Open Folder** shortcut so you can move your budget data between Windows AppData and a local folder beside the app with a clean restart. <!-- icon: folder -->\n\n### Improved\n\n- **About Card & Update Recovery** - **Settings → About** now shows your version, install type, and update status inline beside **What's New** and **Check Now**, checks for updates faster, and offers **Switch to Portable** or **Repair Install** if Windows loses track of an installed copy. <!-- icon: refresh-cw -->\n- **Automatic De-Elevation on Windows** - Launching Kagen from an administrator shell or process now restarts at standard user permissions automatically so file permissions, drag-and-drop, and updates behave normally. <!-- icon: shield -->\n\n### Fixed\n\n- **Grouped Category Order** - Entries grouped by category now follow your custom category sort order from Settings instead of sorting alphabetically. <!-- icon: list-ordered -->",
+  "created_at": "2026-12-27T06:20:01Z",
+  "updated_at": "2026-12-27T06:20:01Z"
+}

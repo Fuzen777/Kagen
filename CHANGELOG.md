@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.1.2 - 2026-12-26
+## 0.2.0 - 2026-12-27
+
+### Features
+
+- **Keep Data Beside App** - **Settings → About** now includes a **Keep Data Beside App** switcher on Windows with an **Open Folder** shortcut so you can move your budget data between Windows AppData and a local folder beside the app with a clean restart. <!-- icon: folder -->
+
+### Improved
+
+- **About Card & Update Recovery** - **Settings → About** now shows your version, install type, and update status inline beside **What's New** and **Check Now**, checks for updates faster, and offers **Switch to Portable** or **Repair Install** if Windows loses track of an installed copy. <!-- icon: refresh-cw -->
+- **Automatic De-Elevation on Windows** - Launching Kagen from an administrator shell or process now restarts at standard user permissions automatically so file permissions, drag-and-drop, and updates behave normally. <!-- icon: shield -->
 
 ### Fixed
 

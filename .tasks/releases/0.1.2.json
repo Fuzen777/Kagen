@@ -8,6 +8,7 @@
     "KAGE-051"
   ],
   "markdown": "### Fixed\n\n- **Grouped Category Order** - Entries grouped by category now follow your custom category sort order from Settings instead of sorting alphabetically. <!-- icon: list-ordered -->",
+  "superseded_by": "0.2.0",
   "created_at": "2026-12-26T09:31:47Z",
-  "updated_at": "2026-12-26T09:31:47Z"
+  "updated_at": "2026-12-27T06:20:01Z"
 }
