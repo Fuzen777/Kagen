@@ -20,6 +20,11 @@ import {
   toggleCollapsedCategory,
 } from "../categoryHelpers.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
+import {
+  filterEntries,
+  type EntryScheduleFilter,
+  type EntryTypeFilter,
+} from "../entryFilterHelpers.ts";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 import { isCheckingInflow, isSavingsKind } from "../savingsHelpers.ts";
 import { StartingBalanceEditor } from "./StartingBalanceEditor.tsx";
@@ -41,8 +46,6 @@ interface Props {
   menuHandlers: EntryContextMenuHandlers;
 }
 
-type FilterChip = "all" | "expense" | "income" | "savings" | "recurring";
-
 export function EntriesView({
   summary,
   categories,
@@ -61,17 +64,22 @@ export function EntriesView({
 }: Props) {
   const { openContextMenu } = useContextMenu();
   const [search, setSearch] = useState("");
-  const [filterChip, setFilterChip] = useState<FilterChip>("all");
+  const [typeFilter, setTypeFilter] = useState<EntryTypeFilter>("all");
+  const [scheduleFilter, setScheduleFilter] = useState<EntryScheduleFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [editingAdjustment, setEditingAdjustment] = useState(false);
   const [collapsedCats, setCollapsedCats] = useState<Set<string>>(() =>
     readCollapsedCategories(),
   );
 
+  const hasCombinedFilter = typeFilter !== "all" && scheduleFilter !== "all";
+  const hasChipFilter = typeFilter !== "all" || scheduleFilter !== "all";
+
   const showAdjustmentRow =
     summary.startingBalanceOverridden &&
     summary.startingBalanceAdjustmentMinor !== 0 &&
-    filterChip === "all" &&
+    typeFilter === "all" &&
+    scheduleFilter === "all" &&
     categoryFilter === "all" &&
     !search.trim();
 
@@ -81,25 +89,13 @@ export function EntriesView({
   );
 
   const filtered = useMemo(() => {
-    let rows = [...summary.entries];
-    if (filterChip === "expense") rows = rows.filter((e) => e.kind === "expense");
-    if (filterChip === "income") rows = rows.filter((e) => e.kind === "income");
-    if (filterChip === "savings") rows = rows.filter((e) => isSavingsKind(e.kind));
-    if (filterChip === "recurring") {
-      rows = rows.filter((e) => e.schedule === "recurring" || e.schedule === "instalment");
-    }
-    if (categoryFilter !== "all") {
-      rows = rows.filter((e) => e.categoryId === categoryFilter);
-    }
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      rows = rows.filter(
-        (e) =>
-          e.name.toLowerCase().includes(q) ||
-          (e.subtitle ?? "").toLowerCase().includes(q) ||
-          (catMap[e.categoryId]?.name ?? "").toLowerCase().includes(q),
-      );
-    }
+    const rows = filterEntries(summary.entries, {
+      typeFilter,
+      scheduleFilter,
+      categoryFilter,
+      search,
+      catMap,
+    });
     if (sortMode === "amount") {
       rows.sort((a, b) => b.amountMinor - a.amountMinor);
     } else if (sortMode === "name") {
@@ -108,7 +104,7 @@ export function EntriesView({
       rows.sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
     }
     return rows;
-  }, [summary.entries, filterChip, categoryFilter, search, sortMode, catMap]);
+  }, [summary.entries, typeFilter, scheduleFilter, categoryFilter, search, sortMode, catMap]);
 
   const cycleSort = () => {
     const order = ["date", "amount", "name"];
@@ -376,25 +372,72 @@ export function EntriesView({
         </button>
       </div>
 
-      {/* Type Chips */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5">
+      {/* Orthogonal Type + Schedule Filter Groups */}
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="min-w-[54px] text-[10px] font-semibold tracking-wider text-[var(--kg-text-3)] uppercase">
+              Type
+            </span>
+            {(
+              [
+                { id: "all", label: "All" },
+                { id: "expense", label: "Expenses" },
+                { id: "income", label: "Income" },
+                { id: "savings", label: "Savings" },
+              ] as const
+            ).map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                aria-pressed={typeFilter === chip.id}
+                onClick={() => setTypeFilter(chip.id)}
+                className={`kg-focus h-8 cursor-pointer rounded-md px-2.5 text-xs font-medium ${
+                  typeFilter === chip.id
+                    ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
+                    : "border border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
+                }`}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {groupByCategory && visibleGroupIds.length > 0 && (
+              <button
+                type="button"
+                onClick={handleToggleAllGroups}
+                className="kg-focus h-8 cursor-pointer rounded-md border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-xs font-medium text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
+              >
+                {allCollapsed ? "Expand All" : "Collapse All"}
+              </button>
+            )}
+            <span className="text-xs tabular-nums text-[var(--kg-text-3)]">
+              {filtered.length} {filtered.length === 1 ? "entry" : "entries"}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="min-w-[54px] text-[10px] font-semibold tracking-wider text-[var(--kg-text-3)] uppercase">
+            Schedule
+          </span>
           {(
             [
               { id: "all", label: "All" },
-              { id: "expense", label: "Expenses" },
-              { id: "income", label: "Income" },
-              { id: "savings", label: "Savings" },
+              { id: "one_time", label: "One-Time" },
               { id: "recurring", label: "Recurring" },
+              { id: "instalment", label: "Instalments" },
             ] as const
           ).map((chip) => (
             <button
               key={chip.id}
               type="button"
-              aria-pressed={filterChip === chip.id}
-              onClick={() => setFilterChip(chip.id)}
+              aria-pressed={scheduleFilter === chip.id}
+              onClick={() => setScheduleFilter(chip.id)}
               className={`kg-focus h-8 cursor-pointer rounded-md px-2.5 text-xs font-medium ${
-                filterChip === chip.id
+                scheduleFilter === chip.id
                   ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
                   : "border border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
               }`}
@@ -402,21 +445,26 @@ export function EntriesView({
               {chip.label}
             </button>
           ))}
-        </div>
-
-        <div className="flex items-center gap-2">
-          {groupByCategory && visibleGroupIds.length > 0 && (
+          {hasCombinedFilter && (
+            <span
+              className="ml-1 text-[11px] font-medium"
+              style={{ color: "var(--kg-sig-text)" }}
+            >
+              Combined Filter Active
+            </span>
+          )}
+          {hasChipFilter && (
             <button
               type="button"
-              onClick={handleToggleAllGroups}
-              className="kg-focus h-8 cursor-pointer rounded-md border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-xs font-medium text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
+              onClick={() => {
+                setTypeFilter("all");
+                setScheduleFilter("all");
+              }}
+              className="kg-focus h-7 cursor-pointer rounded-md px-2 text-[11px] font-medium text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
             >
-              {allCollapsed ? "Expand All" : "Collapse All"}
+              Clear Filters
             </button>
           )}
-          <span className="text-xs tabular-nums text-[var(--kg-text-3)]">
-            {filtered.length} {filtered.length === 1 ? "entry" : "entries"}
-          </span>
         </div>
       </div>
 
