@@ -9,25 +9,15 @@ interface Props {
   chapters: readonly ChapterItem[];
   activeId: string | null;
   onSelect: (chapterId: string) => void;
-  /** When true, avoids a nested scroll trap inside a short scrollable sidebar. */
-  expandInline?: boolean;
 }
 
-export function ChapterSidebar({
-  viewLabel,
-  chapters,
-  activeId,
-  onSelect,
-  expandInline = false,
-}: Props) {
+export function ChapterSidebar({ viewLabel, chapters, activeId, onSelect }: Props) {
   if (chapters.length === 0) return null;
 
   return (
     <nav
       aria-label={`${viewLabel} Sections`}
-      className={`flex flex-col gap-1 px-2 pb-3 ${
-        expandInline ? "shrink-0" : "kg-scroll min-h-0 flex-1 overflow-y-auto"
-      }`}
+      className="kg-scroll flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pb-3"
     >
       <h2 className="truncate px-3 pt-1 pb-0.5 text-xs font-semibold text-[var(--kg-text-2)]">
         {viewLabel}

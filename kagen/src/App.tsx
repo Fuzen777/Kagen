@@ -2054,8 +2054,8 @@ function KagenAppInner() {
     <div className="flex h-full w-full overflow-hidden bg-[var(--kg-page)] text-[var(--kg-text-1)]">
       {/* Option C Left Collapsible Sidebar (Desktop >= 768px) */}
       <aside
-        className={`kg-scroll kg-safe-aside hidden min-h-0 shrink-0 flex-col overflow-y-auto border-r border-[var(--kg-border-soft)] bg-[var(--kg-surface)] transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex ${
-          effectiveSidebarCollapsed ? "w-14 overflow-x-clip" : "w-56"
+        className={`kg-safe-aside hidden min-h-0 shrink-0 flex-col overflow-hidden border-r border-[var(--kg-border-soft)] bg-[var(--kg-surface)] transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex ${
+          effectiveSidebarCollapsed ? "kg-aside-collapsed" : "kg-aside-expanded"
         }`}
       >
         {isDesktop ? (
@@ -2085,7 +2085,6 @@ function KagenAppInner() {
             chapters={viewChapters}
             activeId={activeChapterId}
             onSelect={handleSelectChapter}
-            expandInline={isCompactMobileLandscape}
           />
         )}
 

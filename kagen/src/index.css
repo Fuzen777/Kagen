@@ -124,6 +124,13 @@ input[type="number"] {
   padding-bottom: env(safe-area-inset-bottom);
   padding-left: env(safe-area-inset-left);
 }
+/* The cutout inset is added to the width, so it never squeezes the sidebar's own content */
+.kg-aside-collapsed {
+  width: calc(3.5rem + env(safe-area-inset-left));
+}
+.kg-aside-expanded {
+  width: calc(14rem + env(safe-area-inset-left));
+}
 .kg-safe-right {
   padding-right: max(0.75rem, env(safe-area-inset-right));
 }
