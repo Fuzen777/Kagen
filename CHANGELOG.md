@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.4 - 2026-12-27
+
+### Fixed
+
+- **Android App Icon** - Replaced the legacy chart icon on Android with Kagen's gold balance-scale icon on a dark adaptive background. <!-- icon: smartphone -->
+- **Android Mobile Layout** - Moved the mobile bottom navigation bar back underneath the main view so Kagen no longer splits side-by-side on phones, and added top tabs for landscape and tablet screens. <!-- icon: layout-grid -->
+
 ## 0.2.3 - 2026-12-27
 
 ### Features
