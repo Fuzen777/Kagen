@@ -820,10 +820,10 @@ export function SettingsView({
             />
             <span className="space-y-0.5">
               <span className="block font-medium text-[var(--kg-text-1)]">
-                Whole Units Only (Hide Decimals)
+                Hide Decimals
               </span>
               <span className="block text-[var(--kg-text-3)]">
-                Displays amounts rounded to the nearest whole unit and keeps inputs on whole
+                Displays amounts rounded to whole numbers and keeps inputs on whole
                 numbers. Exact cents stay preserved underneath.
               </span>
             </span>
