@@ -73,6 +73,7 @@ export type CurrencyFormat =
   | "symbol_after"
   | "symbol_space_after";
 export type NumberFormat = "comma_dot" | "space_comma" | "dot_comma";
+export type SavingsDirection = "deposit" | "withdraw";
 
 export interface Settings {
   defaultStartDay: number;
@@ -83,6 +84,7 @@ export interface Settings {
   wholeUnitsOnly: boolean;
   currencyFormat?: CurrencyFormat;
   numberFormat?: NumberFormat;
+  defaultSavingsDirection?: SavingsDirection;
 }
 
 export interface PeriodRecord {
@@ -406,6 +408,7 @@ export interface SettingsPatch {
   wholeUnitsOnly?: boolean;
   currencyFormat?: CurrencyFormat;
   numberFormat?: NumberFormat;
+  defaultSavingsDirection?: SavingsDirection;
 }
 
 export interface UiStatePatch {

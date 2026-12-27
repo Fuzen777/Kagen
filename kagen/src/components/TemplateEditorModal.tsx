@@ -4,7 +4,12 @@ import type { Category, EntryKind, EntrySchedule, Template } from "../types.ts";
 import { evaluateAmountExpression } from "../amountMath.ts";
 import { minorToInput } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
-import { baseCashflowKind, isSavingsKind, toEntryKind } from "../savingsHelpers.ts";
+import {
+  baseCashflowKind,
+  entryKindToggleLabel,
+  isSavingsKind,
+  toEntryKind,
+} from "../savingsHelpers.ts";
 import { isTemplateValid } from "../templateHelpers.ts";
 import { AmountInput } from "./AmountInput.tsx";
 
@@ -211,7 +216,7 @@ export function TemplateEditorModal({
                       : "text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
                   }`}
                 >
-                  {k === "expense" ? "Expense" : "Income"}
+                  {entryKindToggleLabel(k, isSavings)}
                 </button>
               ))}
             </div>

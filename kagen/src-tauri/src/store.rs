@@ -5,7 +5,7 @@ use kagen_core::merge::{
 };
 use kagen_core::model::{
     CancelReminder, Category, CurrencyFormat, Entry, EntrySchedule, KagenData, NumberFormat,
-    SavingsAdjustment, Template, TombstoneEntity, ensure_savings_category,
+    SavingsAdjustment, SavingsDirection, Template, TombstoneEntity, ensure_savings_category,
     normalize_cancel_reminder, normalize_optional_text,
 };
 use kagen_core::periods::{
@@ -203,6 +203,7 @@ pub struct SettingsPatch {
     pub whole_units_only: Option<bool>,
     pub currency_format: Option<CurrencyFormat>,
     pub number_format: Option<NumberFormat>,
+    pub default_savings_direction: Option<SavingsDirection>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -914,6 +915,12 @@ pub fn save_settings_patch(
         if let Some(number_format) = patch.number_format {
             data.settings.number_format = number_format;
             data.settings_timestamps.insert("numberFormat".into(), ts);
+            dirty = true;
+        }
+        if let Some(direction) = patch.default_savings_direction {
+            data.settings.default_savings_direction = direction;
+            data.settings_timestamps
+                .insert("defaultSavingsDirection".into(), ts);
             dirty = true;
         }
         Ok((dirty, ()))

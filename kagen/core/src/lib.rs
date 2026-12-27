@@ -1493,6 +1493,44 @@ mod integration_tests {
     }
 
     #[test]
+    fn default_savings_direction_defaults_deposit_and_merges_lww() {
+        let legacy_json = r#"{
+            "defaultStartDay": 1,
+            "currency": "EUR",
+            "allowedOverdraftMinor": 0,
+            "renewalsCount": 6,
+            "renewalsMinFrequency": 2
+        }"#;
+        let parsed: crate::model::Settings = serde_json::from_str(legacy_json).unwrap();
+        assert_eq!(
+            parsed.default_savings_direction,
+            crate::model::SavingsDirection::Deposit
+        );
+
+        let mut local = KagenData::empty();
+        local.settings.default_savings_direction = crate::model::SavingsDirection::Deposit;
+        local
+            .settings_timestamps
+            .insert("defaultSavingsDirection".into(), 100);
+
+        let mut remote = KagenData::empty();
+        remote.settings.default_savings_direction = crate::model::SavingsDirection::Withdraw;
+        remote
+            .settings_timestamps
+            .insert("defaultSavingsDirection".into(), 200);
+
+        let merged = merge_data(&local, &remote, 300);
+        assert_eq!(
+            merged.settings.default_savings_direction,
+            crate::model::SavingsDirection::Withdraw
+        );
+        assert_eq!(
+            merged.settings_timestamps.get("defaultSavingsDirection"),
+            Some(&200)
+        );
+    }
+
+    #[test]
     fn currency_and_number_format_default_and_merge_lww() {
         let legacy_json = r#"{
             "defaultStartDay": 1,

@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   baseCashflowKind,
   computePriorSavingsBalanceForDate,
+  entryKindToggleLabel,
   estimateSavingsAfterWithdrawal,
   isCheckingInflow,
   isCheckingOutflow,
   isSavingsKind,
+  resolveDefaultSavingsEntryKind,
   toEntryKind,
 } from "./savingsHelpers.ts";
 import type { SavingsHistoryItem, SavingsSummaryView } from "./types.ts";
@@ -48,6 +50,15 @@ describe("savingsHelpers", () => {
     expect(toEntryKind("expense", true)).toBe("savings_deposit");
     expect(toEntryKind("income", true)).toBe("savings_withdrawal");
     expect(toEntryKind("expense", false)).toBe("expense");
+
+    expect(resolveDefaultSavingsEntryKind(undefined)).toBe("savings_deposit");
+    expect(resolveDefaultSavingsEntryKind("deposit")).toBe("savings_deposit");
+    expect(resolveDefaultSavingsEntryKind("withdraw")).toBe("savings_withdrawal");
+
+    expect(entryKindToggleLabel("expense", false)).toBe("Expense");
+    expect(entryKindToggleLabel("income", false)).toBe("Income");
+    expect(entryKindToggleLabel("expense", true)).toBe("Deposit");
+    expect(entryKindToggleLabel("income", true)).toBe("Withdraw");
   });
 
   it("computes prior balance for checkpoint and delta adjustments while excluding edited item", () => {

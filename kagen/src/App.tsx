@@ -43,6 +43,7 @@ import type {
   DashboardPayload,
   DataLocationInfo,
   Entry,
+  EntryKind,
   EntryPatch,
   InsightsView as InsightsData,
   KagenData,
@@ -88,6 +89,7 @@ import { TemplateEditorModal } from "./components/TemplateEditorModal.tsx";
 import { ViewTabs } from "./components/ViewTabs.tsx";
 import { ChapterSidebar, type ChapterItem } from "./components/ChapterSidebar.tsx";
 import { isCompactMobileLandscapeViewport } from "./mobileLayout.ts";
+import { resolveDefaultSavingsEntryKind } from "./savingsHelpers.ts";
 import {
   readLastAndroidCheckAt,
   saveLastAndroidCheckAt,
@@ -1581,6 +1583,11 @@ function KagenAppInner() {
     </div>
   );
 
+  const defaultAddKind: EntryKind =
+    view === "savings"
+      ? resolveDefaultSavingsEntryKind(data?.settings.defaultSavingsDirection)
+      : "expense";
+
   return (
     <div className="flex h-full w-full overflow-hidden bg-[var(--kg-page)] text-[var(--kg-text-1)]">
       {/* Option C Left Collapsible Sidebar (Desktop >= 768px) */}
@@ -1838,6 +1845,15 @@ function KagenAppInner() {
                 >
                   <SettingsIcon size={17} />
                 </button>
+                <button
+                  type="button"
+                  onClick={openAdd}
+                  data-tooltip="Add Entry"
+                  aria-label="Add Entry"
+                  className="kg-focus ml-0.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-[var(--kg-sig-fill)] text-white hover:bg-[var(--kg-sig-fill-hover)]"
+                >
+                  <Plus size={18} />
+                </button>
               </div>
             </header>
 
@@ -2032,15 +2048,6 @@ function KagenAppInner() {
               </button>
             );
           })}
-          <button
-            type="button"
-            onClick={openAdd}
-            data-tooltip="Add Entry"
-            aria-label="Add Entry"
-            className="kg-focus ml-1.5 flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-xl bg-[var(--kg-sig-fill)] text-white"
-          >
-            <Plus size={20} />
-          </button>
         </nav>
       </div>
 
@@ -2067,9 +2074,10 @@ function KagenAppInner() {
                 ? `new-draft-${modalDraftNonce}`
                 : modalInitialTemplate
                   ? `new-tpl-${modalInitialTemplate.id}`
-                  : "new"
+                  : `new-${defaultAddKind}`
           }
           open={modalOpen}
+          defaultKind={defaultAddKind}
           currency={data.settings.currency}
           wholeUnitsOnly={data.settings.wholeUnitsOnly}
           activePeriodId={dashboard.summary.periodId}

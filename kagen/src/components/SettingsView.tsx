@@ -770,6 +770,47 @@ export function SettingsView({
             </div>
           </div>
 
+          <div className="space-y-1.5 sm:col-span-2">
+            <span className="block font-medium text-[var(--kg-text-2)]">
+              Default New Entry on Savings Tab
+            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <div
+                role="group"
+                aria-label="Default New Entry on Savings Tab"
+                className="inline-flex gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-0.5"
+              >
+                {(
+                  [
+                    { id: "deposit", label: "Deposit" },
+                    { id: "withdraw", label: "Withdraw" },
+                  ] as const
+                ).map((opt) => {
+                  const active = (data.settings.defaultSavingsDirection ?? "deposit") === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => void onUpdateSettings({ defaultSavingsDirection: opt.id })}
+                      className={`kg-focus h-8 cursor-pointer rounded-md px-3 text-xs font-medium ${
+                        active
+                          ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
+                          : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[var(--kg-text-3)]">
+                Controls whether <strong>Add Entry</strong> opened from the <strong>Savings</strong>{" "}
+                tab starts as a Deposit into Savings or a Withdrawal back to checking.
+              </p>
+            </div>
+          </div>
+
           <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2.5 sm:col-span-2">
             <input
               type="checkbox"

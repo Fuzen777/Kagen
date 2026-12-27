@@ -92,6 +92,14 @@ pub enum NumberFormat {
     DotComma,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SavingsDirection {
+    #[default]
+    Deposit,
+    Withdraw,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -106,6 +114,8 @@ pub struct Settings {
     pub currency_format: CurrencyFormat,
     #[serde(default)]
     pub number_format: NumberFormat,
+    #[serde(default)]
+    pub default_savings_direction: SavingsDirection,
 }
 
 impl Default for Settings {
@@ -119,6 +129,7 @@ impl Default for Settings {
             whole_units_only: false,
             currency_format: CurrencyFormat::default(),
             number_format: NumberFormat::default(),
+            default_savings_direction: SavingsDirection::default(),
         }
     }
 }

@@ -14,6 +14,7 @@ import type {
 } from "../types.ts";
 import {
   baseCashflowKind,
+  entryKindToggleLabel,
   estimateSavingsAfterWithdrawal,
   isSavingsKind,
   toEntryKind,
@@ -57,6 +58,7 @@ interface Props {
   seriesEntries: Entry[];
   initialTemplate?: Template | null;
   initialDraft?: EntryDraft | null;
+  defaultKind?: EntryKind;
   initialScope?: EditScope;
   focusAmount?: boolean;
   initialConfirmDelete?: boolean;
@@ -94,6 +96,7 @@ export function EntryModal({
   seriesEntries,
   initialTemplate = null,
   initialDraft = null,
+  defaultKind = "expense",
   initialScope,
   focusAmount = false,
   initialConfirmDelete = false,
@@ -136,7 +139,7 @@ export function EntryModal({
       : defaultCat;
 
   const initialRawKind: EntryKind =
-    editingOccurrence?.kind ?? initialDraft?.kind ?? initialTemplate?.kind ?? "expense";
+    editingOccurrence?.kind ?? initialDraft?.kind ?? initialTemplate?.kind ?? defaultKind;
   const [baseKind, setBaseKind] = useState<"expense" | "income">(
     baseCashflowKind(initialRawKind),
   );
@@ -929,7 +932,7 @@ export function EntryModal({
                           : "text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
                       }`}
                     >
-                      {k === "expense" ? "Expense" : "Income"}
+                      {entryKindToggleLabel(k, isSavings)}
                     </button>
                   ))}
                 </div>

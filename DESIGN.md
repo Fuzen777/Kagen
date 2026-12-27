@@ -20,7 +20,7 @@
   - **Desktop (`>= 768 px`)**: Seamless two-column split `TitleBar` (`44 px`):
     - **Left collapsible sidebar** (`w-56` expanded ↔ `w-14` collapsed strip, 200 ms width transition honoring `prefers-reduced-motion`, device-local state): **Kagen** with muted **加減** + collapse/expand button, primary **Add Entry** button, active-view section jump list, and pinned footer ordered **Sync → Templates → Settings**.
     - **Right main column**: Horizontal `ViewTabs` (`Overview`, `Entries`, `Insights`) with gliding underline, right-aligned `NotificationBell` (with `NotificationHistoryDrawer`) + `ThemeButton` (`Auto` / `Dark` / `Light` cycle) + window controls, above the Bento main workspace.
-  - **Mobile (`< 768 px` / Android)**: Compact top header (`Kagen`, sync icon, `Templates`, `Settings`), single-column stacked cards, and a touch-friendly bottom navigation bar (`Overview`, `Entries`, `Insights`, `+` button).
+  - **Mobile (`< 768 px` / Android)**: Compact sticky top header (`Kagen`, update indicator when applicable, sync icon, `Templates`, `Settings`, gold `+` **Add Entry** button), single-column stacked cards, and a touch-friendly bottom navigation bar with four evenly spaced tabs (`Overview`, `Entries`, `Savings`, `Insights`). In Android landscape (`>= 768 px` wide, short height), the system navigation bar auto-hides (swipe to reveal), the sidebar defaults collapsed and scrolls cleanly with safe-area padding, and top tabs remain available.
 
 ## Color Tokens
 

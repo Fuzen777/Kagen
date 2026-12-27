@@ -2,6 +2,7 @@ import type {
   EntryKind,
   OccurrenceView,
   SavingsAdjustmentMode,
+  SavingsDirection,
   SavingsHistoryItem,
   SavingsSummaryView,
 } from "./types.ts";
@@ -25,6 +26,17 @@ export function baseCashflowKind(kind: EntryKind): "expense" | "income" {
 export function toEntryKind(base: "expense" | "income", isSavings: boolean): EntryKind {
   if (!isSavings) return base;
   return base === "expense" ? "savings_deposit" : "savings_withdrawal";
+}
+
+export function resolveDefaultSavingsEntryKind(direction?: SavingsDirection): EntryKind {
+  return direction === "withdraw" ? "savings_withdrawal" : "savings_deposit";
+}
+
+export function entryKindToggleLabel(base: "expense" | "income", isSavings: boolean): string {
+  if (isSavings) {
+    return base === "expense" ? "Deposit" : "Withdraw";
+  }
+  return base === "expense" ? "Expense" : "Income";
 }
 
 function eventOrderRank(item: SavingsHistoryItem): number {
