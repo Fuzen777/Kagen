@@ -84,6 +84,16 @@ import { SavingsAdjustmentModal } from "./components/SavingsAdjustmentModal.tsx"
 import { InsightsView } from "./components/InsightsView.tsx";
 import { EntryModal } from "./components/EntryModal.tsx";
 import type { EditScope } from "./components/EntryModal.tsx";
+import {
+  MODAL_RECOVERY_VERSION,
+  clearModalRecoverySnapshot,
+  readModalRecoverySnapshot,
+  writeModalRecoverySnapshot,
+  type EntryModalDraftSnapshot,
+  type ModalRecoverySnapshot,
+  type SavingsAdjustmentModalDraftSnapshot,
+  type TemplateModalDraftSnapshot,
+} from "./modalRecovery.ts";
 import { countCategoryReferences } from "./categoryHelpers.ts";
 import { SettingsView } from "./components/SettingsView.tsx";
 import { TemplatesView } from "./components/TemplatesView.tsx";
@@ -194,6 +204,12 @@ function KagenAppInner() {
   const [tplModalMode, setTplModalMode] = useState<"create" | "edit">("create");
   const [tplModalDraft, setTplModalDraft] = useState<Partial<Template> | null>(null);
   const [tplDraftNonce, setTplDraftNonce] = useState(0);
+  const [entryRecoveredDraft, setEntryRecoveredDraft] =
+    useState<EntryModalDraftSnapshot | null>(null);
+  const [adjRecoveredDraft, setAdjRecoveredDraft] =
+    useState<SavingsAdjustmentModalDraftSnapshot | null>(null);
+  const [tplRecoveredDraft, setTplRecoveredDraft] =
+    useState<TemplateModalDraftSnapshot | null>(null);
   const [nudgeOpen, setNudgeOpen] = useState(false);
   const [nudgeDraft, setNudgeDraft] = useState("");
   const [nudgeMode, setNudgeMode] = useState<NudgePeriodMode>("shift_full_period");
@@ -220,7 +236,14 @@ function KagenAppInner() {
   const idleTimerRef = useRef<number | null>(null);
   const syncTimerRef = useRef<number | null>(null);
   const periodIdRef = useRef<string>(periodId);
-  const modalOpenRef = useRef(modalOpen);
+  const viewRef = useRef<ViewId>(view);
+  const editingOccRef = useRef<OccurrenceView | null>(editingOcc);
+  const editingAdjRef = useRef<SavingsAdjustment | null>(editingAdj);
+  const tplModalModeRef = useRef<"create" | "edit">(tplModalMode);
+  const tplModalDraftRef = useRef<Partial<Template> | null>(tplModalDraft);
+  const modalOpenRef = useRef(modalOpen || adjModalOpen || tplModalOpen);
+  const recoveryTimerRef = useRef<number | null>(null);
+  const restoredModalRef = useRef(false);
   const localMutationSeqRef = useRef(0);
   const projSeqRef = useRef(0);
   const syncInFlightRef = useRef(false);
@@ -232,8 +255,163 @@ function KagenAppInner() {
   }, [periodId]);
 
   useEffect(() => {
-    modalOpenRef.current = modalOpen;
-  }, [modalOpen]);
+    viewRef.current = view;
+  }, [view]);
+
+  useEffect(() => {
+    editingOccRef.current = editingOcc;
+  }, [editingOcc]);
+
+  useEffect(() => {
+    editingAdjRef.current = editingAdj;
+  }, [editingAdj]);
+
+  useEffect(() => {
+    tplModalModeRef.current = tplModalMode;
+  }, [tplModalMode]);
+
+  useEffect(() => {
+    tplModalDraftRef.current = tplModalDraft;
+  }, [tplModalDraft]);
+
+  useEffect(() => {
+    modalOpenRef.current = modalOpen || adjModalOpen || tplModalOpen;
+  }, [modalOpen, adjModalOpen, tplModalOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (recoveryTimerRef.current !== null) {
+        window.clearTimeout(recoveryTimerRef.current);
+      }
+    };
+  }, []);
+
+  const cancelAndClearRecovery = useCallback(() => {
+    if (recoveryTimerRef.current !== null) {
+      window.clearTimeout(recoveryTimerRef.current);
+      recoveryTimerRef.current = null;
+    }
+    clearModalRecoverySnapshot();
+  }, []);
+
+  const scheduleRecoveryWrite = useCallback((snapshot: ModalRecoverySnapshot) => {
+    if (recoveryTimerRef.current !== null) {
+      window.clearTimeout(recoveryTimerRef.current);
+    }
+    recoveryTimerRef.current = window.setTimeout(() => {
+      recoveryTimerRef.current = null;
+      writeModalRecoverySnapshot(snapshot);
+    }, 300);
+  }, []);
+
+  const handleEntryDraftChange = useCallback(
+    (draft: EntryModalDraftSnapshot) => {
+      const occ = editingOccRef.current;
+      const base = {
+        version: MODAL_RECOVERY_VERSION,
+        savedAt: Date.now(),
+        view: viewRef.current,
+        periodId: periodIdRef.current,
+      } as const;
+      if (occ) {
+        scheduleRecoveryWrite({
+          ...base,
+          modal: "entry",
+          mode: "edit",
+          editingTarget: {
+            entryId: occ.entryId,
+            periodId: occ.periodId,
+            date: occ.date,
+          },
+          draft,
+        });
+      } else {
+        scheduleRecoveryWrite({
+          ...base,
+          modal: "entry",
+          mode: "create",
+          draft,
+        });
+      }
+    },
+    [scheduleRecoveryWrite],
+  );
+
+  const handleAdjDraftChange = useCallback(
+    (draft: SavingsAdjustmentModalDraftSnapshot) => {
+      const adj = editingAdjRef.current;
+      const base = {
+        version: MODAL_RECOVERY_VERSION,
+        savedAt: Date.now(),
+        view: viewRef.current,
+        periodId: periodIdRef.current,
+      } as const;
+      if (adj?.id) {
+        scheduleRecoveryWrite({
+          ...base,
+          modal: "savings_adjustment",
+          mode: "edit",
+          editingAdjustmentId: adj.id,
+          draft,
+        });
+      } else {
+        scheduleRecoveryWrite({
+          ...base,
+          modal: "savings_adjustment",
+          mode: "create",
+          draft,
+        });
+      }
+    },
+    [scheduleRecoveryWrite],
+  );
+
+  const handleTplDraftChange = useCallback(
+    (draft: TemplateModalDraftSnapshot) => {
+      const tplId = tplModalDraftRef.current?.id;
+      const base = {
+        version: MODAL_RECOVERY_VERSION,
+        savedAt: Date.now(),
+        view: viewRef.current,
+        periodId: periodIdRef.current,
+      } as const;
+      if (tplModalModeRef.current === "edit" && tplId) {
+        scheduleRecoveryWrite({
+          ...base,
+          modal: "template",
+          mode: "edit",
+          editingTemplateId: tplId,
+          draft,
+        });
+      } else {
+        scheduleRecoveryWrite({
+          ...base,
+          modal: "template",
+          mode: "create",
+          draft,
+        });
+      }
+    },
+    [scheduleRecoveryWrite],
+  );
+
+  const closeEntryModal = useCallback(() => {
+    cancelAndClearRecovery();
+    setEntryRecoveredDraft(null);
+    setModalOpen(false);
+  }, [cancelAndClearRecovery]);
+
+  const closeAdjModal = useCallback(() => {
+    cancelAndClearRecovery();
+    setAdjRecoveredDraft(null);
+    setAdjModalOpen(false);
+  }, [cancelAndClearRecovery]);
+
+  const closeTplModal = useCallback(() => {
+    cancelAndClearRecovery();
+    setTplRecoveredDraft(null);
+    setTplModalOpen(false);
+  }, [cancelAndClearRecovery]);
 
   useEffect(() => {
     const detach = attachTooltipHost();
@@ -243,7 +421,10 @@ function KagenAppInner() {
   }, []);
 
   const refreshProjections = useCallback(
-    async (nextData: KagenData, targetPeriodId: string) => {
+    async (
+      nextData: KagenData,
+      targetPeriodId: string,
+    ): Promise<DashboardPayload | null> => {
       const seq = ++projSeqRef.current;
       const today = todayIso();
       const [dash, ins, sav] = await Promise.all([
@@ -251,12 +432,13 @@ function KagenAppInner() {
         kagenAdapter.computeInsights(nextData, today, 12),
         kagenAdapter.computeSavings(nextData, today),
       ]);
-      if (seq !== projSeqRef.current) return;
+      if (seq !== projSeqRef.current) return null;
       periodIdRef.current = dash.summary.periodId;
       setDashboard(dash);
       setInsights(ins);
       setSavings(sav);
       setPeriodId(dash.summary.periodId);
+      return dash;
     },
     [],
   );
@@ -360,7 +542,111 @@ function KagenAppInner() {
         }
         if (localMutationSeqRef.current === 0) {
           setData(local);
-          await refreshProjections(local, todayIso());
+          const shouldRestore = !restoredModalRef.current;
+          restoredModalRef.current = true;
+          const snapshot = shouldRestore ? readModalRecoverySnapshot() : null;
+          let dash: DashboardPayload | null;
+          if (snapshot) {
+            try {
+              dash = await refreshProjections(local, snapshot.periodId);
+            } catch {
+              clearModalRecoverySnapshot();
+              dash = await refreshProjections(local, todayIso());
+            }
+          } else {
+            dash = await refreshProjections(local, todayIso());
+          }
+          if (snapshot && dash) {
+            if (snapshot.modal === "entry") {
+              if (snapshot.mode === "create") {
+                setView(snapshot.view);
+                setEditingOcc(null);
+                setModalInitialTemplate(null);
+                setModalInitialDraft(null);
+                setModalInitialScope(undefined);
+                setModalFocusAmount(false);
+                setModalInitialConfirmDelete(false);
+                setModalInitialOpenReminder(false);
+                setEntryRecoveredDraft(snapshot.draft);
+                setModalOpen(true);
+              } else {
+                const { entryId, date: targetDate } = snapshot.editingTarget;
+                const entryExists = local.entries.some((e) => e.id === entryId);
+                const pool = [
+                  ...dash.summary.entries,
+                  ...dash.radar.upcoming,
+                  ...dash.radar.renewals,
+                  ...dash.radar.endingInstalments,
+                ];
+                const foundOcc = entryExists
+                  ? (pool.find((o) => o.entryId === entryId && o.date === targetDate) ??
+                    pool.find((o) => o.entryId === entryId) ??
+                    null)
+                  : null;
+                if (foundOcc) {
+                  setView(snapshot.view);
+                  setEditingOcc(foundOcc);
+                  setModalInitialTemplate(null);
+                  setModalInitialDraft(null);
+                  setModalInitialScope(snapshot.draft.scope);
+                  setModalFocusAmount(false);
+                  setModalInitialConfirmDelete(false);
+                  setModalInitialOpenReminder(false);
+                  setEntryRecoveredDraft(snapshot.draft);
+                  setModalOpen(true);
+                } else {
+                  clearModalRecoverySnapshot();
+                }
+              }
+            } else if (snapshot.modal === "savings_adjustment") {
+              if (snapshot.mode === "create") {
+                setView(snapshot.view);
+                setEditingAdj(null);
+                setAdjInitialDate(snapshot.draft.date);
+                setAdjRecoveredDraft(snapshot.draft);
+                setAdjModalNonce((n) => n + 1);
+                setAdjModalOpen(true);
+              } else {
+                const foundAdj =
+                  local.savingsAdjustments.find(
+                    (a) => a.id === snapshot.editingAdjustmentId,
+                  ) ?? null;
+                if (foundAdj) {
+                  setView(snapshot.view);
+                  setEditingAdj(foundAdj);
+                  setAdjInitialDate(foundAdj.date);
+                  setAdjRecoveredDraft(snapshot.draft);
+                  setAdjModalNonce((n) => n + 1);
+                  setAdjModalOpen(true);
+                } else {
+                  clearModalRecoverySnapshot();
+                }
+              }
+            } else if (snapshot.modal === "template") {
+              if (snapshot.mode === "create") {
+                setView(snapshot.view);
+                setTplModalMode("create");
+                setTplModalDraft(null);
+                setTplRecoveredDraft(snapshot.draft);
+                setTplDraftNonce((n) => n + 1);
+                setTplModalOpen(true);
+              } else {
+                const foundTpl =
+                  local.templates.find((t) => t.id === snapshot.editingTemplateId) ??
+                  null;
+                if (foundTpl) {
+                  setView(snapshot.view);
+                  setTplModalMode("edit");
+                  setTplModalDraft(foundTpl);
+                  setTplRecoveredDraft(snapshot.draft);
+                  setTplDraftNonce((n) => n + 1);
+                  setTplModalOpen(true);
+                } else {
+                  clearModalRecoverySnapshot();
+                }
+              }
+            }
+          }
         }
         if (info.signed_in) {
           void runSyncRef.current(true);
@@ -475,20 +761,26 @@ function KagenAppInner() {
   );
 
   const openNewAdjustment = useCallback((initialDate?: string) => {
+    cancelAndClearRecovery();
+    setAdjRecoveredDraft(null);
     setEditingAdj(null);
     setAdjInitialDate(initialDate ?? todayIso());
     setAdjModalNonce((n) => n + 1);
     setAdjModalOpen(true);
-  }, []);
+  }, [cancelAndClearRecovery]);
 
   const openEditAdjustment = useCallback((adj: SavingsAdjustment) => {
+    cancelAndClearRecovery();
+    setAdjRecoveredDraft(null);
     setEditingAdj(adj);
     setAdjInitialDate(adj.date);
     setAdjModalNonce((n) => n + 1);
     setAdjModalOpen(true);
-  }, []);
+  }, [cancelAndClearRecovery]);
 
   const openAdd = () => {
+    cancelAndClearRecovery();
+    setEntryRecoveredDraft(null);
     setEditingOcc(null);
     setModalInitialTemplate(null);
     setModalInitialDraft(null);
@@ -500,6 +792,8 @@ function KagenAppInner() {
   };
 
   const openUseTemplate = useCallback((tpl: Template) => {
+    cancelAndClearRecovery();
+    setEntryRecoveredDraft(null);
     setEditingOcc(null);
     setModalInitialTemplate(tpl);
     setModalInitialDraft(null);
@@ -508,7 +802,7 @@ function KagenAppInner() {
     setModalInitialConfirmDelete(false);
     setModalInitialOpenReminder(false);
     setModalOpen(true);
-  }, []);
+  }, [cancelAndClearRecovery]);
 
   const openEdit = useCallback(
     (
@@ -520,6 +814,8 @@ function KagenAppInner() {
         openReminder?: boolean;
       },
     ) => {
+      cancelAndClearRecovery();
+      setEntryRecoveredDraft(null);
       setEditingOcc(occ);
       setModalInitialTemplate(null);
       setModalInitialDraft(null);
@@ -529,7 +825,7 @@ function KagenAppInner() {
       setModalInitialOpenReminder(opts?.openReminder ?? false);
       setModalOpen(true);
     },
-    [],
+    [cancelAndClearRecovery],
   );
 
   const openDuplicateEntry = useCallback(
@@ -543,6 +839,8 @@ function KagenAppInner() {
         dashboard.summary.start,
         dashboard.summary.end,
       );
+      cancelAndClearRecovery();
+      setEntryRecoveredDraft(null);
       setEditingOcc(null);
       setModalInitialTemplate(null);
       setModalInitialDraft(draft);
@@ -553,20 +851,23 @@ function KagenAppInner() {
       setModalInitialOpenReminder(false);
       setModalOpen(true);
     },
-    [dashboard, data?.entries],
+    [cancelAndClearRecovery, dashboard, data?.entries],
   );
 
   const openSaveEntryAsTemplate = useCallback(
     (occ: OccurrenceView) => {
       const base = data?.entries.find((e) => e.id === occ.entryId) ?? null;
       const draft = buildTemplateDraftFromEntry(occ, base);
+      cancelAndClearRecovery();
+      setEntryRecoveredDraft(null);
+      setTplRecoveredDraft(null);
       setModalOpen(false);
       setTplModalMode("create");
       setTplModalDraft(draft);
       setTplDraftNonce((n) => n + 1);
       setTplModalOpen(true);
     },
-    [data?.entries],
+    [cancelAndClearRecovery, data?.entries],
   );
 
   const handleSignIn = useCallback(async () => {
@@ -1253,13 +1554,19 @@ function KagenAppInner() {
         currency={data.settings.currency}
         wholeUnitsOnly={data.settings.wholeUnitsOnly}
         onCreate={() => {
+          cancelAndClearRecovery();
+          setTplRecoveredDraft(null);
           setTplModalMode("create");
           setTplModalDraft(null);
+          setTplDraftNonce((n) => n + 1);
           setTplModalOpen(true);
         }}
         onEdit={(tpl) => {
+          cancelAndClearRecovery();
+          setTplRecoveredDraft(null);
           setTplModalMode("edit");
           setTplModalDraft(tpl);
+          setTplDraftNonce((n) => n + 1);
           setTplModalOpen(true);
         }}
         onDelete={async (id) => {
@@ -2083,7 +2390,9 @@ function KagenAppInner() {
                 ? `new-draft-${modalDraftNonce}`
                 : modalInitialTemplate
                   ? `new-tpl-${modalInitialTemplate.id}`
-                  : `new-${defaultAddKind}`
+                  : entryRecoveredDraft
+                    ? "new-recovered"
+                    : `new-${defaultAddKind}`
           }
           open={modalOpen}
           defaultKind={defaultAddKind}
@@ -2104,7 +2413,9 @@ function KagenAppInner() {
           focusAmount={modalFocusAmount}
           initialConfirmDelete={modalInitialConfirmDelete}
           initialOpenReminder={modalInitialOpenReminder}
-          onClose={() => setModalOpen(false)}
+          recoveredDraft={entryRecoveredDraft}
+          onDraftChange={handleEntryDraftChange}
+          onClose={closeEntryModal}
           onDuplicateCurrent={editingOcc ? () => openDuplicateEntry(editingOcc) : undefined}
           onSaveCurrentAsTemplate={
             editingOcc ? () => openSaveEntryAsTemplate(editingOcc) : undefined
@@ -2169,7 +2480,9 @@ function KagenAppInner() {
           savings={savings}
           editingAdjustment={editingAdj}
           initialDate={adjInitialDate}
-          onClose={() => setAdjModalOpen(false)}
+          recoveredDraft={adjRecoveredDraft}
+          onDraftChange={handleAdjDraftChange}
+          onClose={closeAdjModal}
           onSave={async (adj) => {
             const next = await kagenAdapter.upsertSavingsAdjustment(adj);
             await commitData(next);
@@ -2196,7 +2509,9 @@ function KagenAppInner() {
           currency={data.settings.currency}
           wholeUnitsOnly={data.settings.wholeUnitsOnly}
           categories={data.categories}
-          onClose={() => setTplModalOpen(false)}
+          recoveredDraft={tplRecoveredDraft}
+          onDraftChange={handleTplDraftChange}
+          onClose={closeTplModal}
           onSave={async (tpl: Template) => {
             const next = await kagenAdapter.upsertTemplate(tpl);
             await commitData(next);

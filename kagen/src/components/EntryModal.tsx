@@ -24,6 +24,7 @@ import {
   formatReminderPreview,
 } from "../reminderHelpers.ts";
 import type { EntryDraft } from "../entryDraft.ts";
+import type { EntryModalDraftSnapshot } from "../modalRecovery.ts";
 import {
   buildRecentVariantsForTitle,
   buildTitleSuggestions,
@@ -63,6 +64,8 @@ interface Props {
   focusAmount?: boolean;
   initialConfirmDelete?: boolean;
   initialOpenReminder?: boolean;
+  recoveredDraft?: EntryModalDraftSnapshot | null;
+  onDraftChange?: (draft: EntryModalDraftSnapshot) => void;
   onClose: () => void;
   onDuplicateCurrent?: () => void;
   onSaveCurrentAsTemplate?: () => void;
@@ -101,6 +104,8 @@ export function EntryModal({
   focusAmount = false,
   initialConfirmDelete = false,
   initialOpenReminder = false,
+  recoveredDraft = null,
+  onDraftChange,
   onClose,
   onDuplicateCurrent,
   onSaveCurrentAsTemplate,
@@ -141,95 +146,131 @@ export function EntryModal({
   const initialRawKind: EntryKind =
     editingOccurrence?.kind ?? initialDraft?.kind ?? initialTemplate?.kind ?? defaultKind;
   const [baseKind, setBaseKind] = useState<"expense" | "income">(
-    baseCashflowKind(initialRawKind),
+    recoveredDraft?.baseKind ?? baseCashflowKind(initialRawKind),
   );
-  const [isSavings, setIsSavings] = useState<boolean>(isSavingsKind(initialRawKind));
+  const [isSavings, setIsSavings] = useState<boolean>(
+    recoveredDraft?.isSavings ?? isSavingsKind(initialRawKind),
+  );
   const kind: EntryKind = toEntryKind(baseKind, isSavings);
   const [schedule, setSchedule] = useState<EntrySchedule>(
-    editingOccurrence?.schedule ??
+    recoveredDraft?.schedule ??
+      editingOccurrence?.schedule ??
       initialDraft?.schedule ??
       initialTemplate?.schedule ??
       "one_time",
   );
   const [scope, setScope] = useState<EditScope>(
-    initialScope ?? (editingOccurrence?.overridden ? "this_period" : "forward"),
+    recoveredDraft?.scope ??
+      initialScope ??
+      (editingOccurrence?.overridden ? "this_period" : "forward"),
   );
   const [name, setName] = useState(
-    editingOccurrence?.name ?? initialDraft?.name ?? initialTemplate?.name ?? "",
+    recoveredDraft?.name ??
+      editingOccurrence?.name ??
+      initialDraft?.name ??
+      initialTemplate?.name ??
+      "",
   );
   const [subtitle, setSubtitle] = useState(
-    editingOccurrence?.subtitle ??
+    recoveredDraft?.subtitle ??
+      editingOccurrence?.subtitle ??
       initialDraft?.subtitle ??
       initialTemplate?.subtitle ??
       "",
   );
   const [amount, setAmount] = useState(
-    editingOccurrence
-      ? minorToInput(editingOccurrence.amountMinor, wholeUnitsOnly)
-      : initialDraft
-        ? initialDraft.amountMinor > 0
-          ? minorToInput(initialDraft.amountMinor, wholeUnitsOnly)
-          : ""
-        : initialTemplate?.amountMinor !== undefined &&
-            initialTemplate?.amountMinor !== null &&
-            initialTemplate.amountMinor > 0
-          ? minorToInput(initialTemplate.amountMinor, wholeUnitsOnly)
-          : "",
+    recoveredDraft !== null
+      ? recoveredDraft.amount
+      : editingOccurrence
+        ? minorToInput(editingOccurrence.amountMinor, wholeUnitsOnly)
+        : initialDraft
+          ? initialDraft.amountMinor > 0
+            ? minorToInput(initialDraft.amountMinor, wholeUnitsOnly)
+            : ""
+          : initialTemplate?.amountMinor !== undefined &&
+              initialTemplate?.amountMinor !== null &&
+              initialTemplate.amountMinor > 0
+            ? minorToInput(initialTemplate.amountMinor, wholeUnitsOnly)
+            : "",
   );
   const [date, setDate] = useState(
-    editingOccurrence?.date ?? initialDraft?.date ?? todayIso(),
+    recoveredDraft?.date ??
+      editingOccurrence?.date ??
+      initialDraft?.date ??
+      todayIso(),
   );
+  const recoveredCategoryId =
+    recoveredDraft !== null
+      ? recoveredDraft.isSavings
+        ? "savings"
+        : activeCategories.some((c) => c.id === recoveredDraft.categoryId)
+          ? recoveredDraft.categoryId
+          : null
+      : null;
   const [categoryId, setCategoryId] = useState(
-    isSavingsKind(initialRawKind)
-      ? "savings"
-      : (editingOccurrence?.categoryId ??
-          (initialDraft ? initialValidDraftCategory : initialValidTplCategory)),
+    recoveredCategoryId ??
+      (isSavingsKind(initialRawKind)
+        ? "savings"
+        : (editingOccurrence?.categoryId ??
+            (initialDraft ? initialValidDraftCategory : initialValidTplCategory))),
   );
   const [frequencyMonths, setFrequencyMonths] = useState(
-    editingBaseEntry?.frequencyMonths
-      ? String(editingBaseEntry.frequencyMonths)
-      : initialDraft?.schedule === "recurring"
-        ? String(initialDraft.frequencyMonths ?? 1)
-        : initialTemplate?.schedule === "recurring"
-          ? initialTemplate.frequencyMonths
-            ? String(initialTemplate.frequencyMonths)
-            : ""
-          : "1",
+    recoveredDraft !== null
+      ? recoveredDraft.frequencyMonths
+      : editingBaseEntry?.frequencyMonths
+        ? String(editingBaseEntry.frequencyMonths)
+        : initialDraft?.schedule === "recurring"
+          ? String(initialDraft.frequencyMonths ?? 1)
+          : initialTemplate?.schedule === "recurring"
+            ? initialTemplate.frequencyMonths
+              ? String(initialTemplate.frequencyMonths)
+              : ""
+            : "1",
   );
   const [endDate, setEndDate] = useState(
-    editingBaseEntry?.endDate ?? initialDraft?.endDate ?? "",
+    recoveredDraft?.endDate ??
+      editingBaseEntry?.endDate ??
+      initialDraft?.endDate ??
+      "",
   );
   const [totalMonths, setTotalMonths] = useState(
-    editingBaseEntry
-      ? String(initialSeriesTotalMonths)
-      : initialDraft?.schedule === "instalment"
-        ? String(initialDraft.totalMonths ?? 4)
-        : initialTemplate?.schedule === "instalment"
-          ? initialTemplate.totalMonths
-            ? String(initialTemplate.totalMonths)
-            : ""
-          : String(initialSeriesTotalMonths),
+    recoveredDraft !== null
+      ? recoveredDraft.totalMonths
+      : editingBaseEntry
+        ? String(initialSeriesTotalMonths)
+        : initialDraft?.schedule === "instalment"
+          ? String(initialDraft.totalMonths ?? 4)
+          : initialTemplate?.schedule === "instalment"
+            ? initialTemplate.totalMonths
+              ? String(initialTemplate.totalMonths)
+              : ""
+            : String(initialSeriesTotalMonths),
   );
   const existingReminder = editingBaseEntry?.cancelReminder ?? null;
-  const [reminderEnabled, setReminderEnabled] = useState(Boolean(existingReminder));
+  const [reminderEnabled, setReminderEnabled] = useState(
+    recoveredDraft?.reminderEnabled ?? Boolean(existingReminder),
+  );
   const [reminderPanelOpen, setReminderPanelOpen] = useState(
-    initialOpenReminder || Boolean(existingReminder),
+    recoveredDraft?.reminderPanelOpen ?? (initialOpenReminder || Boolean(existingReminder)),
   );
   const [reminderMode, setReminderMode] = useState<"before_renewal" | "custom_date">(
-    existingReminder?.remindOnDate && !existingReminder?.targetRenewalDate
-      ? "custom_date"
-      : "before_renewal",
+    recoveredDraft?.reminderMode ??
+      (existingReminder?.remindOnDate && !existingReminder?.targetRenewalDate
+        ? "custom_date"
+        : "before_renewal"),
   );
   const [reminderLeadDays, setReminderLeadDays] = useState(
-    String(existingReminder?.leadDays ?? 5),
+    recoveredDraft?.reminderLeadDays ?? String(existingReminder?.leadDays ?? 5),
   );
   const [reminderTargetRenewal, setReminderTargetRenewal] = useState(
-    existingReminder?.targetRenewalDate ?? "",
+    recoveredDraft?.reminderTargetRenewal ?? (existingReminder?.targetRenewalDate ?? ""),
   );
   const [reminderCustomDate, setReminderCustomDate] = useState(
-    existingReminder?.remindOnDate ?? "",
+    recoveredDraft?.reminderCustomDate ?? (existingReminder?.remindOnDate ?? ""),
   );
-  const [reminderNote, setReminderNote] = useState(existingReminder?.note ?? "");
+  const [reminderNote, setReminderNote] = useState(
+    recoveredDraft?.reminderNote ?? (existingReminder?.note ?? ""),
+  );
   const [historyOpen, setHistoryOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(initialConfirmDelete);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -237,7 +278,10 @@ export function EntryModal({
   const [showAllDropdown, setShowAllDropdown] = useState(false);
   const [showAllVariants, setShowAllVariants] = useState(false);
   const [categoryLockedByUser, setCategoryLockedByUser] = useState(
-    isEditing || Boolean(initialDraft) || Boolean(initialTemplate?.categoryId),
+    isEditing ||
+      Boolean(recoveredDraft) ||
+      Boolean(initialDraft) ||
+      Boolean(initialTemplate?.categoryId),
   );
   const [autoCategoryActive, setAutoCategoryActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -267,6 +311,53 @@ export function EntryModal({
           (initialDraft ? initialValidDraftCategory : initialValidTplCategory))
       : resolveFallbackExpenseCategoryId(activeCategories, incomeCatId),
   );
+
+  useEffect(() => {
+    if (!open || !onDraftChange) return;
+    onDraftChange({
+      baseKind,
+      isSavings,
+      schedule,
+      scope,
+      name,
+      subtitle,
+      amount,
+      date,
+      categoryId,
+      frequencyMonths,
+      endDate,
+      totalMonths,
+      reminderEnabled,
+      reminderPanelOpen,
+      reminderMode,
+      reminderLeadDays,
+      reminderTargetRenewal,
+      reminderCustomDate,
+      reminderNote,
+    });
+  }, [
+    open,
+    onDraftChange,
+    baseKind,
+    isSavings,
+    schedule,
+    scope,
+    name,
+    subtitle,
+    amount,
+    date,
+    categoryId,
+    frequencyMonths,
+    endDate,
+    totalMonths,
+    reminderEnabled,
+    reminderPanelOpen,
+    reminderMode,
+    reminderLeadDays,
+    reminderTargetRenewal,
+    reminderCustomDate,
+    reminderNote,
+  ]);
 
   useEffect(() => {
     if (!open || isEditing || focusAmount) return;

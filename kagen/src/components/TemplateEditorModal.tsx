@@ -11,6 +11,7 @@ import {
   toEntryKind,
 } from "../savingsHelpers.ts";
 import { isTemplateValid } from "../templateHelpers.ts";
+import type { TemplateModalDraftSnapshot } from "../modalRecovery.ts";
 import { AmountInput } from "./AmountInput.tsx";
 
 interface Props {
@@ -20,6 +21,8 @@ interface Props {
   currency: string;
   wholeUnitsOnly?: boolean;
   categories: Category[];
+  recoveredDraft?: TemplateModalDraftSnapshot | null;
+  onDraftChange?: (draft: TemplateModalDraftSnapshot) => void;
   onClose: () => void;
   onSave: (tpl: Template) => Promise<void>;
   onDelete?: (id: string) => Promise<void>;
@@ -32,6 +35,8 @@ export function TemplateEditorModal({
   currency,
   wholeUnitsOnly = false,
   categories,
+  recoveredDraft = null,
+  onDraftChange,
   onClose,
   onSave,
   onDelete,
@@ -39,39 +44,101 @@ export function TemplateEditorModal({
   const activeCategories = categories.filter((c) => !c.archived);
 
   const initialRawKind: EntryKind = initialTemplate?.kind ?? "expense";
-  const [label, setLabel] = useState(initialTemplate?.label ?? "");
-  const [baseKind, setBaseKind] = useState<"expense" | "income">(
-    baseCashflowKind(initialRawKind),
+  const [label, setLabel] = useState(
+    recoveredDraft?.label ?? initialTemplate?.label ?? "",
   );
-  const [isSavings, setIsSavings] = useState<boolean>(isSavingsKind(initialRawKind));
+  const [baseKind, setBaseKind] = useState<"expense" | "income">(
+    recoveredDraft?.baseKind ?? baseCashflowKind(initialRawKind),
+  );
+  const [isSavings, setIsSavings] = useState<boolean>(
+    recoveredDraft?.isSavings ?? isSavingsKind(initialRawKind),
+  );
   const kind: EntryKind = toEntryKind(baseKind, isSavings);
-  const [schedule, setSchedule] = useState<EntrySchedule>(initialTemplate?.schedule ?? "one_time");
-  const [name, setName] = useState(initialTemplate?.name ?? "");
-  const [subtitle, setSubtitle] = useState(initialTemplate?.subtitle ?? "");
+  const [schedule, setSchedule] = useState<EntrySchedule>(
+    recoveredDraft?.schedule ?? initialTemplate?.schedule ?? "one_time",
+  );
+  const [name, setName] = useState(
+    recoveredDraft?.name ?? initialTemplate?.name ?? "",
+  );
+  const [subtitle, setSubtitle] = useState(
+    recoveredDraft?.subtitle ?? initialTemplate?.subtitle ?? "",
+  );
   const [amount, setAmount] = useState(
-    initialTemplate?.amountMinor !== undefined &&
-      initialTemplate?.amountMinor !== null &&
-      initialTemplate.amountMinor > 0
-      ? minorToInput(initialTemplate.amountMinor, wholeUnitsOnly)
-      : "",
+    recoveredDraft !== null
+      ? recoveredDraft.amount
+      : initialTemplate?.amountMinor !== undefined &&
+          initialTemplate?.amountMinor !== null &&
+          initialTemplate.amountMinor > 0
+        ? minorToInput(initialTemplate.amountMinor, wholeUnitsOnly)
+        : "",
   );
   const [categoryId, setCategoryId] = useState(
-    isSavingsKind(initialRawKind) ? "savings" : (initialTemplate?.categoryId ?? ""),
+    recoveredDraft !== null
+      ? recoveredDraft.isSavings
+        ? "savings"
+        : recoveredDraft.categoryId === "" ||
+            activeCategories.some((c) => c.id === recoveredDraft.categoryId)
+          ? recoveredDraft.categoryId
+          : ""
+      : isSavingsKind(initialRawKind)
+        ? "savings"
+        : (initialTemplate?.categoryId ?? ""),
   );
   const lastNonSavingsCatRef = useRef<string>(
-    !isSavingsKind(initialRawKind) && initialTemplate?.categoryId !== "savings"
-      ? (initialTemplate?.categoryId ?? "")
-      : "",
+    recoveredDraft !== null
+      ? !recoveredDraft.isSavings && recoveredDraft.categoryId !== "savings"
+        ? recoveredDraft.categoryId
+        : ""
+      : !isSavingsKind(initialRawKind) && initialTemplate?.categoryId !== "savings"
+        ? (initialTemplate?.categoryId ?? "")
+        : "",
   );
   const [frequencyMonths, setFrequencyMonths] = useState(
-    initialTemplate?.frequencyMonths ? String(initialTemplate.frequencyMonths) : "",
+    recoveredDraft !== null
+      ? recoveredDraft.frequencyMonths
+      : initialTemplate?.frequencyMonths
+        ? String(initialTemplate.frequencyMonths)
+        : "",
   );
   const [totalMonths, setTotalMonths] = useState(
-    initialTemplate?.totalMonths ? String(initialTemplate.totalMonths) : "",
+    recoveredDraft !== null
+      ? recoveredDraft.totalMonths
+      : initialTemplate?.totalMonths
+        ? String(initialTemplate.totalMonths)
+        : "",
   );
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open || !onDraftChange) return;
+    onDraftChange({
+      label,
+      baseKind,
+      isSavings,
+      schedule,
+      name,
+      subtitle,
+      amount,
+      categoryId,
+      frequencyMonths,
+      totalMonths,
+    });
+  }, [
+    open,
+    onDraftChange,
+    label,
+    baseKind,
+    isSavings,
+    schedule,
+    name,
+    subtitle,
+    amount,
+    categoryId,
+    frequencyMonths,
+    totalMonths,
+  ]);
 
   useEffect(() => {
     if (!open) return;

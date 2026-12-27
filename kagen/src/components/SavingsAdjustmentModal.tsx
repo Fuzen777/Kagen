@@ -3,6 +3,7 @@ import { Trash2, X } from "lucide-react";
 import { evaluateAmountExpression } from "../amountMath.ts";
 import { exactMoneyTooltip, fmtMoney, minorToInput, todayIso } from "../format.ts";
 import { computePriorSavingsBalanceForDate } from "../savingsHelpers.ts";
+import type { SavingsAdjustmentModalDraftSnapshot } from "../modalRecovery.ts";
 import type {
   SavingsAdjustment,
   SavingsAdjustmentMode,
@@ -17,6 +18,8 @@ interface Props {
   savings: SavingsSummaryView | null;
   editingAdjustment?: SavingsAdjustment | null;
   initialDate?: string | null;
+  recoveredDraft?: SavingsAdjustmentModalDraftSnapshot | null;
+  onDraftChange?: (draft: SavingsAdjustmentModalDraftSnapshot) => void;
   onClose: () => void;
   onSave: (adjustment: SavingsAdjustment) => Promise<void>;
   onDelete?: (adjustmentId: string) => Promise<void>;
@@ -29,26 +32,37 @@ export function SavingsAdjustmentModal({
   savings,
   editingAdjustment = null,
   initialDate = null,
+  recoveredDraft = null,
+  onDraftChange,
   onClose,
   onSave,
   onDelete,
 }: Props) {
   const isEditing = editingAdjustment !== null;
   const [mode, setMode] = useState<SavingsAdjustmentMode>(
-    editingAdjustment?.mode ?? "checkpoint",
+    recoveredDraft?.mode ?? editingAdjustment?.mode ?? "checkpoint",
   );
   const [date, setDate] = useState(
-    editingAdjustment?.date ?? initialDate ?? todayIso(),
+    recoveredDraft?.date ?? editingAdjustment?.date ?? initialDate ?? todayIso(),
   );
   const [amount, setAmount] = useState(
-    editingAdjustment
-      ? minorToInput(editingAdjustment.amountMinor, wholeUnitsOnly)
-      : "",
+    recoveredDraft !== null
+      ? recoveredDraft.amount
+      : editingAdjustment
+        ? minorToInput(editingAdjustment.amountMinor, wholeUnitsOnly)
+        : "",
   );
-  const [note, setNote] = useState(editingAdjustment?.note ?? "");
+  const [note, setNote] = useState(
+    recoveredDraft?.note ?? editingAdjustment?.note ?? "",
+  );
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open || !onDraftChange) return;
+    onDraftChange({ mode, date, amount, note });
+  }, [open, onDraftChange, mode, date, amount, note]);
 
   useEffect(() => {
     if (!open) return;

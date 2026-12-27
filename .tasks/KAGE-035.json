@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-035",
+  "aliases": [],
+  "title": "Restore Open Modal State After App Restart or Swap",
+  "description": "## Goal\n\nPreserve and restore an open modal (and its in-progress input state) in Kagen across a clean restart triggered by `Build-Portable` or the shared updater.\n\n## Behavior\n\n- Persist active modal state (`EntryModal`, `SavingsAdjustmentModal`, `TemplateEditorModal` live in `kagen/src/App.tsx` React state today and are not persisted) locally before clean exit or as a lightweight recovery snapshot.\n- Restore the open modal automatically on relaunch after a swap/restart without losing user input.\n- Clear the saved modal snapshot once the modal is closed or submitted, and ignore stale or invalid snapshots cleanly on startup.\n\n## Out of Scope\n\n- Syncing transient open-modal UI state to Google Drive across devices.",
+  "type": "feature",
+  "status": "done",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 3000.0,
+  "parent": null,
+  "blocked_by": [],
+  "related": [
+    "APPS-018"
+  ],
+  "comments": [
+    {
+      "id": "534a3b1c-39c6-47c6-b252-906f69e5e952",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-26)\n\n1. **Live Debounced Snapshot (`localStorage`)**: Persist the active modal recovery snapshot via a live ~300 ms debounced write to `localStorage` (not `kagen-data.json`, never synced to Google Drive), so it survives clean swaps (`Build-Portable` / updater restarts) AND forced exits/crashes with no Rust changes required.\n2. **Scope of Restored State**: Restore all 3 form modals (**EntryModal**, **SavingsAdjustmentModal**, **TemplateEditorModal**) with their in-progress form fields, plus the active `view` (`overview | entries | savings | insights | templates | settings`) and `periodId`. Do **not** restore `nudgeOpen`, `notifDrawerOpen`, `confirmDelete`, or `saving` states.\n3. **Seamless Restore (No Banner/Toast)**: Reopen the saved modal directly on startup with its draft values intact and no extra \"Draft Restored\" toast or banner.\n4. **Clearing & Validation**: Clear the snapshot immediately on modal close, cancel, or successful submit. Version and schema-validate the snapshot on load; silently ignore and clear stale, malformed, or dangling snapshots (e.g., if the edited entry, adjustment, or template no longer exists).\n\n**Current state**: Modal open states (`modalOpen`, `adjModalOpen`, `tplModalOpen`), `view`, and `periodId` live strictly in React state in `kagen/src/App.tsx`, while individual input values live inside `EntryModal.tsx`, `SavingsAdjustmentModal.tsx`, and `TemplateEditorModal.tsx`. Theme, sidebar collapse, and OS reminder preferences already use `localStorage`.\n\n**Assumed, not discussed**:\n- Because `EBWebView` is deleted during a manual data-location move (`@APPS-019`), `localStorage` covers in-place swaps, updater restarts, and crashes, which is the intended scope.\n- When editing an existing item that still exists on disk, overlay the saved draft field values on top of the loaded record so unsaved typing is preserved.\n\n**Effort (`m`)**: Add versioned `localStorage` snapshot helper with unit tests, wire ~300 ms debounced capture/restore/clear across `App.tsx` and all 3 modal components, and handle `view`/`periodId` and missing-record fallback cleanly.",
+      "created_at": "2026-12-26T04:39:34Z",
+      "updated_at": "2026-12-26T04:39:34Z"
+    },
+    {
+      "id": "74bdfaad-7fbb-4d13-be57-8fb5b34bb942",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-27)\n\n- **Changes**: Added versioned, schema-validated `localStorage` recovery helper (`kagen/src/modalRecovery.ts` + `modalRecovery.test.ts`, key `kagen-modal-recovery-v1`, never synced to Drive). Wired ~300 ms debounced live draft capture, immediate close/cancel/submit clearing, and seamless startup restore (view, periodId, and overlaid draft fields with no toast/banner) across `App.tsx`, `EntryModal.tsx`, `SavingsAdjustmentModal.tsx`, and `TemplateEditorModal.tsx`. Silently clears corrupt, wrong-version, or dangling edit snapshots; never restores `confirmDelete`, `saving`, `nudgeOpen`, or `notifDrawerOpen`. Paused periodic Drive sync while any of the 3 modals is open. Updated `FEATURES.md`.\n- **Verification**: `cargo update --workspace --offline` + `Scripts\\Check.cmd` (fmt, clippy `-D warnings`, 12/12 `kagen_lib`, 51/51 `kagen_core`) and `npm --prefix kagen run check` after ESLint fix (`tsc -b`, `eslint --max-warnings 0`, 21/21 Vitest files / 92/92 tests) all passed.\n- **Decided autonomously**: Fixed `no-useless-assignment` ESLint lint on `let dash` in `App.tsx`; widened `modalOpenRef` to include `adjModalOpen` and `tplModalOpen` so Drive auto-sync pauses for all form modals.",
+      "created_at": "2026-12-27T14:45:41Z",
+      "updated_at": "2026-12-27T14:45:41Z"
+    }
+  ],
+  "effort": "m",
+  "template": "feature",
+  "changelog_entry": "**Seamless Modal Draft Recovery** - Automatically restores an open Entry, Savings Adjustment, or Template modal and its in-progress draft after an app restart or update swap.",
+  "created_at": "2026-12-26T03:35:49Z",
+  "updated_at": "2026-12-27T14:45:41Z",
+  "closed_at": "2026-12-27T14:45:41Z"
+}
