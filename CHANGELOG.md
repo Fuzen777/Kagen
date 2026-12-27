@@ -1,18 +1,23 @@
 # Changelog
 
-## 0.2.4 - 2026-12-27
-
-### Fixed
-
-- **Android App Icon** - Replaced the legacy chart icon on Android with Kagen's gold balance-scale icon on a dark adaptive background. <!-- icon: smartphone -->
-- **Android Mobile Layout** - Moved the mobile bottom navigation bar back underneath the main view so Kagen no longer splits side-by-side on phones, and added top tabs for landscape and tablet screens. <!-- icon: layout-grid -->
-
-## 0.2.3 - 2026-12-27
+## 0.3.0 - 2026-12-27
 
 ### Features
 
 - **Android Releases & In-App Update Checks** - Kagen now publishes signed ARM64 Android APKs on GitHub Releases and checks for updates on Android, showing a gold-dotted **Download** icon in the header, live status and **Check Now** inside **Settings → About**, and a bottom sheet with release notes and a **Download APK** button. <!-- icon: smartphone -->
 - **What's New on Android** - **Settings → About** on Android now includes **What's New** and the **Show What's New After Updating** toggle so you can read release notes right inside the mobile app after updating. <!-- icon: sparkles -->
+- **Touch-Drag Chart Scrubbing** - Drag horizontally across the **Overview** balance curve, **Savings** growth curve, or **Insights** chart to inspect points smoothly; the indicator line and values follow your finger while the tooltip stays clear in the opposite corner and remains pinned until you tap outside the chart. <!-- icon: trending-up -->
+- **Savings Deposit & Withdraw Defaults** - Checking **Transfer into Savings Pool** in **Add Entry**, **Edit Entry**, or **Template Editor** now switches the type toggle to **Deposit** / **Withdraw**, and opening **Add Entry** from **Savings** pre-checks it using your synced **Default New Entry on Savings Tab** setting. <!-- icon: database -->
+
+### Improved
+
+- **Mobile Top Header & Bottom Navigation** - Moved the mobile **+** (**Add Entry**) button into the top header so the bottom bar gives all four views equal room, and restored clean stacked navigation on phones with top tabs on landscape and tablet screens. <!-- icon: layout-grid -->
+- **Android Theme-Matched System Bars** - Android's status bar and navigation bar now switch automatically between dark and light styles to match your active **Appearance** theme. <!-- icon: palette -->
+- **Android Landscape View** - Rotating to landscape on Android now auto-hides the system navigation bar (swipe from the edge to reveal it), starts the sidebar collapsed, and keeps every sidebar item scrollable within safe screen edges. <!-- icon: layout-grid -->
+
+### Fixed
+
+- **Android App Icon** - Replaced the legacy chart icon on Android with Kagen's gold balance-scale icon on a dark adaptive background. <!-- icon: smartphone -->
 
 ## 0.2.0 - 2026-12-27
 
