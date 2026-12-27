@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { filterRecurringRules } from "./entriesModeHelpers.ts";
-import type { Category, RecurringRuleView } from "./types.ts";
+import { filterHistoryPeriods, filterRecurringRules } from "./entriesModeHelpers.ts";
+import type { Category, HistoryPeriodGroup, RecurringRuleView } from "./types.ts";
 
 function makeRule(overrides: Partial<RecurringRuleView> = {}): RecurringRuleView {
   const entryId = overrides.entryId ?? "r1";
@@ -135,5 +135,69 @@ describe("filterRecurringRules", () => {
         catMap,
       }).map((r) => r.entryId),
     ).toEqual(["annual"]);
+  });
+});
+
+describe("filterHistoryPeriods", () => {
+  it("filters across periods, omits empty periods, and counts total matches", () => {
+    const mar: HistoryPeriodGroup = {
+      periodId: "2026-03-01",
+      start: "2026-03-01",
+      end: "2026-03-31",
+      label: "Mar 1 – Mar 31",
+      status: "current",
+      incomeMinor: 0,
+      expenseMinor: 5_000,
+      netMinor: -5_000,
+      entries: [
+        makeRule({ entryId: "mar-sub", name: "Fiber", subtitle: "Orange", categoryId: "utilities" }).anchorOccurrence,
+      ],
+    };
+    const feb: HistoryPeriodGroup = {
+      periodId: "2026-02-01",
+      start: "2026-02-01",
+      end: "2026-02-28",
+      label: "Feb 1 – Feb 28",
+      status: "past",
+      incomeMinor: 0,
+      expenseMinor: 2_000,
+      netMinor: -2_000,
+      entries: [
+        makeRule({ entryId: "feb-car", name: "Fuel", categoryId: "transport" }).anchorOccurrence,
+      ],
+    };
+    const jan: HistoryPeriodGroup = {
+      periodId: "2026-01-01",
+      start: "2026-01-01",
+      end: "2026-01-31",
+      label: "Jan 1 – Jan 31",
+      status: "past",
+      incomeMinor: 0,
+      expenseMinor: 5_000,
+      netMinor: -5_000,
+      entries: [
+        makeRule({ entryId: "jan-sub", name: "Fiber", subtitle: "Pro", categoryId: "utilities" }).anchorOccurrence,
+      ],
+    };
+
+    const res = filterHistoryPeriods([mar, feb, jan], {
+      typeFilter: "expense",
+      scheduleFilter: "all",
+      categoryFilter: "all",
+      search: "fiber",
+      catMap,
+    });
+    expect(res.totalMatches).toBe(2);
+    expect(res.periods.map((p) => p.period.periodId)).toEqual(["2026-03-01", "2026-01-01"]);
+
+    const byCat = filterHistoryPeriods([mar, feb, jan], {
+      typeFilter: "all",
+      scheduleFilter: "all",
+      categoryFilter: "transport",
+      search: "",
+      catMap,
+    });
+    expect(byCat.totalMatches).toBe(1);
+    expect(byCat.periods.map((p) => p.period.periodId)).toEqual(["2026-02-01"]);
   });
 });

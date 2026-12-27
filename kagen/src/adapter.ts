@@ -7,6 +7,7 @@ import type {
   Category,
   DashboardPayload,
   DataLocationInfo,
+  EntriesHistoryView,
   Entry,
   EntryPatch,
   InsightsView,
@@ -117,6 +118,18 @@ export const kagenAdapter = {
 
   computeRecurringRules(data: KagenData, todayStr: string): Promise<RecurringRuleView[]> {
     return invoke<RecurringRuleView[]>("compute_recurring_rules_view", { data, todayStr });
+  },
+
+  computeEntriesHistory(
+    data: KagenData,
+    todayStr: string,
+    includeFuture = false,
+  ): Promise<EntriesHistoryView> {
+    return invoke<EntriesHistoryView>("compute_entries_history_view", {
+      data,
+      todayStr,
+      includeFuture,
+    });
   },
 
   upsertSavingsAdjustment(adjustment: SavingsAdjustment): Promise<KagenData> {

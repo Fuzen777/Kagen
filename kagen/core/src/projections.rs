@@ -999,3 +999,110 @@ pub fn compute_recurring_rules(
 
     Ok(rules)
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryPeriodGroup {
+    pub period_id: String,
+    pub start: String,
+    pub end: String,
+    pub label: String,
+    pub status: PeriodStatus,
+    pub income_minor: i64,
+    pub expense_minor: i64,
+    pub net_minor: i64,
+    pub entries: Vec<OccurrenceView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntriesHistoryView {
+    pub periods: Vec<HistoryPeriodGroup>,
+    pub total_occurrences: usize,
+}
+
+const MAX_HISTORY_PAST_PERIODS: usize = 120;
+const HISTORY_FUTURE_PERIODS: usize = 12;
+
+/// Groups resolved entry occurrences across past periods up to the current period (newest first),
+/// optionally including up to 12 future projected periods.
+pub fn compute_entries_history(
+    data: &KagenData,
+    today_str: &str,
+    include_future: bool,
+) -> Result<EntriesHistoryView, String> {
+    let cur = period_for_date(today_str, data)?;
+    let earliest_iso = data
+        .entries
+        .iter()
+        .filter_map(|e| LocalDate::parse(&e.date).ok())
+        .chain(
+            data.periods
+                .iter()
+                .filter_map(|p| LocalDate::parse(&p.start).ok()),
+        )
+        .min()
+        .map(LocalDate::format_iso);
+
+    let mut bounds: Vec<PeriodBounds> = vec![cur.clone()];
+    if let Some(earliest) = earliest_iso
+        && earliest.as_str() < cur.start.as_str()
+    {
+        let mut cursor = cur.clone();
+        while bounds.len() < MAX_HISTORY_PAST_PERIODS && cursor.start.as_str() > earliest.as_str() {
+            let prev = shift_period(&cursor.id, -1, data)?;
+            bounds.push(prev.clone());
+            cursor = prev;
+        }
+    }
+
+    if include_future {
+        let mut fwd = cur;
+        for _ in 0..HISTORY_FUTURE_PERIODS {
+            let next = shift_period(&fwd.id, 1, data)?;
+            bounds.push(next.clone());
+            fwd = next;
+        }
+    }
+
+    bounds.sort_by(|a, b| b.start.cmp(&a.start));
+    let mut seen = HashSet::new();
+    let mut periods = Vec::new();
+    let mut total_occurrences = 0usize;
+
+    for b in bounds {
+        if !seen.insert(b.id.clone()) {
+            continue;
+        }
+        let mut entries = resolve_period_occurrences(data, &b, today_str);
+        if entries.is_empty() {
+            continue;
+        }
+        entries.sort_by(|a, b| b.date.cmp(&a.date).then_with(|| a.name.cmp(&b.name)));
+        let (income_minor, expense_minor) = period_real_income_expense(&entries);
+        let status = if b.end.as_str() < today_str {
+            PeriodStatus::Past
+        } else if b.start.as_str() > today_str {
+            PeriodStatus::Future
+        } else {
+            PeriodStatus::Current
+        };
+        total_occurrences += entries.len();
+        periods.push(HistoryPeriodGroup {
+            label: format_period_label(&b),
+            period_id: b.id,
+            start: b.start,
+            end: b.end,
+            status,
+            income_minor,
+            expense_minor,
+            net_minor: income_minor - expense_minor,
+            entries,
+        });
+    }
+
+    Ok(EntriesHistoryView {
+        periods,
+        total_occurrences,
+    })
+}

@@ -44,6 +44,7 @@ import type {
   Category,
   DashboardPayload,
   DataLocationInfo,
+  EntriesHistoryView,
   Entry,
   EntryKind,
   EntryPatch,
@@ -184,6 +185,19 @@ function KagenAppInner() {
   const [insights, setInsights] = useState<InsightsData | null>(null);
   const [savings, setSavings] = useState<SavingsSummaryView | null>(null);
   const [recurringRules, setRecurringRules] = useState<RecurringRuleView[]>([]);
+  const [historyIncludeFuture, setHistoryIncludeFuture] = useState(false);
+  const [historyState, setHistoryState] = useState<{
+    data: KagenData;
+    includeFuture: boolean;
+    view: EntriesHistoryView;
+  } | null>(null);
+  const historySeqRef = useRef(0);
+  const entriesHistory = historyState?.view ?? null;
+  const historyLoading =
+    Boolean(data && view === "entries" && entriesMode === "all_history") &&
+    (historyState === null ||
+      historyState.data !== data ||
+      historyState.includeFuture !== historyIncludeFuture);
   const [adjModalOpen, setAdjModalOpen] = useState(false);
   const [editingAdj, setEditingAdj] = useState<SavingsAdjustment | null>(null);
   const [adjInitialDate, setAdjInitialDate] = useState<string | null>(null);
@@ -282,6 +296,27 @@ function KagenAppInner() {
   useEffect(() => {
     modalOpenRef.current = modalOpen || adjModalOpen || tplModalOpen;
   }, [modalOpen, adjModalOpen, tplModalOpen]);
+
+  useEffect(() => {
+    if (!data || view !== "entries" || entriesMode !== "all_history") return;
+    const seq = ++historySeqRef.current;
+    const reqData = data;
+    const reqFuture = historyIncludeFuture;
+    kagenAdapter
+      .computeEntriesHistory(reqData, todayIso(), reqFuture)
+      .then((res) => {
+        if (seq !== historySeqRef.current) return;
+        setHistoryState({ data: reqData, includeFuture: reqFuture, view: res });
+      })
+      .catch((err) => {
+        if (seq !== historySeqRef.current) return;
+        notify({
+          tone: "error",
+          title: "Failed to Load History",
+          message: String(err),
+        });
+      });
+  }, [data, view, entriesMode, historyIncludeFuture, notify]);
 
   useEffect(() => {
     return () => {
@@ -1513,6 +1548,10 @@ function KagenAppInner() {
         mode={entriesMode}
         onChangeMode={setEntriesMode}
         recurringRules={recurringRules}
+        entriesHistory={entriesHistory}
+        historyLoading={historyLoading}
+        historyIncludeFuture={historyIncludeFuture}
+        onToggleHistoryIncludeFuture={setHistoryIncludeFuture}
         categories={data.categories}
         currency={data.settings.currency}
         wholeUnitsOnly={data.settings.wholeUnitsOnly}
@@ -1838,6 +1877,15 @@ function KagenAppInner() {
       ];
     }
     if (view === "entries") {
+      if (entriesMode === "all_history") {
+        return [
+          {
+            id: "sec-en-history",
+            label: "All History",
+            count: entriesHistory?.totalOccurrences,
+          },
+        ];
+      }
       if (entriesMode === "recurring_rules") {
         return [
           {
@@ -1899,7 +1947,7 @@ function KagenAppInner() {
       { id: "sec-set-backup", label: "Data & Backup" },
       { id: "sec-set-about", label: "About" },
     ];
-  }, [view, entriesMode, dashboard, insights, savings, recurringRules, data?.templates.length, data?.categories.length]);
+  }, [view, entriesMode, dashboard, insights, savings, recurringRules, entriesHistory, data?.templates.length, data?.categories.length]);
 
   const brandBarContent = (
     <div
@@ -2442,7 +2490,8 @@ function KagenAppInner() {
           activePeriodId={editingOcc?.periodId ?? dashboard.summary.periodId}
           activePeriodLabel={
             editingOcc && editingOcc.periodId !== dashboard.summary.periodId
-              ? editingOcc.periodId
+              ? (entriesHistory?.periods.find((p) => p.periodId === editingOcc.periodId)
+                  ?.label ?? editingOcc.periodId)
               : dashboard.summary.label
           }
           categories={data.categories}

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type {
   Category,
+  EntriesHistoryView,
   OccurrenceView,
   PeriodSummary,
   RecurringRuleView,
@@ -38,6 +39,7 @@ import {
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 import { isCheckingInflow, isSavingsKind } from "../savingsHelpers.ts";
 import { BalanceCurve } from "./BalanceCurve.tsx";
+import { EntriesHistoryPanel } from "./EntriesHistoryPanel.tsx";
 import { RecurringRulesPanel } from "./RecurringRulesPanel.tsx";
 import { StartingBalanceEditor } from "./StartingBalanceEditor.tsx";
 
@@ -46,6 +48,10 @@ interface Props {
   mode: EntriesMode;
   onChangeMode: (next: EntriesMode) => void;
   recurringRules: RecurringRuleView[];
+  entriesHistory: EntriesHistoryView | null;
+  historyLoading: boolean;
+  historyIncludeFuture: boolean;
+  onToggleHistoryIncludeFuture: (next: boolean) => void;
   categories: Category[];
   currency: string;
   wholeUnitsOnly?: boolean;
@@ -67,6 +73,10 @@ export function EntriesView({
   mode,
   onChangeMode,
   recurringRules,
+  entriesHistory,
+  historyLoading,
+  historyIncludeFuture,
+  onToggleHistoryIncludeFuture,
   categories,
   currency,
   wholeUnitsOnly = false,
@@ -370,6 +380,7 @@ export function EntriesView({
           {(
             [
               { id: "this_period", label: "This Period" },
+              { id: "all_history", label: "All History" },
               { id: "recurring_rules", label: "Recurring Rules", count: activeRuleCount },
             ] as const
           ).map((tab) => (
@@ -406,7 +417,19 @@ export function EntriesView({
         )}
       </div>
 
-      {mode === "recurring_rules" ? (
+      {mode === "all_history" ? (
+        <EntriesHistoryPanel
+          history={entriesHistory}
+          loading={historyLoading}
+          includeFuture={historyIncludeFuture}
+          onToggleIncludeFuture={onToggleHistoryIncludeFuture}
+          categories={categories}
+          currency={currency}
+          wholeUnitsOnly={wholeUnitsOnly}
+          onEditOccurrence={onEditOccurrence}
+          menuHandlers={menuHandlers}
+        />
+      ) : mode === "recurring_rules" ? (
         <RecurringRulesPanel
           rules={recurringRules}
           categories={categories}

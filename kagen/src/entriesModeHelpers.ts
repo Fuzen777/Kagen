@@ -1,7 +1,36 @@
-import type { Category, RecurringRuleView } from "./types.ts";
+import { filterEntries, type EntryFilterCriteria } from "./entryFilterHelpers.ts";
+import type {
+  Category,
+  HistoryPeriodGroup,
+  OccurrenceView,
+  RecurringRuleView,
+} from "./types.ts";
 
-export type EntriesMode = "this_period" | "recurring_rules";
+export type EntriesMode = "this_period" | "all_history" | "recurring_rules";
 export type RecurringRuleFilter = "all" | "monthly" | "non_monthly" | "instalment";
+
+export interface FilteredHistoryPeriod {
+  period: HistoryPeriodGroup;
+  entries: OccurrenceView[];
+}
+
+export function filterHistoryPeriods(
+  periods: readonly HistoryPeriodGroup[],
+  criteria: EntryFilterCriteria,
+): { periods: FilteredHistoryPeriod[]; totalMatches: number } {
+  const matched: FilteredHistoryPeriod[] = [];
+  let totalMatches = 0;
+
+  for (const period of periods) {
+    const entries = filterEntries(period.entries, criteria);
+    if (entries.length === 0) continue;
+    entries.sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
+    matched.push({ period, entries });
+    totalMatches += entries.length;
+  }
+
+  return { periods: matched, totalMatches };
+}
 
 export interface RecurringRuleFilterCriteria {
   filter: RecurringRuleFilter;

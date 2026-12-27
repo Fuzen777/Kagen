@@ -2510,4 +2510,112 @@ mod integration_tests {
         assert!(!old_sub.has_successor);
         assert_eq!(old_sub.anchor_occurrence.entry_id, "old-sub");
     }
+
+    #[test]
+    fn entries_history_groups_past_and_optional_future_newest_first() {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 1;
+
+        data.entries
+            .push(make_recurring("rent", "Rent", 80_000, "2026-01-05", 1));
+        data.entries.push(Entry {
+            id: "pay-1".into(),
+            series_id: "pay".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Income,
+            schedule: EntrySchedule::Recurring,
+            name: "Salary".into(),
+            subtitle: None,
+            category_id: "income".into(),
+            amount_minor: 200_000,
+            date: "2026-01-25".into(),
+            frequency_months: Some(1),
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            updated_at: 10,
+        });
+        data.entries.push(Entry {
+            id: "sav-1".into(),
+            series_id: "sav".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::SavingsDeposit,
+            schedule: EntrySchedule::OneTime,
+            name: "Emergency Fund".into(),
+            subtitle: None,
+            category_id: "savings".into(),
+            amount_minor: 30_000,
+            date: "2026-02-10".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            updated_at: 10,
+        });
+
+        // Skip rent in February and override amount in January.
+        set_entry_override(
+            &mut data,
+            "rent",
+            "2026-02-01",
+            OverridePatch {
+                skipped: Some(true),
+                name: None,
+                subtitle: None,
+                category_id: None,
+                amount_minor: None,
+                date: None,
+            },
+            20,
+        )
+        .unwrap();
+        set_entry_override(
+            &mut data,
+            "rent",
+            "2026-01-01",
+            OverridePatch {
+                skipped: None,
+                name: None,
+                subtitle: None,
+                category_id: None,
+                amount_minor: Some(Some(75_000)),
+                date: None,
+            },
+            20,
+        )
+        .unwrap();
+
+        let past_only =
+            crate::projections::compute_entries_history(&data, "2026-03-15", false).unwrap();
+        assert_eq!(
+            past_only
+                .periods
+                .iter()
+                .map(|p| p.period_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["2026-03-01", "2026-02-01", "2026-01-01"]
+        );
+        // February skips rent and excludes savings deposit from real income/expense.
+        let feb = &past_only.periods[1];
+        assert_eq!(feb.income_minor, 200_000);
+        assert_eq!(feb.expense_minor, 0);
+        assert_eq!(feb.net_minor, 200_000);
+        // January honors override 75_000.
+        let jan = &past_only.periods[2];
+        assert_eq!(jan.expense_minor, 75_000);
+        assert_eq!(jan.net_minor, 125_000);
+
+        let with_future =
+            crate::projections::compute_entries_history(&data, "2026-03-15", true).unwrap();
+        assert_eq!(with_future.periods.len(), 15);
+        assert_eq!(with_future.periods[0].period_id, "2027-03-01");
+        assert_eq!(
+            with_future.periods[0].status,
+            crate::projections::PeriodStatus::Future
+        );
+    }
 }

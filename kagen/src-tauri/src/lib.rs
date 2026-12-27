@@ -123,6 +123,7 @@ pub fn run() {
         store::compute_insights_view,
         store::compute_savings_view,
         store::compute_recurring_rules_view,
+        store::compute_entries_history_view,
         store::upsert_savings_adjustment,
         store::delete_savings_adjustment,
         store::upsert_entry,

@@ -359,6 +359,23 @@ export interface RecurringRuleView {
   anchorOccurrence: OccurrenceView;
 }
 
+export interface HistoryPeriodGroup {
+  periodId: string;
+  start: string;
+  end: string;
+  label: string;
+  status: PeriodStatus;
+  incomeMinor: number;
+  expenseMinor: number;
+  netMinor: number;
+  entries: OccurrenceView[];
+}
+
+export interface EntriesHistoryView {
+  periods: HistoryPeriodGroup[];
+  totalOccurrences: number;
+}
+
 export interface SpikeInfo {
   app_name: string;
   core_version: string;
