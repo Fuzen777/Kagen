@@ -335,6 +335,30 @@ export interface InsightsView {
   totalNetMinor: number;
 }
 
+export interface RecurringRuleView {
+  entryId: string;
+  seriesId: string;
+  seriesVersion: number;
+  kind: EntryKind;
+  schedule: EntrySchedule;
+  name: string;
+  subtitle?: string | null;
+  categoryId: string;
+  amountMinor: number;
+  baseDate: string;
+  frequencyMonths: number | null;
+  endDate: string | null;
+  totalMonths: number | null;
+  paidInstalments: number | null;
+  nextDueDate: string | null;
+  latestDate: string | null;
+  ended: boolean;
+  hasSuccessor: boolean;
+  hasCancelReminder: boolean;
+  cancelReminderDue: boolean;
+  anchorOccurrence: OccurrenceView;
+}
+
 export interface SpikeInfo {
   app_name: string;
   core_version: string;

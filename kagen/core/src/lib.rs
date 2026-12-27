@@ -2408,4 +2408,106 @@ mod integration_tests {
             vec!["2026-03-01"]
         );
     }
+
+    #[test]
+    fn recurring_rules_view_lists_active_non_monthly_instalments_and_hides_superseded_until_ended()
+    {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 1;
+
+        data.entries
+            .push(make_recurring("monthly", "Rent", 90_000, "2026-01-05", 1));
+        data.entries.push(make_recurring(
+            "annual",
+            "Car Insurance",
+            48_000,
+            "2025-09-20",
+            12,
+        ));
+        data.entries.push(Entry {
+            id: "inst-1".into(),
+            series_id: "inst".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::Instalment,
+            name: "Bike".into(),
+            subtitle: None,
+            category_id: "transport".into(),
+            amount_minor: 10_000,
+            date: "2026-01-12".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: Some(4),
+            cancel_reminder: None,
+            updated_at: 10,
+        });
+        // Split series: predecessor must be marked ended/has_successor.
+        data.entries.push(Entry {
+            id: "split-1".into(),
+            series_id: "split".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::Recurring,
+            name: "Internet".into(),
+            subtitle: None,
+            category_id: "utilities".into(),
+            amount_minor: 3_000,
+            date: "2025-11-10".into(),
+            frequency_months: Some(1),
+            end_date: Some("2026-02-28".into()),
+            total_months: None,
+            cancel_reminder: None,
+            updated_at: 10,
+        });
+        data.entries.push(Entry {
+            id: "split-2".into(),
+            series_id: "split".into(),
+            previous_entry_id: Some("split-1".into()),
+            series_version: 2,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::Recurring,
+            name: "Internet".into(),
+            subtitle: None,
+            category_id: "utilities".into(),
+            amount_minor: 3_500,
+            date: "2026-03-10".into(),
+            frequency_months: Some(1),
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            updated_at: 20,
+        });
+        // Past ended rule.
+        let mut ended_rule = make_recurring("old-sub", "Old Sub", 1_000, "2025-01-01", 1);
+        ended_rule.end_date = Some("2025-12-31".into());
+        data.entries.push(ended_rule);
+
+        let rules = crate::projections::compute_recurring_rules(&data, "2026-03-15").unwrap();
+        let active_ids: Vec<&str> = rules
+            .iter()
+            .filter(|r| !r.ended)
+            .map(|r| r.entry_id.as_str())
+            .collect();
+        // Sorted by next due date: Rent (Apr 5), Internet v2 (Apr 10), Bike (Apr 12), Car Insurance (Sep 20).
+        assert_eq!(active_ids, vec!["monthly", "split-2", "inst-1", "annual"]);
+
+        let bike = rules.iter().find(|r| r.entry_id == "inst-1").unwrap();
+        assert_eq!(bike.paid_instalments, Some(3));
+        assert_eq!(bike.total_months, Some(4));
+        assert_eq!(bike.next_due_date.as_deref(), Some("2026-04-12"));
+
+        let split_old = rules.iter().find(|r| r.entry_id == "split-1").unwrap();
+        assert!(split_old.ended);
+        assert!(split_old.has_successor);
+
+        let old_sub = rules.iter().find(|r| r.entry_id == "old-sub").unwrap();
+        assert!(old_sub.ended);
+        assert!(!old_sub.has_successor);
+        assert_eq!(old_sub.anchor_occurrence.entry_id, "old-sub");
+    }
 }

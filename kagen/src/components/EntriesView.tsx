@@ -12,8 +12,14 @@ import {
   SlidersHorizontal,
   TrendingUp,
 } from "lucide-react";
-import type { Category, OccurrenceView, PeriodSummary } from "../types.ts";
+import type {
+  Category,
+  OccurrenceView,
+  PeriodSummary,
+  RecurringRuleView,
+} from "../types.ts";
 import { balanceTone, exactMoneyTooltip, fmtMoney } from "../format.ts";
+import type { EntriesMode } from "../entriesModeHelpers.ts";
 import {
   areAllGroupsCollapsed,
   groupEntriesByCategory,
@@ -32,10 +38,14 @@ import {
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 import { isCheckingInflow, isSavingsKind } from "../savingsHelpers.ts";
 import { BalanceCurve } from "./BalanceCurve.tsx";
+import { RecurringRulesPanel } from "./RecurringRulesPanel.tsx";
 import { StartingBalanceEditor } from "./StartingBalanceEditor.tsx";
 
 interface Props {
   summary: PeriodSummary;
+  mode: EntriesMode;
+  onChangeMode: (next: EntriesMode) => void;
+  recurringRules: RecurringRuleView[];
   categories: Category[];
   currency: string;
   wholeUnitsOnly?: boolean;
@@ -54,6 +64,9 @@ interface Props {
 
 export function EntriesView({
   summary,
+  mode,
+  onChangeMode,
+  recurringRules,
   categories,
   currency,
   wholeUnitsOnly = false,
@@ -340,8 +353,71 @@ export function EntriesView({
     });
   };
 
+  const activeRuleCount = useMemo(
+    () => recurringRules.filter((r) => !r.ended).length,
+    [recurringRules],
+  );
+
   return (
     <div className="space-y-3">
+      {/* Shared Entries Mode Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          role="group"
+          aria-label="Entries View Mode"
+          className="inline-flex gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] p-0.5 text-xs"
+        >
+          {(
+            [
+              { id: "this_period", label: "This Period" },
+              { id: "recurring_rules", label: "Recurring Rules", count: activeRuleCount },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              aria-pressed={mode === tab.id}
+              onClick={() => onChangeMode(tab.id)}
+              className={`kg-focus inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3 font-medium ${
+                mode === tab.id
+                  ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
+                  : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+              }`}
+            >
+              <span>{tab.label}</span>
+              {"count" in tab && tab.count > 0 && (
+                <span className="rounded bg-[var(--kg-page)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-3)]">
+                  {tab.count}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        {mode !== "this_period" && (
+          <button
+            type="button"
+            onClick={onOpenAdd}
+            className="kg-focus hidden h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--kg-sig-fill)] px-3 text-xs font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] md:inline-flex"
+          >
+            <Plus size={14} />
+            <span>Add Entry</span>
+          </button>
+        )}
+      </div>
+
+      {mode === "recurring_rules" ? (
+        <RecurringRulesPanel
+          rules={recurringRules}
+          categories={categories}
+          currency={currency}
+          wholeUnitsOnly={wholeUnitsOnly}
+          onOpenAdd={onOpenAdd}
+          onEditOccurrence={onEditOccurrence}
+          menuHandlers={menuHandlers}
+        />
+      ) : (
+        <>
       {/* Compact Live Period Summary Strip */}
       <section
         id="sec-en-summary"
@@ -776,6 +852,8 @@ export function EntriesView({
         <div className="space-y-1.5">{filtered.map(renderRow)}</div>
       )}
       </div>
+        </>
+      )}
     </div>
   );
 }

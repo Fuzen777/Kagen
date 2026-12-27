@@ -9,7 +9,7 @@ use crate::periods::{
 use crate::reminders::{CancelReminderView, compute_reminders};
 use crate::savings::build_savings_timeline;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -772,4 +772,230 @@ pub fn compute_insights(
         total_net_minor,
         points,
     })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecurringRuleView {
+    pub entry_id: String,
+    pub series_id: String,
+    pub series_version: u32,
+    pub kind: EntryKind,
+    pub schedule: EntrySchedule,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    pub category_id: String,
+    pub amount_minor: i64,
+    pub base_date: String,
+    pub frequency_months: Option<u32>,
+    pub end_date: Option<String>,
+    pub total_months: Option<u32>,
+    pub paid_instalments: Option<u32>,
+    pub next_due_date: Option<String>,
+    pub latest_date: Option<String>,
+    pub ended: bool,
+    pub has_successor: bool,
+    pub has_cancel_reminder: bool,
+    pub cancel_reminder_due: bool,
+    pub anchor_occurrence: OccurrenceView,
+}
+
+/// Lists all recurring and instalment rules (active and ended) regardless of whether an
+/// occurrence falls inside the currently selected period.
+pub fn compute_recurring_rules(
+    data: &KagenData,
+    today_str: &str,
+) -> Result<Vec<RecurringRuleView>, String> {
+    let today = LocalDate::parse(today_str)?;
+    let overrides = override_map(data);
+    let reminder_map: HashMap<String, bool> = compute_reminders(data, today_str)?
+        .into_iter()
+        .map(|r| (r.entry_id, r.is_due))
+        .collect();
+    let superseded_ids: HashSet<&str> = data
+        .entries
+        .iter()
+        .filter_map(|e| e.previous_entry_id.as_deref())
+        .collect();
+
+    let mut rules = Vec::new();
+    for entry in &data.entries {
+        if entry.schedule != EntrySchedule::Recurring && entry.schedule != EntrySchedule::Instalment
+        {
+            continue;
+        }
+        let has_successor = superseded_ids.contains(entry.id.as_str());
+        let horizon = match entry.schedule {
+            EntrySchedule::Instalment => {
+                let total = entry.total_months.unwrap_or(1).max(1);
+                LocalDate::parse(&entry.date)
+                    .map(|a| a.add_months_clamped(total as i32))
+                    .unwrap_or(today)
+            }
+            EntrySchedule::Recurring => {
+                let freq = entry.frequency_months.unwrap_or(1).max(1) as i32;
+                let from_today = today.add_months_clamped(freq.max(24));
+                let from_anchor = LocalDate::parse(&entry.date)
+                    .map(|a| a.add_months_clamped(freq))
+                    .unwrap_or(today);
+                from_today.max(from_anchor)
+            }
+            EntrySchedule::OneTime => continue,
+        };
+
+        let raw_occs = expand_entry_occurrences(entry, data, horizon);
+        let next_raw = raw_occs
+            .iter()
+            .find(|o| {
+                o.date.as_str() >= today_str
+                    && !overrides
+                        .get(PeriodOverride::make_id(&entry.id, &o.period_id).as_str())
+                        .is_some_and(|ov| ov.skipped)
+            })
+            .or_else(|| raw_occs.iter().find(|o| o.date.as_str() >= today_str));
+        let latest_raw = raw_occs.last();
+        let ended = has_successor || next_raw.is_none();
+        let series_total_months = if entry.schedule == EntrySchedule::Instalment {
+            entry.total_months.map(|t| entry.instalment_offset + t)
+        } else {
+            None
+        };
+        let paid_instalments = if entry.schedule == EntrySchedule::Instalment {
+            Some(
+                entry.instalment_offset
+                    + raw_occs
+                        .iter()
+                        .filter(|o| o.date.as_str() <= today_str)
+                        .count() as u32,
+            )
+        } else {
+            None
+        };
+
+        let has_cancel_reminder = reminder_map.contains_key(&entry.id);
+        let cancel_reminder_due = reminder_map.get(&entry.id).copied().unwrap_or(false);
+
+        let anchor_occurrence = if let Some(raw) = next_raw.or(latest_raw) {
+            let ov_id = PeriodOverride::make_id(&entry.id, &raw.period_id);
+            let ov = overrides.get(ov_id.as_str()).copied();
+            let date = ov
+                .and_then(|o| o.date.clone())
+                .unwrap_or_else(|| raw.date.clone());
+            OccurrenceView {
+                entry_id: entry.id.clone(),
+                series_id: entry.series_id.clone(),
+                series_version: entry.series_version,
+                period_id: raw.period_id.clone(),
+                kind: entry.kind,
+                schedule: entry.schedule,
+                name: ov
+                    .and_then(|o| o.name.clone())
+                    .unwrap_or_else(|| entry.name.clone()),
+                subtitle: match ov.and_then(|o| o.subtitle.as_deref()) {
+                    Some(sub) => normalize_optional_text(Some(sub.to_string())),
+                    None => normalize_optional_text(entry.subtitle.clone()),
+                },
+                category_id: ov
+                    .and_then(|o| o.category_id.clone())
+                    .unwrap_or_else(|| entry.category_id.clone()),
+                amount_minor: ov
+                    .and_then(|o| o.amount_minor)
+                    .unwrap_or(entry.amount_minor),
+                projected: date.as_str() > today_str,
+                date,
+                base_date: entry.date.clone(),
+                frequency_months: entry.frequency_months,
+                instalment_index: raw.instalment_index,
+                total_months: series_total_months,
+                skipped: ov.is_some_and(|o| o.skipped),
+                overridden: ov.is_some(),
+                has_end_date: entry.end_date.is_some(),
+                has_cancel_reminder,
+                cancel_reminder_due,
+                savings_pool_negative: false,
+                final_period_id: if entry.schedule == EntrySchedule::Instalment {
+                    latest_raw.map(|l| l.period_id.clone())
+                } else {
+                    None
+                },
+            }
+        } else {
+            let fallback_period_id = period_for_date(&entry.date, data)
+                .or_else(|_| period_for_date(today_str, data))?
+                .id;
+            OccurrenceView {
+                entry_id: entry.id.clone(),
+                series_id: entry.series_id.clone(),
+                series_version: entry.series_version,
+                period_id: fallback_period_id,
+                kind: entry.kind,
+                schedule: entry.schedule,
+                name: entry.name.clone(),
+                subtitle: normalize_optional_text(entry.subtitle.clone()),
+                category_id: entry.category_id.clone(),
+                amount_minor: entry.amount_minor,
+                projected: entry.date.as_str() > today_str,
+                date: entry.date.clone(),
+                base_date: entry.date.clone(),
+                frequency_months: entry.frequency_months,
+                instalment_index: None,
+                total_months: series_total_months,
+                skipped: false,
+                overridden: false,
+                has_end_date: entry.end_date.is_some(),
+                has_cancel_reminder,
+                cancel_reminder_due,
+                savings_pool_negative: false,
+                final_period_id: None,
+            }
+        };
+
+        rules.push(RecurringRuleView {
+            entry_id: entry.id.clone(),
+            series_id: entry.series_id.clone(),
+            series_version: entry.series_version,
+            kind: entry.kind,
+            schedule: entry.schedule,
+            name: entry.name.clone(),
+            subtitle: normalize_optional_text(entry.subtitle.clone()),
+            category_id: entry.category_id.clone(),
+            amount_minor: entry.amount_minor,
+            base_date: entry.date.clone(),
+            frequency_months: entry.frequency_months,
+            end_date: entry.end_date.clone(),
+            total_months: series_total_months,
+            paid_instalments,
+            next_due_date: if ended {
+                None
+            } else {
+                next_raw.map(|o| o.date.clone())
+            },
+            latest_date: latest_raw.map(|o| o.date.clone()),
+            ended,
+            has_successor,
+            has_cancel_reminder,
+            cancel_reminder_due,
+            anchor_occurrence,
+        });
+    }
+
+    rules.sort_by(|a, b| {
+        a.ended.cmp(&b.ended).then_with(|| {
+            if !a.ended {
+                match (&a.next_due_date, &b.next_due_date) {
+                    (Some(da), Some(db)) => da.cmp(db).then_with(|| a.name.cmp(&b.name)),
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (None, None) => a.name.cmp(&b.name),
+                }
+            } else {
+                b.latest_date
+                    .cmp(&a.latest_date)
+                    .then_with(|| a.name.cmp(&b.name))
+            }
+        })
+    });
+
+    Ok(rules)
 }

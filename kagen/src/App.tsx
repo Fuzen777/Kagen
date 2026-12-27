@@ -52,6 +52,7 @@ import type {
   NudgePeriodMode,
   OccurrenceView,
   OverridePatch,
+  RecurringRuleView,
   ReminderOsStatus,
   SavingsAdjustment,
   SavingsSummaryView,
@@ -84,6 +85,7 @@ import { SavingsAdjustmentModal } from "./components/SavingsAdjustmentModal.tsx"
 import { InsightsView } from "./components/InsightsView.tsx";
 import { EntryModal } from "./components/EntryModal.tsx";
 import type { EditScope } from "./components/EntryModal.tsx";
+import type { EntriesMode } from "./entriesModeHelpers.ts";
 import {
   MODAL_RECOVERY_VERSION,
   clearModalRecoverySnapshot,
@@ -175,11 +177,13 @@ function KagenAppInner() {
   const [androidOfferOpen, setAndroidOfferOpen] = useState(false);
   const [data, setData] = useState<KagenData | null>(null);
   const [view, setView] = useState<ViewId>("overview");
+  const [entriesMode, setEntriesMode] = useState<EntriesMode>("this_period");
   const [entriesInitialCategory, setEntriesInitialCategory] = useState<string>("all");
   const [periodId, setPeriodId] = useState<string>(todayIso());
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
   const [insights, setInsights] = useState<InsightsData | null>(null);
   const [savings, setSavings] = useState<SavingsSummaryView | null>(null);
+  const [recurringRules, setRecurringRules] = useState<RecurringRuleView[]>([]);
   const [adjModalOpen, setAdjModalOpen] = useState(false);
   const [editingAdj, setEditingAdj] = useState<SavingsAdjustment | null>(null);
   const [adjInitialDate, setAdjInitialDate] = useState<string | null>(null);
@@ -428,16 +432,18 @@ function KagenAppInner() {
     ): Promise<DashboardPayload | null> => {
       const seq = ++projSeqRef.current;
       const today = todayIso();
-      const [dash, ins, sav] = await Promise.all([
+      const [dash, ins, sav, rules] = await Promise.all([
         kagenAdapter.computeDashboard(nextData, targetPeriodId, today),
         kagenAdapter.computeInsights(nextData, today),
         kagenAdapter.computeSavings(nextData, today),
+        kagenAdapter.computeRecurringRules(nextData, today),
       ]);
       if (seq !== projSeqRef.current) return null;
       periodIdRef.current = dash.summary.periodId;
       setDashboard(dash);
       setInsights(ins);
       setSavings(sav);
+      setRecurringRules(rules);
       setPeriodId(dash.summary.periodId);
       return dash;
     },
@@ -1441,6 +1447,7 @@ function KagenAppInner() {
   };
 
   const handleViewCategoryInEntries = useCallback((categoryId: string) => {
+    setEntriesMode("this_period");
     setEntriesInitialCategory(categoryId);
     setView("entries");
     setActiveChapterId(null);
@@ -1503,6 +1510,9 @@ function KagenAppInner() {
       <EntriesView
         key={`entries-${entriesInitialCategory}`}
         summary={dashboard.summary}
+        mode={entriesMode}
+        onChangeMode={setEntriesMode}
+        recurringRules={recurringRules}
         categories={data.categories}
         currency={data.settings.currency}
         wholeUnitsOnly={data.settings.wholeUnitsOnly}
@@ -1828,6 +1838,15 @@ function KagenAppInner() {
       ];
     }
     if (view === "entries") {
+      if (entriesMode === "recurring_rules") {
+        return [
+          {
+            id: "sec-en-rules",
+            label: "Recurring Rules",
+            count: recurringRules.filter((r) => !r.ended).length,
+          },
+        ];
+      }
       return [
         { id: "sec-en-search", label: "Search & Filters" },
         {
@@ -1880,7 +1899,7 @@ function KagenAppInner() {
       { id: "sec-set-backup", label: "Data & Backup" },
       { id: "sec-set-about", label: "About" },
     ];
-  }, [view, dashboard, insights, savings, data?.templates.length, data?.categories.length]);
+  }, [view, entriesMode, dashboard, insights, savings, recurringRules, data?.templates.length, data?.categories.length]);
 
   const brandBarContent = (
     <div
@@ -2237,7 +2256,9 @@ function KagenAppInner() {
         {/* Scrollable Content Pane */}
         <main ref={mainScrollRef} className="kg-scroll kg-safe-right min-w-0 flex-1 overflow-y-auto p-3 sm:p-5">
           <div className="mx-auto max-w-[960px] space-y-4">
-            {dashboard && (view === "overview" || view === "entries") && (
+            {dashboard &&
+              (view === "overview" ||
+                (view === "entries" && entriesMode === "this_period")) && (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <PeriodBar
                   label={dashboard.summary.label}
@@ -2274,7 +2295,10 @@ function KagenAppInner() {
               </div>
             )}
 
-            {nudgeOpen && dashboard && (view === "overview" || view === "entries") && (
+            {nudgeOpen &&
+              dashboard &&
+              (view === "overview" ||
+                (view === "entries" && entriesMode === "this_period")) && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 py-2.5 text-xs">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[var(--kg-text-2)]">New Start Date:</span>
@@ -2415,8 +2439,12 @@ function KagenAppInner() {
           defaultKind={defaultAddKind}
           currency={data.settings.currency}
           wholeUnitsOnly={data.settings.wholeUnitsOnly}
-          activePeriodId={dashboard.summary.periodId}
-          activePeriodLabel={dashboard.summary.label}
+          activePeriodId={editingOcc?.periodId ?? dashboard.summary.periodId}
+          activePeriodLabel={
+            editingOcc && editingOcc.periodId !== dashboard.summary.periodId
+              ? editingOcc.periodId
+              : dashboard.summary.label
+          }
           categories={data.categories}
           templates={data.templates}
           historyEntries={data.entries}

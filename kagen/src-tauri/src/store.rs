@@ -15,8 +15,8 @@ use kagen_core::periods::{
     shift_period, short_series_id, update_default_start_day_with_scope,
 };
 use kagen_core::projections::{
-    InsightsView, PeriodSummary, RadarView, compute_insights, compute_insights_for_ui_state,
-    compute_period_summary, compute_radar,
+    InsightsView, PeriodSummary, RadarView, RecurringRuleView, compute_insights,
+    compute_insights_for_ui_state, compute_period_summary, compute_radar, compute_recurring_rules,
 };
 use kagen_core::reminders::{
     SnoozeMode, dismiss_cancel_reminder as core_dismiss_cancel_reminder,
@@ -495,6 +495,14 @@ pub fn compute_savings_view(
     today_str: String,
 ) -> Result<SavingsSummaryView, String> {
     compute_savings(&data, &today_str)
+}
+
+#[tauri::command]
+pub fn compute_recurring_rules_view(
+    data: KagenData,
+    today_str: String,
+) -> Result<Vec<RecurringRuleView>, String> {
+    compute_recurring_rules(&data, &today_str)
 }
 
 #[tauri::command]

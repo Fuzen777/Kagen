@@ -13,6 +13,7 @@ import type {
   KagenData,
   NudgePeriodMode,
   OverridePatch,
+  RecurringRuleView,
   ReminderOsStatus,
   SavingsAdjustment,
   SavingsSummaryView,
@@ -112,6 +113,10 @@ export const kagenAdapter = {
 
   computeSavings(data: KagenData, todayStr: string): Promise<SavingsSummaryView> {
     return invoke<SavingsSummaryView>("compute_savings_view", { data, todayStr });
+  },
+
+  computeRecurringRules(data: KagenData, todayStr: string): Promise<RecurringRuleView[]> {
+    return invoke<RecurringRuleView[]>("compute_recurring_rules_view", { data, todayStr });
   },
 
   upsertSavingsAdjustment(adjustment: SavingsAdjustment): Promise<KagenData> {

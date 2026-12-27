@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-042",
+  "aliases": [],
+  "title": "All Active Recurring & Non-Monthly Rules View",
+  "description": "## Goal\n\nProvide a single place to see and manage every active recurring, instalment, and non-monthly rule (quarterly, annual, etc.), even in periods where the rule is not due.\n\n## Behavior\n\n- List all active recurring and non-monthly rules regardless of whether an occurrence falls in the currently selected period (replacing Budget App's Non-Monthly Plans section).\n- Show key metadata per rule: amount, frequency (e.g. Monthly / Every N mo), next due date, optional end date, cancel reminder status, and paused status (once Pause is implemented).\n- Support clicking or right-clicking any rule to edit forward, set/edit cancel reminders, pause/resume, or delete.\n\n## Out of Scope\n\n- Replacing Overview › Radar › Renewals (which remains a short lookahead widget).\n\n## Notes\n\nUI placement is intentionally open for `/koma-grill` alongside the related Cross-Period Search task. Candidate options:\n- Mode switcher inside Entries (`This Period` | `All History` | `Recurring Rules`)\n- Dedicated `Rules` / `Recurring` tab\n- Expanded view reachable from Overview › Radar or Settings",
+  "type": "feature",
+  "status": "done",
+  "priority": 5,
+  "labels": [
+    "design",
+    "agent-ready"
+  ],
+  "order": 10000.0,
+  "parent": null,
+  "blocked_by": [],
+  "related": [
+    "KAGE-041"
+  ],
+  "comments": [
+    {
+      "id": "d8e5b237-a9a5-471f-b8cd-d7e1c67390fc",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-27)\n\n1. **Shared Placement (with KAGE-041)**: Lives inside **Entries** via the top segmented mode switcher (`This Period` | `All History` | `Recurring Rules`), hiding `PeriodBar` while active.\n2. **Rule Scope & Organization**: Lists all active **Recurring** and **Instalment** rules by default regardless of whether an occurrence falls in the selected period, with filter chips (`All`, `Monthly`, `Non-Monthly`, `Instalments`) and an optional **Show Ended** toggle for ended/completed rules.\n3. **Metadata & Actions**: Each row displays category icon, title/subtitle, amount, frequency (`Monthly` / `Every N mo` or `X/Y` instalment progress), next due date, optional end date, cancel reminder status, and paused status (once `KAGE-043` is implemented). Clicking or right-clicking a row opens `EntryModal` / the shared context menu anchored on the rule's next upcoming occurrence (or latest occurrence if ended) so Edit Forward, cancel reminders, and deletion work seamlessly.\n\n**Current state**: `Overview › Radar › Renewals` only surfaces a capped count of multi-month renewals; there is no unified view listing all active recurring and instalment rules.\n\n**Assumed, not discussed**: Show only the latest active version of a split `series_id` in the default active list (ended predecessor versions appear only under **Show Ended** or inside `EntryModal › Rule History`). Sort active rules by next due date ascending by default.\n\n**Effort (`m`)**: New rules summary projection in `kagen-core` + adapter command + `Entries › Recurring Rules` UI with filter chips, Show Ended toggle, edit/context actions, and tests.",
+      "created_at": "2026-12-27T13:14:14Z",
+      "updated_at": "2026-12-27T13:14:14Z"
+    },
+    {
+      "id": "ee383d89-a4f2-4f94-bd33-0553af1b5c8a",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-27)\n\n- **Changes**: Added `RecurringRuleView` and `compute_recurring_rules` in `kagen-core` (`projections.rs` + unit test in `lib.rs`), exposed `compute_recurring_rules_view` via Tauri (`store.rs`, `src-tauri/src/lib.rs`, `adapter.ts`, `types.ts`), added `entriesModeHelpers.ts` (+ tests) and `RecurringRulesPanel.tsx`, and wired the shared **Entries** mode switcher (`This Period` | `Recurring Rules`) in `EntriesView.tsx` and `App.tsx` (hiding `PeriodBar` and `nudgeOpen` outside `This Period`, showing active rule counts, anchoring click/right-click actions to each rule's next/latest occurrence, and updating `EntryModal` period props). Updated `FEATURES.md`.\n- **Verification**: `cargo fmt --all`, `cargo update --workspace --offline`, and `Scripts\\Check.cmd` passed (fmt, clippy `-D warnings`, 12/12 `kagen_lib`, 53/53 `kagen_core`, `tsc -b`, `eslint --max-warnings 0`, 23/23 Vitest files / 98/98 tests).\n- **Decided autonomously**: Labeled superseded Edit Forward predecessor rules `Replaced` and past `end_date` rules `Ended` when **Show Ended** is enabled; kept active rule sorting ascending by `nextDueDate` and ended rules descending by `latestDate`.",
+      "created_at": "2026-12-27T14:58:51Z",
+      "updated_at": "2026-12-27T14:58:51Z"
+    }
+  ],
+  "effort": "m",
+  "template": "feature",
+  "changelog_entry": "**Recurring Rules View** - Added a Recurring Rules mode inside Entries listing all active monthly, non-monthly, and instalment rules with next due dates, filters, and a Show Ended toggle.",
+  "created_at": "2026-12-26T07:08:13Z",
+  "updated_at": "2026-12-27T14:58:51Z",
+  "closed_at": "2026-12-27T14:58:51Z"
+}
