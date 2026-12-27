@@ -1,6 +1,7 @@
 import type { InsightsPoint } from "../types.ts";
 import { fmtMoney } from "../format.ts";
-import { isTooltipOnLeft, useChartScrub } from "../chartScrub.ts";
+import { useChartScrub } from "../chartScrub.ts";
+import { ChartTooltip } from "./ChartTooltip.tsx";
 import { computeInsightsLabelIndices } from "../insightsHelpers.ts";
 
 interface Props {
@@ -16,7 +17,7 @@ export function InsightsChart({ points, currency, wholeUnitsOnly = false }: Prop
   const padTop = 18;
   const padBot = 28;
 
-  const { containerRef, activeIndex, svgProps } = useChartScrub({
+  const { containerRef, activeIndex, pointerMode, svgProps } = useChartScrub({
     pointCount: points.length,
     viewBoxWidth: width,
     padX,
@@ -112,10 +113,18 @@ export function InsightsChart({ points, currency, wholeUnitsOnly = false }: Prop
         })}
       </svg>
 
-      {active && (
-        <div
-          className="pointer-events-none absolute top-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 py-2 text-xs shadow-lg"
-          style={activeIndex !== null && isTooltipOnLeft(activeIndex, points.length) ? { left: "0.5rem" } : { right: "0.5rem" }}
+      {active && activeIndex !== null && (
+        <ChartTooltip
+          containerRef={containerRef}
+          activeIndex={activeIndex}
+          pointCount={points.length}
+          pointerMode={pointerMode}
+          pointSvgX={xOf(activeIndex)}
+          pointSvgY={Math.min(yOf(active.incomeMinor), yOf(active.expenseMinor))}
+          viewBoxWidth={width}
+          viewBoxHeight={height}
+          cornerTop="0.25rem"
+          className="px-3 py-2"
         >
           <div className="mb-1 font-semibold text-[var(--kg-text-1)]">{active.label}</div>
           <div className="flex justify-between gap-4 tabular-nums">
@@ -134,7 +143,7 @@ export function InsightsChart({ points, currency, wholeUnitsOnly = false }: Prop
               {fmtMoney(active.netMinor, currency, wholeUnitsOnly)}
             </span>
           </div>
-        </div>
+        </ChartTooltip>
       )}
     </div>
   );

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  computePointTooltipPosition,
+  isFollowPointerType,
   isTooltipOnLeft,
   resolveChartPointIndex,
   shouldLockHorizontalScrub,
@@ -73,5 +75,99 @@ describe("isTooltipOnLeft", () => {
     expect(isTooltipOnLeft(3, 5)).toBe(true);
     expect(isTooltipOnLeft(4, 5)).toBe(true);
     expect(isTooltipOnLeft(6, 12)).toBe(true);
+  });
+});
+
+describe("isFollowPointerType", () => {
+  it("returns true for mouse and pen, false for touch and unknown", () => {
+    expect(isFollowPointerType("mouse")).toBe(true);
+    expect(isFollowPointerType("pen")).toBe(true);
+    expect(isFollowPointerType("touch")).toBe(false);
+    expect(isFollowPointerType("")).toBe(false);
+  });
+});
+
+describe("computePointTooltipPosition", () => {
+  it("places tooltip 14 px right of a left-side point and centers vertically", () => {
+    const pos = computePointTooltipPosition({
+      pointSvgX: 100,
+      pointSvgY: 60,
+      viewBoxWidth: 400,
+      viewBoxHeight: 120,
+      containerWidth: 400,
+      containerHeight: 120,
+      tooltipWidth: 140,
+      tooltipHeight: 50,
+    });
+    expect(pos).toEqual({ left: 114, top: 35, flippedLeft: false });
+  });
+
+  it("flips tooltip left when right placement would overflow container", () => {
+    const pos = computePointTooltipPosition({
+      pointSvgX: 300,
+      pointSvgY: 60,
+      viewBoxWidth: 400,
+      viewBoxHeight: 120,
+      containerWidth: 400,
+      containerHeight: 120,
+      tooltipWidth: 140,
+      tooltipHeight: 50,
+    });
+    expect(pos).toEqual({ left: 146, top: 35, flippedLeft: true });
+  });
+
+  it("clamps left inside narrow containers where neither side fits", () => {
+    const pos = computePointTooltipPosition({
+      pointSvgX: 90,
+      pointSvgY: 60,
+      viewBoxWidth: 180,
+      viewBoxHeight: 120,
+      containerWidth: 180,
+      containerHeight: 120,
+      tooltipWidth: 160,
+      tooltipHeight: 50,
+    });
+    expect(pos).toEqual({ left: 6, top: 35, flippedLeft: true });
+  });
+
+  it("clamps top for top-edge, bottom-edge, and short compact charts", () => {
+    expect(
+      computePointTooltipPosition({
+        pointSvgX: 100,
+        pointSvgY: 4,
+        viewBoxWidth: 400,
+        viewBoxHeight: 120,
+        containerWidth: 400,
+        containerHeight: 120,
+        tooltipWidth: 140,
+        tooltipHeight: 50,
+      }).top,
+    ).toBe(4);
+
+    expect(
+      computePointTooltipPosition({
+        pointSvgX: 100,
+        pointSvgY: 116,
+        viewBoxWidth: 400,
+        viewBoxHeight: 120,
+        containerWidth: 400,
+        containerHeight: 120,
+        tooltipWidth: 140,
+        tooltipHeight: 50,
+      }).top,
+    ).toBe(66);
+
+    expect(
+      computePointTooltipPosition({
+        pointSvgX: 100,
+        pointSvgY: 60,
+        viewBoxWidth: 420,
+        viewBoxHeight: 84,
+        containerWidth: 420,
+        containerHeight: 84,
+        tooltipWidth: 140,
+        tooltipHeight: 76,
+      }).top,
+    ).toBe(4);
   });
 });

@@ -1,10 +1,58 @@
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 
+export type ChartPointerMode = "follow" | "corner";
+
 export interface ChartAxisMetrics {
   pointCount: number;
   viewBoxWidth: number;
   padX: number;
+}
+
+export interface PointTooltipPositionInput {
+  pointSvgX: number;
+  pointSvgY: number;
+  viewBoxWidth: number;
+  viewBoxHeight: number;
+  containerWidth: number;
+  containerHeight: number;
+  tooltipWidth: number;
+  tooltipHeight: number;
+  offsetX?: number;
+  edgePadX?: number;
+  edgePadY?: number;
+}
+
+export interface PointTooltipPosition {
+  left: number;
+  top: number;
+  flippedLeft: boolean;
+}
+
+export function isFollowPointerType(pointerType: string): boolean {
+  return pointerType === "mouse" || pointerType === "pen";
+}
+
+export function computePointTooltipPosition(
+  input: PointTooltipPositionInput,
+): PointTooltipPosition {
+  const offsetX = input.offsetX ?? 14;
+  const edgePadX = input.edgePadX ?? 6;
+  const edgePadY = input.edgePadY ?? 4;
+  const safeViewW = Math.max(input.viewBoxWidth, 1);
+  const safeViewH = Math.max(input.viewBoxHeight, 1);
+  const pointPxX = (input.pointSvgX / safeViewW) * input.containerWidth;
+  const pointPxY = (input.pointSvgY / safeViewH) * input.containerHeight;
+  const maxLeft = Math.max(edgePadX, input.containerWidth - input.tooltipWidth - edgePadX);
+  const maxTop = Math.max(edgePadY, input.containerHeight - input.tooltipHeight - edgePadY);
+  const preferRight =
+    pointPxX + offsetX + input.tooltipWidth <= input.containerWidth - edgePadX;
+  const rawLeft = preferRight
+    ? pointPxX + offsetX
+    : pointPxX - input.tooltipWidth - offsetX;
+  const left = Math.min(maxLeft, Math.max(edgePadX, rawLeft));
+  const top = Math.min(maxTop, Math.max(edgePadY, pointPxY - input.tooltipHeight / 2));
+  return { left, top, flippedLeft: !preferRight };
 }
 
 export function resolveChartPointIndex(
@@ -52,6 +100,7 @@ interface GestureState {
 export interface ChartScrubResult {
   containerRef: RefObject<HTMLDivElement | null>;
   activeIndex: number | null;
+  pointerMode: ChartPointerMode;
   svgProps: {
     onPointerDown: (e: ReactPointerEvent<SVGSVGElement>) => void;
     onPointerMove: (e: ReactPointerEvent<SVGSVGElement>) => void;
@@ -64,6 +113,7 @@ export interface ChartScrubResult {
 export function useChartScrub(metrics: ChartAxisMetrics): ChartScrubResult {
   const [rawActiveIndex, setRawActiveIndex] = useState<number | null>(null);
   const [isPinned, setIsPinned] = useState(false);
+  const [pointerMode, setPointerMode] = useState<ChartPointerMode>("follow");
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const gestureRef = useRef<GestureState>({
@@ -131,13 +181,16 @@ export function useChartScrub(metrics: ChartAxisMetrics): ChartScrubResult {
     } catch {
       // Ignore unsupported synthetic pointer capture calls.
     }
+    const follow = isFollowPointerType(e.pointerType);
     setRawActiveIndex(idx);
-    setIsPinned(e.pointerType !== "mouse");
+    setPointerMode(follow ? "follow" : "corner");
+    setIsPinned(!follow);
   };
 
   const onPointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
-    if (e.pointerType === "mouse") {
+    if (isFollowPointerType(e.pointerType)) {
       const idx = indexFromEvent(e);
+      setPointerMode("follow");
       setIsPinned(false);
       setRawActiveIndex(idx);
       return;
@@ -158,6 +211,7 @@ export function useChartScrub(metrics: ChartAxisMetrics): ChartScrubResult {
     }
     const idx = indexFromEvent(e);
     if (idx !== null) {
+      setPointerMode("corner");
       setRawActiveIndex(idx);
     }
   };
@@ -170,7 +224,7 @@ export function useChartScrub(metrics: ChartAxisMetrics): ChartScrubResult {
     const idx = indexFromEvent(e);
     gestureRef.current.pointerId = null;
 
-    if (e.pointerType === "mouse") {
+    if (isFollowPointerType(e.pointerType)) {
       const rect = e.currentTarget.getBoundingClientRect();
       if (
         e.clientX < rect.left ||
@@ -198,14 +252,18 @@ export function useChartScrub(metrics: ChartAxisMetrics): ChartScrubResult {
     const { lockedHorizontal, priorIndex } = gestureRef.current;
     gestureRef.current.pointerId = null;
 
-    if (e.pointerType !== "mouse" && !lockedHorizontal) {
+    if (!isFollowPointerType(e.pointerType) && !lockedHorizontal) {
       setRawActiveIndex(priorIndex);
       setIsPinned(priorIndex !== null);
     }
   };
 
   const onPointerLeave = (e: ReactPointerEvent<SVGSVGElement>) => {
-    if (e.pointerType === "mouse" && gestureRef.current.pointerId === null && !isPinned) {
+    if (
+      isFollowPointerType(e.pointerType) &&
+      gestureRef.current.pointerId === null &&
+      !isPinned
+    ) {
       setRawActiveIndex(null);
     }
   };
@@ -213,6 +271,7 @@ export function useChartScrub(metrics: ChartAxisMetrics): ChartScrubResult {
   return {
     containerRef,
     activeIndex,
+    pointerMode,
     svgProps: {
       onPointerDown,
       onPointerMove,

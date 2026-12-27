@@ -1,6 +1,7 @@
 import type { BalancePoint } from "../types.ts";
 import { fmtMoney } from "../format.ts";
-import { isTooltipOnLeft, useChartScrub } from "../chartScrub.ts";
+import { useChartScrub } from "../chartScrub.ts";
+import { ChartTooltip } from "./ChartTooltip.tsx";
 
 interface Props {
   points: BalancePoint[];
@@ -29,7 +30,7 @@ export function BalanceCurve({
   const padTop = compact ? 12 : 16;
   const padBot = compact ? 16 : 20;
 
-  const { containerRef, activeIndex, svgProps } = useChartScrub({
+  const { containerRef, activeIndex, pointerMode, svgProps } = useChartScrub({
     pointCount: points.length,
     viewBoxWidth: width,
     padX,
@@ -229,14 +230,17 @@ export function BalanceCurve({
         )}
       </svg>
 
-      {activePoint && (
-        <div
-          className="pointer-events-none absolute top-0 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 py-1.5 text-xs shadow-lg"
-          style={
-            activeIndex !== null && isTooltipOnLeft(activeIndex, points.length)
-              ? { left: "0.5rem" }
-              : { right: "0.5rem" }
-          }
+      {activePoint && activeIndex !== null && (
+        <ChartTooltip
+          containerRef={containerRef}
+          activeIndex={activeIndex}
+          pointCount={points.length}
+          pointerMode={pointerMode}
+          pointSvgX={xOf(activePoint.dayIndex)}
+          pointSvgY={yOf(activePoint.balanceMinor)}
+          viewBoxWidth={width}
+          viewBoxHeight={height}
+          cornerTop="0px"
         >
           <div className="text-[var(--kg-text-2)] tabular-nums">{activePoint.date}</div>
           <div
@@ -272,7 +276,7 @@ export function BalanceCurve({
                 </div>
               </div>
             )}
-        </div>
+        </ChartTooltip>
       )}
     </div>
   );

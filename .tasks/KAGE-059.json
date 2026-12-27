@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-059",
+  "aliases": [],
+  "title": "Chart Tooltips Follow Mouse Pointer on Desktop",
+  "description": "",
+  "type": "feature",
+  "status": "done",
+  "priority": 5,
+  "labels": [
+    "agent-ready",
+    "quick-win"
+  ],
+  "order": 1000.0,
+  "parent": "KAGE-058",
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "bec6484e-fb4d-4110-8de3-920c67af5781",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-27)\n\n1. **Desktop Tooltip Tracking (Fuzen-Design `kagen/chart-tooltip-follow`)**: Selected **Option C — Snap to Active Data Point (Dot X & Y)** with **Smooth Glide (70 ms)** enabled. On desktop pointer hover, anchor the tooltip beside the highlighted data dot (`+14 px` right, flipping left when it would overflow the right edge, vertically centered on the dot and clamped inside the chart container bounds; on dual-line `InsightsChart`, anchor vertically to the higher of the Income/Expense dots). Smoothly transition `left` and `top` over `70 ms ease-out` when moving between points (instant on initial hover entry and when `prefers-reduced-motion: reduce` is enabled).\n2. **PC vs Touch Branching**: Switch per interaction via live `pointerType` (`mouse` and `pen` follow the active data point; `touch` preserves `KAGE-058`'s opposite top-corner pinned tooltip and outside-tap dismissal).\n3. **Scope**: Apply uniformly across all three charts (`BalanceCurve` including compact Entries strip, `SavingsCurve`, and `InsightsChart`) via shared `chartScrub.ts` and a reusable `ChartTooltip` component.\n\n**Current state**: All three SVG charts (`BalanceCurve.tsx`, `SavingsCurve.tsx`, `InsightsChart.tsx`) share `useChartScrub` in `kagen/src/chartScrub.ts` and position their tooltips in the opposite top corner on both mouse and touch.\n\n**Assumed, not discussed**:\n- Treat `pen` identically to `mouse` for hover tracking and data-point following; keep `touch` pinned in the opposite corner.\n- Tighten task title to Title Case (`Chart Tooltips Follow Mouse Pointer on Desktop`).\n\n**Effort (`s`)**: Shared helper/hook update, reusable `ChartTooltip` component, three chart integrations, and unit tests.",
+      "created_at": "2026-12-27T15:31:31Z",
+      "updated_at": "2026-12-27T15:31:31Z"
+    },
+    {
+      "id": "f4cfa435-c818-4b77-b455-c1468d1bb5b6",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-27)\n\n- **Changes**: Added `ChartPointerMode`, `isFollowPointerType`, and `computePointTooltipPosition` to `kagen/src/chartScrub.ts` and exposed `pointerMode` from `useChartScrub` (`\"follow\"` for `mouse`/`pen`, `\"corner\"` for `touch`). Added reusable `kagen/src/components/ChartTooltip.tsx` that snaps desktop hover tooltips beside the active data dot (`+14 px` right, flipping left near the right edge, clamped inside container bounds) with a `70 ms ease-out` glide between points (disabled on initial hover entry, resize, and `prefers-reduced-motion: reduce`), while keeping `KAGE-058` opposite-corner pinning on touch. Wired `<ChartTooltip>` into `BalanceCurve.tsx` (Overview + Entries compact strip), `SavingsCurve.tsx`, and `InsightsChart.tsx` (anchoring vertically to the higher of the Income/Expense dots). Added 5 unit tests in `kagen/src/chartScrub.test.ts`, updated `FEATURES.md`, and bumped patch version to `0.3.19` across `package.json`, `package-lock.json`, `Cargo.toml`, and `Cargo.lock`.\n- **Verification**: `Scripts\\Check.cmd` exited `0` — `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, Rust unit tests (`kagen_lib` 12/12, `kagen_core` 55/55), `tsc -b`, `eslint . --max-warnings 0`, and Vitest (23/23 files, 104/104 tests including 15 in `chartScrub.test.ts`).\n- **Decided autonomously**: Added `w-max max-w-[calc(100%-0.75rem)]` on `ChartTooltip` to prevent right-edge shrink-wrap measurement collapse, added `ResizeObserver` repositioning with glide disabled during window resize, and suppressed glide on initial hover entry so the tooltip never flies in from `(0, 0)`.",
+      "created_at": "2026-12-27T15:33:42Z",
+      "updated_at": "2026-12-27T15:33:42Z"
+    }
+  ],
+  "effort": "s",
+  "template": "feature",
+  "subproject": "mobile-app",
+  "changelog_entry": "**Desktop Chart Tooltips Follow Data Points** - Hovering over the **Overview**, **Entries**, **Savings**, or **Insights** charts with a mouse or pen now smoothly snaps the tooltip beside the active data point, while touch scrubbing keeps the tooltip pinned in the opposite corner.",
+  "created_at": "2026-12-27T15:20:00Z",
+  "updated_at": "2026-12-27T15:33:42Z",
+  "closed_at": "2026-12-27T15:33:42Z"
+}

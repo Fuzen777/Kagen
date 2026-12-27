@@ -1,6 +1,7 @@
 import type { SavingsCurvePoint } from "../types.ts";
 import { fmtMoney } from "../format.ts";
-import { isTooltipOnLeft, useChartScrub } from "../chartScrub.ts";
+import { useChartScrub } from "../chartScrub.ts";
+import { ChartTooltip } from "./ChartTooltip.tsx";
 
 interface Props {
   points: SavingsCurvePoint[];
@@ -15,7 +16,7 @@ export function SavingsCurve({ points, currency, wholeUnitsOnly = false }: Props
   const padTop = 18;
   const padBot = 24;
 
-  const { containerRef, activeIndex, svgProps } = useChartScrub({
+  const { containerRef, activeIndex, pointerMode, svgProps } = useChartScrub({
     pointCount: points.length,
     viewBoxWidth: width,
     padX,
@@ -239,9 +240,16 @@ export function SavingsCurve({ points, currency, wholeUnitsOnly = false }: Props
       </svg>
 
       {activePoint && activeIndex !== null && (
-        <div
-          className="pointer-events-none absolute top-0 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 py-1.5 text-xs shadow-lg"
-          style={isTooltipOnLeft(activeIndex, points.length) ? { left: "0.5rem" } : { right: "0.5rem" }}
+        <ChartTooltip
+          containerRef={containerRef}
+          activeIndex={activeIndex}
+          pointCount={points.length}
+          pointerMode={pointerMode}
+          pointSvgX={xOf(activeIndex)}
+          pointSvgY={yOf(activePoint.balanceMinor)}
+          viewBoxWidth={width}
+          viewBoxHeight={height}
+          cornerTop="0px"
         >
           <div className="text-[var(--kg-text-2)] tabular-nums">
             {activePoint.date}
@@ -274,7 +282,7 @@ export function SavingsCurve({ points, currency, wholeUnitsOnly = false }: Props
                 </div>
               </div>
             )}
-        </div>
+        </ChartTooltip>
       )}
     </div>
   );
