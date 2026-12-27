@@ -16,8 +16,11 @@ describe("format helpers", () => {
     expect(inputToMinor("(10+5)*2")).toBe(3000);
     expect(inputToMinor("")).toBe(0);
     expect(minorToInput(9500)).toBe("95.00");
-    expect(minorToInput(1249, true)).toBe("12");
-    expect(minorToInput(1250, true)).toBe("13");
+    expect(minorToInput(1200, true)).toBe("12");
+    expect(minorToInput(0, true)).toBe("0");
+    expect(minorToInput(-1200, true)).toBe("-12");
+    expect(minorToInput(1249, true)).toBe("12.49");
+    expect(minorToInput(-1249, true)).toBe("-12.49");
   });
 
   it("rounds displayed amounts to nearest whole unit when wholeUnitsOnly is enabled", () => {

@@ -26,7 +26,7 @@ export function StartingBalanceEditor({
   onCancel,
 }: Props) {
   const [draft, setDraft] = useState(minorToInput(currentMinor, wholeUnitsOnly));
-  const evalRes = evaluateAmountExpression(draft, { wholeUnitsOnly });
+  const evalRes = evaluateAmountExpression(draft);
   const isInvalidDraft = draft.trim().length > 0 && !evalRes.ok;
   const parsedMinor = evalRes.ok && evalRes.minor !== null ? evalRes.minor : 0;
   const deltaMinor = parsedMinor - suggestedMinor;

@@ -84,7 +84,7 @@ export function SavingsAdjustmentModal({
     [savings, date, mode, editingAdjustment?.id],
   );
 
-  const evalRes = evaluateAmountExpression(amount, { wholeUnitsOnly });
+  const evalRes = evaluateAmountExpression(amount);
   const hasDraft = amount.trim().length > 0;
   const isValidExpr = hasDraft && evalRes.ok && evalRes.minor !== null;
   const parsedMinor = isValidExpr ? (evalRes.minor as number) : 0;

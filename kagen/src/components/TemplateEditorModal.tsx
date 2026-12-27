@@ -159,7 +159,7 @@ export function TemplateEditorModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedAmount = amount.trim();
-    const evalRes = evaluateAmountExpression(trimmedAmount, { wholeUnitsOnly });
+    const evalRes = evaluateAmountExpression(trimmedAmount);
     if (trimmedAmount && !evalRes.ok) {
       setError(
         evalRes.error === "Division by zero"

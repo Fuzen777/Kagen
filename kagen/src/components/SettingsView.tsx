@@ -654,10 +654,10 @@ export function SettingsView({
               <button
                 type="button"
                 onClick={() => {
-                  const evalRes = evaluateAmountExpression(overdraft, { wholeUnitsOnly });
+                  const evalRes = evaluateAmountExpression(overdraft);
                   if (overdraft.trim() && !evalRes.ok) return;
                   void onUpdateSettings({
-                    allowedOverdraftMinor: -Math.abs(inputToMinor(overdraft, wholeUnitsOnly)),
+                    allowedOverdraftMinor: -Math.abs(inputToMinor(overdraft)),
                   });
                 }}
                 className="kg-focus h-9 cursor-pointer rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 font-medium text-[var(--kg-text-1)] hover:border-[var(--kg-accent)]"
@@ -837,11 +837,11 @@ export function SettingsView({
             />
             <span className="space-y-0.5">
               <span className="block font-medium text-[var(--kg-text-1)]">
-                Hide Decimals
+                Round Displayed Amounts
               </span>
               <span className="block text-[var(--kg-text-3)]">
-                Displays amounts rounded to whole numbers and keeps inputs on whole
-                numbers. Exact cents stay preserved underneath.
+                Rounds displayed amounts to whole numbers across views. Inputs
+                still accept decimals, and exact cents stay saved underneath.
               </span>
             </span>
           </label>

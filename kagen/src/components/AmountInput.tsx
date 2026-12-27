@@ -68,7 +68,6 @@ export function AmountInput({
   const valueRef = useRef(value);
   const onChangeRef = useRef(onChange);
   const allowNegativeRef = useRef(allowNegative);
-  const wholeUnitsOnlyRef = useRef(wholeUnitsOnly);
 
   useEffect(() => {
     valueRef.current = value;
@@ -79,9 +78,6 @@ export function AmountInput({
   useEffect(() => {
     allowNegativeRef.current = allowNegative;
   }, [allowNegative]);
-  useEffect(() => {
-    wholeUnitsOnlyRef.current = wholeUnitsOnly;
-  }, [wholeUnitsOnly]);
 
   useEffect(() => {
     if (autoFocus && inputRef.current) {
@@ -116,7 +112,6 @@ export function AmountInput({
         shiftKey: event.shiftKey,
         ctrlKey: event.ctrlKey || event.metaKey,
         allowNegative: allowNegativeRef.current,
-        wholeUnitsOnly: wholeUnitsOnlyRef.current,
       });
 
       valueRef.current = res.value;
@@ -137,23 +132,17 @@ export function AmountInput({
     };
   }, [inputRef]);
 
-  const mathEval = evaluateAmountExpression(value, { wholeUnitsOnly });
+  const mathEval = evaluateAmountExpression(value);
 
   const resolveExpressionIfValid = () => {
-    const res = evaluateAmountExpression(valueRef.current, {
-      wholeUnitsOnly: wholeUnitsOnlyRef.current,
-    });
+    const res = evaluateAmountExpression(valueRef.current);
     if (
       res.isExpression &&
       res.ok &&
       res.minor !== null &&
       (allowNegativeRef.current || res.minor >= 0)
     ) {
-      const formatted = formatEvaluatedAmount(
-        res.minor,
-        valueRef.current,
-        wholeUnitsOnlyRef.current,
-      );
+      const formatted = formatEvaluatedAmount(res.minor, valueRef.current);
       valueRef.current = formatted;
       onChangeRef.current(formatted);
     }
@@ -163,10 +152,6 @@ export function AmountInput({
     if (event.key === "=") {
       event.preventDefault();
       resolveExpressionIfValid();
-      return;
-    }
-    if (wholeUnitsOnly && (event.key === "." || event.key === ",")) {
-      event.preventDefault();
       return;
     }
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
@@ -183,7 +168,6 @@ export function AmountInput({
       shiftKey: event.shiftKey,
       ctrlKey: event.ctrlKey || event.metaKey,
       allowNegative,
-      wholeUnitsOnly,
     });
 
     valueRef.current = res.value;
@@ -204,14 +188,12 @@ export function AmountInput({
         ref={inputRef}
         id={id}
         type="text"
-        inputMode={wholeUnitsOnly ? "numeric" : "decimal"}
+        inputMode="decimal"
         autoComplete="off"
         aria-label={ariaLabel}
         value={value}
         placeholder={placeholder ?? (wholeUnitsOnly ? "0" : "0.00")}
-        onChange={(e) =>
-          onChange(wholeUnitsOnly ? e.target.value.replace(/[.,]/g, "") : e.target.value)
-        }
+        onChange={(e) => onChange(e.target.value)}
         onBlur={resolveExpressionIfValid}
         onKeyDown={handleKeyDown}
         data-tooltip="Scroll or Up/Down to step · Supports math (+ − × ÷)"
@@ -231,7 +213,7 @@ export function AmountInput({
           {mathEval.ok && mathEval.minor !== null
             ? isInvalidNegative
               ? "Must be ≥ 0"
-              : `= ${fmtMoney(mathEval.minor, currency, wholeUnitsOnly)}`
+              : `= ${fmtMoney(mathEval.minor, currency, false)}`
             : mathEval.error === "Division by zero"
             ? "Invalid (÷ 0)"
             : "…"}

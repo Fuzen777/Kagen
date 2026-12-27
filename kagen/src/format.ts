@@ -160,15 +160,15 @@ export function exactMoneyTooltip(
 }
 
 export function minorToInput(minor: number, wholeUnitsOnly = false): string {
-  if (wholeUnitsOnly) {
-    const whole = Math.round(minor / 100);
+  if (wholeUnitsOnly && minor % 100 === 0) {
+    const whole = minor / 100;
     return whole === 0 ? "0" : String(whole);
   }
   return (minor / 100).toFixed(2);
 }
 
-export function inputToMinor(raw: string, wholeUnitsOnly = false): number {
-  const res = evaluateAmountExpression(raw, { wholeUnitsOnly });
+export function inputToMinor(raw: string): number {
+  const res = evaluateAmountExpression(raw);
   return res.ok && res.minor !== null ? res.minor : 0;
 }
 

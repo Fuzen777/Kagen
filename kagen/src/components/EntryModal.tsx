@@ -606,7 +606,7 @@ export function EntryModal({
     e.preventDefault();
     const trimmedName = name.trim();
     const normalizedSubtitle = subtitle.trim() || null;
-    const evalRes = evaluateAmountExpression(amount, { wholeUnitsOnly });
+    const evalRes = evaluateAmountExpression(amount);
     const amountMinor = evalRes.ok && evalRes.minor !== null ? evalRes.minor : 0;
 
     if (!trimmedName) {
@@ -1434,7 +1434,7 @@ export function EntryModal({
           {(!isRecurring || scope !== "all_details") &&
             kind === "savings_withdrawal" &&
             (() => {
-              const draftEval = evaluateAmountExpression(amount, { wholeUnitsOnly });
+              const draftEval = evaluateAmountExpression(amount);
               const draftMinor =
                 draftEval.ok && draftEval.minor !== null && draftEval.minor > 0
                   ? draftEval.minor
