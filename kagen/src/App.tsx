@@ -28,6 +28,7 @@ import {
 import { isTauriRuntime, kagenAdapter } from "./adapter.ts";
 import { deriveDriveSyncState, describeDriveSyncState } from "./syncState.ts";
 import { setActiveMoneyFormat, todayIso } from "./format.ts";
+import { setActiveCategoryTheme } from "./icons.tsx";
 import { computeInclusiveDaysLeft } from "./periodHelpers.ts";
 import {
   applyTheme,
@@ -201,8 +202,9 @@ function KagenAppInner() {
   const resolvedTheme = resolveTheme(themePref, systemDark);
   const currencyFormat = data?.settings.currencyFormat ?? "symbol_before";
   const numberFormat = data?.settings.numberFormat ?? "comma_dot";
-  // Keep global formatter synchronized before children render with updated settings.
+  // Keep global formatters synchronized before children render with updated settings.
   setActiveMoneyFormat({ currencyFormat, numberFormat });
+  setActiveCategoryTheme(resolvedTheme);
 
   useEffect(() => {
     saveThemePreference(themePref);

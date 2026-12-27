@@ -800,7 +800,7 @@ mod integration_tests {
         assert_eq!(parsed.color, None);
         assert_eq!(
             crate::model::resolve_category_color(&parsed).as_deref(),
-            Some("#4ade80")
+            Some("#6c9e24")
         );
 
         let mut local = KagenData::empty();
@@ -869,7 +869,7 @@ mod integration_tests {
             .iter()
             .find(|c| c.category_id == "groceries")
             .unwrap();
-        assert_eq!(housing.color.as_deref(), Some("#60a5fa"));
+        assert_eq!(housing.color.as_deref(), Some("#3b82f6"));
         assert_eq!(groceries.color, None);
     }
 

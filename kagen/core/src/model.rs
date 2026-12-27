@@ -384,19 +384,19 @@ impl KagenData {
 
 pub fn default_category_color(id: &str) -> Option<&'static str> {
     match id {
-        "income" => Some("#22c55e"),
-        "housing" => Some("#60a5fa"),
-        "utilities" => Some("#eab308"),
-        "subscriptions" => Some("#a78bfa"),
-        "groceries" => Some("#4ade80"),
-        "transport" => Some("#38bdf8"),
-        "dining" => Some("#fb923c"),
-        "health" => Some("#f43f5e"),
-        "games" => Some("#c084fc"),
-        "clothing" => Some("#f472b6"),
-        "gifts" => Some("#fb7185"),
-        "savings" => Some("#d97706"),
-        "other" => Some("#14b8a6"),
+        "income" => Some("#1da65a"),
+        "housing" => Some("#3b82f6"),
+        "utilities" => Some("#c97a16"),
+        "subscriptions" => Some("#8b6df0"),
+        "groceries" => Some("#6c9e24"),
+        "transport" => Some("#1e96d4"),
+        "dining" => Some("#e06526"),
+        "health" => Some("#e0457b"),
+        "games" => Some("#a855f7"),
+        "clothing" => Some("#d152a8"),
+        "gifts" => Some("#e04f4f"),
+        "savings" => Some("#b5891e"),
+        "other" => Some("#7a7a7a"),
         _ => None,
     }
 }

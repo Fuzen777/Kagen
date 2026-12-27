@@ -12,7 +12,11 @@ import type {
 import { balanceTone, exactMoneyTooltip, fmtMoney } from "../format.ts";
 import { computeBudgetUsage, groupRadarInstalments } from "../overviewHelpers.ts";
 import { formatReminderCountdown } from "../reminderHelpers.ts";
-import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
+import {
+  CategoryIcon,
+  normalizeCategoryColorForTheme,
+  resolveCategoryColor,
+} from "../icons.tsx";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 import { BalanceCurve } from "./BalanceCurve.tsx";
 import { StartingBalanceEditor } from "./StartingBalanceEditor.tsx";
@@ -613,6 +617,7 @@ export function OverviewView({
           ) : (
             <div className="space-y-3">
               {summary.categories.map((cat) => {
+                const barColor = normalizeCategoryColorForTheme(cat.color);
                 const barWidth = Math.max(4, Math.round((cat.amountMinor / maxCat) * 100));
                 const delta = cat.deltaPct;
                 const deltaLabel =
@@ -637,7 +642,7 @@ export function OverviewView({
                         <CategoryIcon
                           name={cat.icon}
                           size={15}
-                          color={cat.color}
+                          color={barColor}
                           className="shrink-0 text-[var(--kg-text-2)]"
                         />
                         <span
@@ -665,7 +670,7 @@ export function OverviewView({
                         className="h-full rounded-full"
                         style={{
                           width: `${barWidth}%`,
-                          backgroundColor: cat.color ?? "var(--kg-accent)",
+                          backgroundColor: barColor,
                         }}
                       />
                     </div>

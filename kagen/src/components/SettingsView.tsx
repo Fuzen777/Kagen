@@ -80,7 +80,11 @@ import {
   CATEGORY_ICON_OPTIONS,
   CategoryIcon,
   DEFAULT_CATEGORY_COLORS,
+  DEFAULT_NEUTRAL_CATEGORY_COLOR,
+  isCategoryColorCleared,
+  normalizeCategoryColorForTheme,
   resolveCategoryColor,
+  resolveRawCategoryColor,
 } from "../icons.tsx";
 import { describeDriveSyncState, type DriveSyncState } from "../syncState.ts";
 import { AmountInput } from "./AmountInput.tsx";
@@ -480,15 +484,26 @@ export function SettingsView({
       ? data.categories.find((c) => c.id === colorPickerState.target) ?? null
       : null;
 
-  const newCatDisplayColor =
-    previewColor?.target === "new" ? previewColor.hex : newCatColor || null;
-  const activeColorCurrent = colorPickerState
+  const newCatDisplayColor = normalizeCategoryColorForTheme(
+    previewColor?.target === "new" ? previewColor.hex : newCatColor || null,
+    resolvedTheme,
+  );
+  const activeColorRaw = colorPickerState
     ? colorPickerState.target === "new"
-      ? newCatDisplayColor
+      ? previewColor?.target === "new"
+        ? previewColor.hex
+        : newCatColor || null
       : previewColor?.target === colorPickerState.target
-      ? previewColor.hex
-      : resolveCategoryColor(activeColorCategory)
+        ? previewColor.hex
+        : resolveRawCategoryColor(activeColorCategory)
     : null;
+  const activeColorIsCleared = colorPickerState
+    ? previewColor?.target === colorPickerState.target
+      ? false
+      : colorPickerState.target === "new"
+        ? !newCatColor
+        : isCategoryColorCleared(activeColorCategory)
+    : false;
   const activeColorDefault =
     colorPickerState && colorPickerState.target !== "new" && activeColorCategory
       ? DEFAULT_CATEGORY_COLORS[activeColorCategory.id]
@@ -1073,8 +1088,8 @@ export function SettingsView({
               {data.categories.map((cat) => {
                 const displayColor =
                   previewColor?.target === cat.id
-                    ? previewColor.hex
-                    : resolveCategoryColor(cat);
+                    ? normalizeCategoryColorForTheme(previewColor.hex, resolvedTheme)
+                    : resolveCategoryColor(cat, resolvedTheme);
                 const refs = countCategoryReferences(cat.id, data);
                 const deletable = canDeleteCategory(cat, data.categories);
                 const deleteTooltip = formatCategoryDeleteTooltip(refs, fallbackCatName);
@@ -1151,10 +1166,10 @@ export function SettingsView({
         {colorPickerState && (
           <ColorPickerPopover
             anchor={colorPickerState.anchor}
-            value={activeColorCurrent ?? "#8f6b14"}
+            value={activeColorRaw ?? DEFAULT_NEUTRAL_CATEGORY_COLOR}
             presets={CATEGORY_COLOR_PRESETS}
             allowClear
-            isCleared={!activeColorCurrent}
+            isCleared={activeColorIsCleared}
             resetValue={activeColorDefault}
             onPreview={(hex) => setPreviewColor({ target: colorPickerState.target, hex })}
             onCommit={(hex) => {

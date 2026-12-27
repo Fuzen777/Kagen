@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-054",
+  "aliases": [],
+  "title": "Revise Category Color Swatches With Dual-Mode Normalization & Grey Default",
+  "description": "## Goal\n\nMore relevant swatches. Also normalize to prevent extreme colors that don’t work in both modes.\n\nIdentified gaps so far :\n- No grey\n- \"No color\" should default to grey\n\n## Behavior\n\n## Out of Scope\n",
+  "type": "feature",
+  "status": "done",
+  "priority": 5,
+  "labels": [
+    "design",
+    "agent-ready"
+  ],
+  "order": 22000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "ef975230-2021-4227-a8ba-f203d68a726a",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-27)\n\n1. **Balanced Midtone 16 Swatch Palette (Lab Option A)**: Replace `CATEGORY_COLOR_PRESETS` in `kagen/src/icons.tsx` (and rebalance default category colors in `icons.tsx` and `kagen-core` if mirrored) with 16 dual-mode-safe hues (>= 3.2:1 contrast on both Dark `#171717` and Light `#ffffff`), trimming neon/duplicate presets and adding neutral Grey + Warm Stone:\n   - Grey `#7a7a7a`, Stone `#8b7e74`, Red `#e04f4f`, Rose `#e0457b`, Pink `#d152a8`, Purple `#a855f7`, Violet `#8b6df0`, Indigo `#6875f5`, Blue `#3b82f6`, Sky `#1e96d4`, Teal `#149e90`, Emerald `#1da65a`, Olive `#6c9e24`, Gold `#b5891e`, Amber `#c97a16`, Orange `#e06526`.\n2. **Adaptive Per-Theme Normalization (Lab Option 2A)**: Store the exact hex picked/entered in Kagen data (no destructive mutation on save), and normalize extreme custom colors at render time based on the active resolved theme (clamping lightness into a legible dark-mode band ~`[0.52, 0.76]` vs light-mode band ~`[0.28, 0.46]` with max saturation ~`0.82`) so custom colors like `#ffffff`, `#111111`, or `#ffff00` stay readable on icons, swatches, and Category Breakdown bars in both modes.\n3. **\"No Color\" Defaults to Grey**: Map cleared `\"No Color\"` (`color: \"\"`) and uncolored categories (plus default `Other`) to neutral Grey (`#7a7a7a`) consistently across category icons, Settings swatches, and Overview Category Breakdown bars.\n\n**Current state**: `kagen/src/icons.tsx` defines 15 presets including bright pastels (`#4ade80`, `#eab308`, `#38bdf8`) with low Light-mode contrast and no Grey swatch; `resolveCategoryColor` returns `null` for `\"\"` with no custom-color lightness normalization.\n\n**Assumed, not discussed**: Rebalance `DEFAULT_CATEGORY_COLORS` (and Rust `default_categories` / `resolve_category_color` if applicable) to pull from the new 16-color palette (with `other` using Grey `#7a7a7a`), keep existing saved user custom hexes intact while applying adaptive display clamping, and add Vitest unit tests covering Grey fallback + dark/light extreme-color clamping.\n\n**Effort (`s`)**: Palette & default color update + pure theme-aware color normalization helper wired into `CategoryIcon` / `OverviewView` / `SettingsView` + Vitest tests.",
+      "created_at": "2026-12-27T14:12:21Z",
+      "updated_at": "2026-12-27T14:12:21Z"
+    },
+    {
+      "id": "92bcc415-7af1-47e3-872f-dedbeb588db3",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-27)\n\n- **Changes**: Replaced `CATEGORY_COLOR_PRESETS` and built-in default category colors across `kagen-core` (`model.rs`) and the frontend (`categoryColor.ts`, re-exported from `icons.tsx`) with the approved Balanced Midtone 16 palette (every swatch >= 3.0:1 contrast on both Dark `#171717` and Light `#ffffff`). Mapped cleared `\"\"` (**No Color**), uncolored categories, and default `Other` to neutral Grey (`#7a7a7a`). Added non-destructive render-time `normalizeCategoryColorForTheme` clamping extreme custom hex colors per active theme, synchronized via `setActiveCategoryTheme(resolvedTheme)` in `App.tsx`, and wired into `CategoryIcon` / `SettingsView` / `OverviewView` breakdown bars (preserving `isCleared` state in `ColorPickerPopover`). Updated `FEATURES.md` and unit tests (`lib.rs`, `icons.test.ts`).\n- **Verification**: `cargo update --workspace --offline` + `Scripts\\Check.cmd` passed (fmt, clippy `-D warnings`, 12/12 `kagen_lib`, 51/51 `kagen_core`, `tsc -b`, `eslint --max-warnings 0`, 20/20 Vitest files / 90/90 tests).\n- **Decided autonomously**: Kept Rust `resolve_category_color` returning `None` for explicit `Some(\"\")` so storage and sync preserve cleared state separately from default; added `contrastRatioHex`, `isCategoryColorCleared`, and `resolveRawCategoryColor` helpers in `kagen/src/categoryColor.ts`.",
+      "created_at": "2026-12-27T14:42:06Z",
+      "updated_at": "2026-12-27T14:42:06Z"
+    }
+  ],
+  "effort": "s",
+  "template": "feature",
+  "changelog_entry": "**Category Swatches & Adaptive Contrast** - Replaced category swatches with 16 dual-mode-safe hues, mapped No Color to neutral Grey, and normalized extreme custom colors per theme.",
+  "created_at": "2026-12-27T00:28:47Z",
+  "updated_at": "2026-12-27T14:42:06Z",
+  "closed_at": "2026-12-27T14:42:06Z"
+}
