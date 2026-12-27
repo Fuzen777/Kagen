@@ -141,9 +141,15 @@ jobs:
           if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
           New-Item -ItemType Directory -Path $stage | Out-Null
           Copy-Item -LiteralPath $exePath -Destination (Join-Path $stage "Kagen.exe")
+          $meta = [ordered]@{
+            schemaVersion = 1
+            installKind   = "portable"
+            dataLocation  = "local"
+            _note         = "Managed by Fuzen-Kit. Controls install metadata and data storage location."
+          }
           [System.IO.File]::WriteAllText(
-            (Join-Path $stage ".portable.txt"),
-            "This file marks this folder as a portable copy of Kagen. Keep it beside Kagen.exe.",
+            (Join-Path $stage ".meta.json"),
+            ($meta | ConvertTo-Json -Depth 3),
             [System.Text.UTF8Encoding]::new($false)
           )
           $zipPath = Join-Path $env:RUNNER_TEMP "Kagen-$version-portable.zip"
@@ -203,9 +209,15 @@ jobs:
           if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
           New-Item -ItemType Directory -Path $stage | Out-Null
           Copy-Item -LiteralPath "kagen/target/release/Kagen.exe" -Destination (Join-Path $stage "Kagen.exe")
+          $meta = [ordered]@{
+            schemaVersion = 1
+            installKind   = "portable"
+            dataLocation  = "local"
+            _note         = "Managed by Fuzen-Kit. Controls install metadata and data storage location."
+          }
           [System.IO.File]::WriteAllText(
-            (Join-Path $stage ".portable.txt"),
-            "This file marks this folder as a portable copy of Kagen. Keep it beside Kagen.exe.",
+            (Join-Path $stage ".meta.json"),
+            ($meta | ConvertTo-Json -Depth 3),
             [System.Text.UTF8Encoding]::new($false)
           )
           $zipPath = Join-Path $env:RUNNER_TEMP "Kagen-$version-portable.zip"

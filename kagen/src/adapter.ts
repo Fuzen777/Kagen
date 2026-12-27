@@ -5,6 +5,7 @@ import type {
   CancelReminder,
   Category,
   DashboardPayload,
+  DataLocationInfo,
   Entry,
   EntryPatch,
   InsightsView,
@@ -287,5 +288,17 @@ export const kagenAdapter = {
 
   sendTestReminderNotification(): Promise<string> {
     return invoke<string>("send_test_reminder_notification");
+  },
+
+  getDataLocationInfo(): Promise<DataLocationInfo | null> {
+    return invoke<DataLocationInfo | null>("get_data_location_info");
+  },
+
+  openDataFolder(): Promise<void> {
+    return invoke<void>("open_data_folder");
+  },
+
+  moveDataLocation(toLocal: boolean): Promise<void> {
+    return invoke<void>("move_data_location", { toLocal });
   },
 };

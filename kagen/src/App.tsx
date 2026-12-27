@@ -39,6 +39,7 @@ import type {
   CancelReminderView,
   Category,
   DashboardPayload,
+  DataLocationInfo,
   Entry,
   EntryPatch,
   InsightsView as InsightsData,
@@ -124,6 +125,8 @@ function KagenAppInner() {
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const [runtime, setRuntime] = useState<SpikeInfo | null>(null);
+  const [dataLocationInfo, setDataLocationInfo] = useState<DataLocationInfo | null>(null);
+  const [dataMoveError, setDataMoveError] = useState<string | null>(null);
   const allReleases = useMemo(() => loadKagenChangelog(), []);
   const [whatsNewAutoOpen, setWhatsNewAutoOpen] = useState<boolean>(readWhatsNewAutoOpen);
   const whatsNewAutoOpenRef = useRef(whatsNewAutoOpen);
@@ -316,10 +319,12 @@ function KagenAppInner() {
       kagenAdapter.getRuntimeInfo(),
       kagenAdapter.loadData(),
       kagenAdapter.getSyncMeta().catch(() => null),
+      kagenAdapter.getDataLocationInfo().catch(() => null),
     ])
-      .then(async ([info, local, meta]) => {
+      .then(async ([info, local, meta, locInfo]) => {
         if (!active) return;
         setRuntime(info);
+        if (locInfo) setDataLocationInfo(locInfo);
         if (meta) {
           setLastSyncedAtMs(meta.lastSyncedAtMs);
           setHasPendingSync(meta.hasPendingChanges);
@@ -936,9 +941,30 @@ function KagenAppInner() {
       onRestartToUpdate: () => void updater.apply(),
       onRetry: () => void updater.download(),
       onOpenReleasePage: () => void kagenAdapter.openExternal(`${KAGEN_REPO_URL}/releases`),
+      onSwitchToPortable: () => updater.switchToPortable(),
+      onRepairInstallation: () => updater.repairInstallation(),
       onChangeMode: (mode) => void updater.setMode(mode),
     };
   }, [isDesktop, updater]);
+
+  const handleMoveData = useCallback(async (toLocal: boolean) => {
+    setDataMoveError(null);
+    try {
+      await kagenAdapter.moveDataLocation(toLocal);
+    } catch (err) {
+      setDataMoveError(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
+
+  const handleOpenDataFolder = useCallback(() => {
+    void kagenAdapter.openDataFolder().catch((err) => {
+      notify({
+        tone: "error",
+        title: "Failed to Open Folder",
+        message: String(err),
+      });
+    });
+  }, [notify]);
 
   const hasUnseenUpdates = useMemo(() => {
     if (!isDesktop || !coreVersion) return false;
@@ -1268,6 +1294,16 @@ function KagenAppInner() {
           notify({ tone: "info", title: "Local Data Reset" });
         }}
         updater={aboutUpdaterProps}
+        dataLocation={
+          isDesktop && dataLocationInfo
+            ? {
+                info: dataLocationInfo,
+                error: dataMoveError,
+                onOpenFolder: handleOpenDataFolder,
+                onMoveData: handleMoveData,
+              }
+            : undefined
+        }
         whatsNew={
           isDesktop
             ? {

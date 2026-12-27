@@ -396,11 +396,6 @@ fn check_and_fire_due_windows_toasts(
     Ok(sent)
 }
 
-#[cfg(target_os = "windows")]
-fn default_windows_data_dir() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|appdata| PathBuf::from(appdata).join("com.fuzen.kagen"))
-}
-
 /// Runs headless reminder checks when invoked by Windows Task Scheduler (`--check-reminders`),
 /// returning `Some(exit_code)` so `main.rs` exits immediately without opening WebView2.
 #[cfg(target_os = "windows")]
@@ -421,7 +416,7 @@ pub fn maybe_run_headless_check() -> Option<i32> {
         }
     }
 
-    let Some(data_dir) = custom_dir.or_else(default_windows_data_dir) else {
+    let Some(data_dir) = custom_dir.or_else(crate::data_location::resolve_headless_data_dir) else {
         return Some(0);
     };
     let data_path = data_dir.join("kagen-data.json");

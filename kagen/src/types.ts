@@ -338,6 +338,14 @@ export interface SpikeInfo {
   token_expires_at_ms: number | null;
 }
 
+export interface DataLocationInfo {
+  installStatus: "installed" | "portable" | "orphanedInstall" | "other";
+  dataLocation: "local" | "appdata";
+  dataFolder: string;
+  otherDataFolder: string;
+  canUseLocalData: boolean;
+}
+
 export interface SyncMetaStatus {
   lastSyncedDataTs: number;
   lastSyncedAtMs: number | null;

@@ -19,6 +19,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import {
   ColorPickerPopover,
+  DataLocationRow,
   IconPickerPopover,
   WhatsNewAboutCard,
   type AboutUpdaterProps,
@@ -50,6 +51,7 @@ import {
 } from "../categoryHelpers.ts";
 import type {
   Category,
+  DataLocationInfo,
   KagenData,
   ReminderOsStatus,
   SettingsPatch,
@@ -106,6 +108,12 @@ interface Props {
   onImportBackup: (json: string) => Promise<void>;
   onResetAll: () => Promise<void>;
   updater?: AboutUpdaterProps;
+  dataLocation?: {
+    info: DataLocationInfo;
+    error: string | null;
+    onOpenFolder: () => void;
+    onMoveData: (toLocal: boolean) => Promise<void>;
+  };
   whatsNew?: {
     hasUnseen: boolean;
     autoOpen: boolean;
@@ -370,6 +378,7 @@ export function SettingsView({
   onImportBackup,
   onResetAll,
   updater,
+  dataLocation,
   whatsNew,
 }: Props) {
   const wholeUnitsOnly = data.settings.wholeUnitsOnly;
@@ -1187,7 +1196,7 @@ export function SettingsView({
 
       {/* About */}
       {whatsNew ? (
-        <section id="sec-set-about" className="scroll-mt-4">
+        <section id="sec-set-about" className="scroll-mt-4 space-y-3">
           <WhatsNewAboutCard
             appName="Kagen (加減)"
             appIcon={<img src="/icon.svg" alt="" className="h-10 w-10 rounded-lg" />}
@@ -1198,6 +1207,19 @@ export function SettingsView({
             onToggleAutoOpen={whatsNew.onToggleAutoOpen}
             updater={updater}
           />
+          {dataLocation && (
+            <DataLocationRow
+              state={{
+                dataLocation: dataLocation.info.dataLocation,
+                canUseLocalData: dataLocation.info.canUseLocalData,
+                dataFolder: dataLocation.info.dataFolder,
+                otherDataFolder: dataLocation.info.otherDataFolder,
+              }}
+              error={dataLocation.error}
+              onOpenFolder={dataLocation.onOpenFolder}
+              onMoveData={dataLocation.onMoveData}
+            />
+          )}
         </section>
       ) : (
         <section

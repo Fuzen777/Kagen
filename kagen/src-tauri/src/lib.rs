@@ -1,3 +1,4 @@
+mod data_location;
 mod oauth;
 mod reminders_os;
 mod store;
@@ -6,31 +7,54 @@ pub use reminders_os::maybe_run_headless_check;
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn prepare_desktop_startup() -> bool {
-    use std::path::PathBuf;
+    use fuzen_launch::{
+        DataMoveOptions, DataMoveRequest, DeelevateOptions, DeelevateOutcome,
+        move_data_for_restart, try_deelevate_current_process,
+    };
     use tauri_plugin_fuzen_updater::{
-        CopyKind, DEFAULT_PORTABLE_MARKER, PortableSwapConfig, apply_staged_on_startup,
-        cleanup_stale_files, detect_copy_kind, handle_startup_args,
+        DEFAULT_PORTABLE_MARKER, PortableSwapConfig, apply_staged_on_startup, cleanup_stale_files,
+        detect_copy_kind, handle_startup_args,
     };
 
-    handle_startup_args();
+    let deelevate_options = DeelevateOptions::new().with_opt_out_flag("--check-reminders");
+    if matches!(
+        try_deelevate_current_process(&deelevate_options),
+        DeelevateOutcome::Relaunched
+    ) {
+        return true;
+    }
+
+    let raw_args: Vec<String> = std::env::args().skip(1).collect();
     let Ok(exe_path) = std::env::current_exe() else {
         return false;
     };
     let Some(app_root) = exe_path.parent() else {
         return false;
     };
-    let copy_kind = detect_copy_kind(app_root, &[DEFAULT_PORTABLE_MARKER.to_string()]);
-    let updates_dir = if copy_kind == CopyKind::Portable {
-        app_root.join("data").join("updates")
+
+    if !cfg!(debug_assertions) {
+        let roaming_dir = data_location::real_roaming_app_data_dir();
+        let _ = data_location::migrate_kagen_legacy_marker(app_root, &roaming_dir);
+        if let Some(move_request) = DataMoveRequest::parse_args(&raw_args) {
+            let _ = move_data_for_restart(
+                app_root,
+                &roaming_dir,
+                move_request,
+                &DataMoveOptions::default(),
+            );
+        }
+    }
+
+    handle_startup_args();
+
+    let updates_dir = if cfg!(debug_assertions) {
+        data_location::real_roaming_app_data_dir().join("updates")
     } else {
-        std::env::var_os("APPDATA")
-            .map(|appdata| {
-                PathBuf::from(appdata)
-                    .join("com.fuzen.kagen")
-                    .join("updates")
-            })
-            .unwrap_or_else(|| app_root.join("updates"))
+        data_location::resolve_desktop_location()
+            .map(|resolved| resolved.data_dir.join("updates"))
+            .unwrap_or_else(|| data_location::real_roaming_app_data_dir().join("updates"))
     };
+    let copy_kind = detect_copy_kind(app_root, &[DEFAULT_PORTABLE_MARKER.to_string()]);
     let exe_name = exe_path
         .file_name()
         .and_then(|name| name.to_str())
@@ -84,52 +108,59 @@ pub fn run() {
             });
     }
 
-    builder
-        .invoke_handler(tauri::generate_handler![
-            oauth::get_spike_info,
-            oauth::start_desktop_oauth,
-            oauth::prepare_android_oauth,
-            oauth::complete_android_oauth,
-            oauth::refresh_google_token,
-            oauth::list_drive_appdata_readonly,
-            oauth::clear_local_session,
-            store::load_kagen_data,
-            store::save_kagen_data,
-            store::compute_dashboard,
-            store::compute_insights_view,
-            store::compute_savings_view,
-            store::upsert_savings_adjustment,
-            store::delete_savings_adjustment,
-            store::upsert_entry,
-            store::delete_entry,
-            store::delete_series,
-            store::apply_entry_override,
-            store::remove_entry_override,
-            store::apply_edit_forward,
-            store::apply_series_details,
-            store::apply_default_start_day,
-            store::apply_nudge_period_start,
-            store::apply_period_starting_balance,
-            store::upsert_category,
-            store::reorder_categories,
-            store::delete_category,
-            store::upsert_template,
-            store::delete_template,
-            store::save_settings_patch,
-            store::save_ui_state_patch,
-            store::get_sync_meta,
-            store::sync_drive_data,
-            store::export_backup_json,
-            store::import_backup_json,
-            store::reset_all_data,
-            store::set_cancel_reminder,
-            store::mark_subscription_cancelled,
-            store::snooze_cancel_reminder,
-            store::dismiss_cancel_reminder,
-            reminders_os::sync_reminder_notifications,
-            reminders_os::get_reminder_notification_status,
-            reminders_os::send_test_reminder_notification,
-        ])
-        .run(tauri::generate_context!())
-        .expect("error while running Kagen");
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        oauth::get_spike_info,
+        oauth::start_desktop_oauth,
+        oauth::prepare_android_oauth,
+        oauth::complete_android_oauth,
+        oauth::refresh_google_token,
+        oauth::list_drive_appdata_readonly,
+        oauth::clear_local_session,
+        store::load_kagen_data,
+        store::save_kagen_data,
+        store::compute_dashboard,
+        store::compute_insights_view,
+        store::compute_savings_view,
+        store::upsert_savings_adjustment,
+        store::delete_savings_adjustment,
+        store::upsert_entry,
+        store::delete_entry,
+        store::delete_series,
+        store::apply_entry_override,
+        store::remove_entry_override,
+        store::apply_edit_forward,
+        store::apply_series_details,
+        store::apply_default_start_day,
+        store::apply_nudge_period_start,
+        store::apply_period_starting_balance,
+        store::upsert_category,
+        store::reorder_categories,
+        store::delete_category,
+        store::upsert_template,
+        store::delete_template,
+        store::save_settings_patch,
+        store::save_ui_state_patch,
+        store::get_sync_meta,
+        store::sync_drive_data,
+        store::export_backup_json,
+        store::import_backup_json,
+        store::reset_all_data,
+        store::set_cancel_reminder,
+        store::mark_subscription_cancelled,
+        store::snooze_cancel_reminder,
+        store::dismiss_cancel_reminder,
+        reminders_os::sync_reminder_notifications,
+        reminders_os::get_reminder_notification_status,
+        reminders_os::send_test_reminder_notification,
+        data_location::get_data_location_info,
+        data_location::open_data_folder,
+        data_location::move_data_location,
+    ]);
+
+    #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unused_mut))]
+    let mut context = tauri::generate_context!();
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    data_location::configure_portable_if_marked(&mut context);
+
+    builder.run(context).expect("error while running Kagen");
 }
