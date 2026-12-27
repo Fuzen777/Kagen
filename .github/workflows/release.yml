@@ -382,8 +382,14 @@ jobs:
           COMPILE_SDK="$(grep -Eo 'compileSdk\s*=\s*[0-9]+' kagen/src-tauri/gen/android/app/build.gradle.kts | grep -Eo '[0-9]+' | head -n 1)"
           if [ -n "$COMPILE_SDK" ]; then
             echo "Ensuring Android SDK platform $COMPILE_SDK and build-tools..."
-            if [ ! -d "$SDK_ROOT/platforms/android-$COMPILE_SDK" ]; then
-              "$SDKMANAGER" "platforms;android-$COMPILE_SDK"
+            if [ ! -d "$SDK_ROOT/platforms/android-$COMPILE_SDK" ] && [ ! -d "$SDK_ROOT/platforms/android-$COMPILE_SDK.0" ]; then
+              PLATFORM_PKG="$("$SDKMANAGER" --list | awk -v sdk="$COMPILE_SDK" '$1 == "platforms;android-" sdk || $1 == "platforms;android-" sdk ".0" {print $1}' | sort -uV | tail -n 1)"
+              if [ -z "$PLATFORM_PKG" ]; then
+                echo "Could not find Android SDK platform package for API $COMPILE_SDK in sdkmanager" >&2
+                exit 1
+              fi
+              echo "Installing $PLATFORM_PKG..."
+              "$SDKMANAGER" "$PLATFORM_PKG"
             fi
             if [ ! -x "$SDK_ROOT/build-tools/$COMPILE_SDK.0.0/apksigner" ] || [ ! -x "$SDK_ROOT/build-tools/$COMPILE_SDK.0.0/zipalign" ]; then
               "$SDKMANAGER" "build-tools;$COMPILE_SDK.0.0" || true
