@@ -28,6 +28,7 @@ import {
 import { isTauriRuntime, kagenAdapter } from "./adapter.ts";
 import { deriveDriveSyncState, describeDriveSyncState } from "./syncState.ts";
 import { setActiveMoneyFormat, todayIso } from "./format.ts";
+import { computeInclusiveDaysLeft } from "./periodHelpers.ts";
 import {
   applyTheme,
   getSystemDark,
@@ -1914,6 +1915,11 @@ function KagenAppInner() {
                 <PeriodBar
                   label={dashboard.summary.label}
                   status={dashboard.summary.status}
+                  daysLeft={
+                    dashboard.summary.status === "current"
+                      ? computeInclusiveDaysLeft(todayIso(), dashboard.summary.end)
+                      : null
+                  }
                   onPrev={() => {
                     if (data) void refreshProjections(data, dashboard.prevPeriodId);
                   }}

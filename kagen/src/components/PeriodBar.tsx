@@ -1,9 +1,11 @@
 import { ChevronLeft, ChevronRight, CalendarClock } from "lucide-react";
+import { formatDaysLeftLabel } from "../periodHelpers.ts";
 import type { PeriodStatus } from "../types.ts";
 
 interface Props {
   label: string;
   status: PeriodStatus;
+  daysLeft?: number | null;
   onPrev: () => void;
   onNext: () => void;
   onJumpToday: () => void;
@@ -19,6 +21,7 @@ const STATUS_LABEL: Record<PeriodStatus, string> = {
 export function PeriodBar({
   label,
   status,
+  daysLeft = null,
   onPrev,
   onNext,
   onJumpToday,
@@ -45,6 +48,12 @@ export function PeriodBar({
         >
           {label}{" "}
           <span className="text-[var(--kg-text-3)]">· {STATUS_LABEL[status]}</span>
+          {status === "current" && daysLeft !== null && daysLeft >= 1 && (
+            <span className="tabular-nums text-[var(--kg-text-3)]">
+              {" "}
+              · {formatDaysLeftLabel(daysLeft)}
+            </span>
+          )}
         </button>
 
         <button
