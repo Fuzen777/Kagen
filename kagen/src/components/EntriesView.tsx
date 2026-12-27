@@ -41,6 +41,7 @@ interface Props {
   wholeUnitsOnly?: boolean;
   groupByCategory: boolean;
   sortMode: string;
+  initialCategoryFilter?: string;
   onToggleGroup: (next: boolean) => void;
   onChangeSort: (next: string) => void;
   onSaveStartingBalance: (minor: number) => void;
@@ -58,6 +59,7 @@ export function EntriesView({
   wholeUnitsOnly = false,
   groupByCategory,
   sortMode,
+  initialCategoryFilter = "all",
   onToggleGroup,
   onChangeSort,
   onSaveStartingBalance,
@@ -71,7 +73,7 @@ export function EntriesView({
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<EntryTypeFilter>("all");
   const [scheduleFilter, setScheduleFilter] = useState<EntryScheduleFilter>("all");
-  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState(initialCategoryFilter);
   const [editingAdjustment, setEditingAdjustment] = useState(false);
   const [collapsedCats, setCollapsedCats] = useState<Set<string>>(() =>
     readCollapsedCategories(),
@@ -97,7 +99,8 @@ export function EntriesView({
   };
 
   const hasCombinedFilter = typeFilter !== "all" && scheduleFilter !== "all";
-  const hasChipFilter = typeFilter !== "all" || scheduleFilter !== "all";
+  const hasAnyFilter =
+    typeFilter !== "all" || scheduleFilter !== "all" || categoryFilter !== "all";
 
   const showAdjustmentRow =
     summary.startingBalanceOverridden &&
@@ -594,12 +597,13 @@ export function EntriesView({
               Combined Filter Active
             </span>
           )}
-          {hasChipFilter && (
+          {hasAnyFilter && (
             <button
               type="button"
               onClick={() => {
                 setTypeFilter("all");
                 setScheduleFilter("all");
+                setCategoryFilter("all");
               }}
               className="kg-focus h-7 cursor-pointer rounded-md px-2 text-[11px] font-medium text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
             >

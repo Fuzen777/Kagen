@@ -175,6 +175,7 @@ function KagenAppInner() {
   const [androidOfferOpen, setAndroidOfferOpen] = useState(false);
   const [data, setData] = useState<KagenData | null>(null);
   const [view, setView] = useState<ViewId>("overview");
+  const [entriesInitialCategory, setEntriesInitialCategory] = useState<string>("all");
   const [periodId, setPeriodId] = useState<string>(todayIso());
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
   const [insights, setInsights] = useState<InsightsData | null>(null);
@@ -1434,9 +1435,20 @@ function KagenAppInner() {
       });
       return;
     }
+    setEntriesInitialCategory("all");
     setView(nextView);
     setActiveChapterId(null);
   };
+
+  const handleViewCategoryInEntries = useCallback((categoryId: string) => {
+    setEntriesInitialCategory(categoryId);
+    setView("entries");
+    setActiveChapterId(null);
+    mainScrollRef.current?.scrollTo({
+      top: 0,
+      behavior: readReducedMotion() ? "auto" : "smooth",
+    });
+  }, []);
 
   const mainContent =
     !data || !runtime || !dashboard ? (
@@ -1479,6 +1491,7 @@ function KagenAppInner() {
         }}
         onOpenAdd={openAdd}
         onOpenSavings={() => navigateToView("savings")}
+        onViewCategoryInEntries={handleViewCategoryInEntries}
         onEditOccurrence={(occ) => openEdit(occ)}
         onMarkReminderCancelled={(rem) => void handleMarkReminderCancelled(rem)}
         onSnoozeReminder={(rem, mode) => void handleSnoozeReminder(rem, mode)}
@@ -1488,12 +1501,14 @@ function KagenAppInner() {
       />
     ) : view === "entries" ? (
       <EntriesView
+        key={`entries-${entriesInitialCategory}`}
         summary={dashboard.summary}
         categories={data.categories}
         currency={data.settings.currency}
         wholeUnitsOnly={data.settings.wholeUnitsOnly}
         groupByCategory={data.uiState.entriesGroupByCategory}
         sortMode={data.uiState.entriesSort}
+        initialCategoryFilter={entriesInitialCategory}
         onToggleGroup={async (group) => {
           const next = await kagenAdapter.saveUiStatePatch({ entriesGroupByCategory: group });
           await commitData(next);

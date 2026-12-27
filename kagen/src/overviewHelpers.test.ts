@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { computeBudgetUsage, groupRadarInstalments } from "./overviewHelpers.ts";
+import {
+  computeBudgetUsage,
+  groupCategoryExpenses,
+  groupRadarInstalments,
+} from "./overviewHelpers.ts";
 import type { OccurrenceView } from "./types.ts";
 
 function makeInstalment(overrides: Partial<OccurrenceView> = {}): OccurrenceView {
@@ -198,5 +202,77 @@ describe("groupRadarInstalments", () => {
     expect(grouped.ongoing).toHaveLength(1);
     expect(grouped.endingThisPeriodFreedMinor).toBe(0);
     expect(grouped.endingNextPeriodFreedMinor).toBe(0);
+  });
+});
+
+describe("groupCategoryExpenses", () => {
+  it("groups repeated titles case-insensitively across subtitles and excludes skipped/non-expense", () => {
+    const entries: OccurrenceView[] = [
+      makeInstalment({
+        entryId: "g1",
+        schedule: "one_time",
+        categoryId: "groceries",
+        name: "Carrefour",
+        subtitle: "Express",
+        amountMinor: 1_500,
+        date: "2026-03-04",
+      }),
+      makeInstalment({
+        entryId: "g2",
+        schedule: "one_time",
+        categoryId: "groceries",
+        name: "carrefour",
+        subtitle: "Hyper",
+        amountMinor: 6_000,
+        date: "2026-03-12",
+      }),
+      makeInstalment({
+        entryId: "g3",
+        schedule: "one_time",
+        categoryId: "groceries",
+        name: "Bakery",
+        amountMinor: 800,
+        date: "2026-03-09",
+      }),
+      makeInstalment({
+        entryId: "g-skip",
+        schedule: "one_time",
+        categoryId: "groceries",
+        name: "Carrefour",
+        amountMinor: 9_000,
+        skipped: true,
+      }),
+      makeInstalment({
+        entryId: "g-inc",
+        kind: "income",
+        schedule: "one_time",
+        categoryId: "groceries",
+        name: "Refund",
+        amountMinor: 2_000,
+      }),
+      makeInstalment({
+        entryId: "g-sav",
+        kind: "savings_deposit",
+        schedule: "one_time",
+        categoryId: "groceries",
+        name: "Vault",
+        amountMinor: 3_000,
+      }),
+      makeInstalment({
+        entryId: "other-cat",
+        schedule: "one_time",
+        categoryId: "dining",
+        name: "Cafe",
+        amountMinor: 1_200,
+      }),
+    ];
+
+    const groups = groupCategoryExpenses(entries, "groceries");
+    expect(groups.map((g) => g.key)).toEqual(["carrefour", "bakery"]);
+    expect(groups[0].totalMinor).toBe(7_500);
+    expect(groups[0].displayTitle).toBe("carrefour");
+    expect(groups[0].occurrences.map((o) => o.entryId)).toEqual(["g2", "g1"]);
+    expect(groups[1].totalMinor).toBe(800);
+    expect(groups[1].occurrences).toHaveLength(1);
   });
 });

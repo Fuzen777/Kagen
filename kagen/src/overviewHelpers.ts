@@ -1,5 +1,51 @@
 import type { OccurrenceView, PeriodSummary } from "./types.ts";
 
+export interface CategoryTitleGroup {
+  key: string;
+  displayTitle: string;
+  totalMinor: number;
+  occurrences: OccurrenceView[];
+}
+
+export function groupCategoryExpenses(
+  entries: readonly OccurrenceView[],
+  categoryId: string,
+): CategoryTitleGroup[] {
+  const buckets = new Map<string, OccurrenceView[]>();
+  for (const e of entries) {
+    if (e.skipped || e.kind !== "expense" || e.categoryId !== categoryId) {
+      continue;
+    }
+    const key = e.name.trim().toLowerCase();
+    const list = buckets.get(key);
+    if (list) list.push(e);
+    else buckets.set(key, [e]);
+  }
+
+  const groups: CategoryTitleGroup[] = [];
+  for (const [key, list] of buckets) {
+    list.sort(
+      (a, b) =>
+        b.date.localeCompare(a.date) ||
+        (a.subtitle ?? "").localeCompare(b.subtitle ?? "") ||
+        a.entryId.localeCompare(b.entryId),
+    );
+    const totalMinor = list.reduce((sum, item) => sum + item.amountMinor, 0);
+    groups.push({
+      key,
+      displayTitle: list[0].name,
+      totalMinor,
+      occurrences: list,
+    });
+  }
+
+  groups.sort(
+    (a, b) =>
+      b.totalMinor - a.totalMinor || a.displayTitle.localeCompare(b.displayTitle),
+  );
+  return groups;
+}
+
 export interface RadarInstalmentGroup {
   endingThisPeriod: OccurrenceView[];
   endingNextPeriod: OccurrenceView[];

@@ -1,6 +1,14 @@
 import { useMemo, useState } from "react";
 import { useContextMenu } from "@fuzen/ui/react";
-import { AlertTriangle, Bell, ChevronRight, Pencil, PiggyBank, Plus } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  Bell,
+  ChevronRight,
+  Pencil,
+  PiggyBank,
+  Plus,
+} from "lucide-react";
 import type {
   CancelReminderView,
   Category,
@@ -10,7 +18,11 @@ import type {
   SnoozeMode,
 } from "../types.ts";
 import { balanceTone, exactMoneyTooltip, fmtMoney } from "../format.ts";
-import { computeBudgetUsage, groupRadarInstalments } from "../overviewHelpers.ts";
+import {
+  computeBudgetUsage,
+  groupCategoryExpenses,
+  groupRadarInstalments,
+} from "../overviewHelpers.ts";
 import { formatReminderCountdown } from "../reminderHelpers.ts";
 import {
   CategoryIcon,
@@ -34,6 +46,7 @@ interface Props {
   onDismissCheckin: () => void;
   onOpenAdd: () => void;
   onOpenSavings: () => void;
+  onViewCategoryInEntries: (categoryId: string) => void;
   onEditOccurrence: (occ: OccurrenceView) => void;
   onMarkReminderCancelled: (rem: CancelReminderView) => void;
   onSnoozeReminder: (rem: CancelReminderView, mode: SnoozeMode) => void;
@@ -57,6 +70,7 @@ export function OverviewView({
   onDismissCheckin,
   onOpenAdd,
   onOpenSavings,
+  onViewCategoryInEntries,
   onEditOccurrence,
   onMarkReminderCancelled,
   onSnoozeReminder,
@@ -68,6 +82,28 @@ export function OverviewView({
   const [radarSeg, setRadarSeg] = useState<RadarSegment>("upcoming");
   const [editingStart, setEditingStart] = useState(false);
   const [editingHeroStart, setEditingHeroStart] = useState(false);
+  const [expandedCats, setExpandedCats] = useState<Set<string>>(() => new Set());
+  const [expandedTitleGroups, setExpandedTitleGroups] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  const toggleExpandedCat = (catId: string) => {
+    setExpandedCats((prev) => {
+      const next = new Set(prev);
+      if (next.has(catId)) next.delete(catId);
+      else next.add(catId);
+      return next;
+    });
+  };
+
+  const toggleExpandedTitleGroup = (groupKey: string) => {
+    setExpandedTitleGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupKey)) next.delete(groupKey);
+      else next.add(groupKey);
+      return next;
+    });
+  };
   const catMap = useMemo(
     () => Object.fromEntries(categories.map((c) => [c.id, c])),
     [categories],
@@ -635,45 +671,224 @@ export function OverviewView({
                     ? "var(--kg-green)"
                     : "var(--kg-text-3)";
 
+                const isExpanded = expandedCats.has(cat.categoryId);
+                const titleGroups = isExpanded
+                  ? groupCategoryExpenses(summary.entries, cat.categoryId)
+                  : [];
+
                 return (
                   <div key={cat.categoryId} className="min-w-0 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <CategoryIcon
-                          name={cat.icon}
-                          size={15}
-                          color={barColor}
-                          className="shrink-0 text-[var(--kg-text-2)]"
+                    <button
+                      type="button"
+                      aria-expanded={isExpanded}
+                      onClick={() => toggleExpandedCat(cat.categoryId)}
+                      className="kg-focus group w-full cursor-pointer space-y-1.5 rounded-lg p-1 -m-1 text-left transition hover:bg-[var(--kg-control)]"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <ChevronRight
+                            size={14}
+                            className={`shrink-0 text-[var(--kg-text-3)] transition-transform duration-150 ${
+                              isExpanded ? "rotate-90" : ""
+                            }`}
+                          />
+                          <CategoryIcon
+                            name={cat.icon}
+                            size={15}
+                            color={barColor}
+                            className="shrink-0 text-[var(--kg-text-2)]"
+                          />
+                          <span
+                            className="truncate text-[var(--kg-text-1)]"
+                            data-tooltip={cat.name}
+                          >
+                            {cat.name}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2.5 tabular-nums">
+                          <span className="text-[var(--kg-text-3)]">
+                            {Math.round(cat.sharePct)}%
+                          </span>
+                          <span style={{ color: deltaColor }}>{deltaLabel}</span>
+                          <span
+                            className="font-medium text-[var(--kg-text-1)]"
+                            data-tooltip={exactMoneyTooltip(cat.amountMinor, currency, wholeUnitsOnly)}
+                          >
+                            {fmtMoney(cat.amountMinor, currency, wholeUnitsOnly)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--kg-border)]">
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${barWidth}%`,
+                            backgroundColor: barColor,
+                          }}
                         />
-                        <span
-                          className="truncate text-[var(--kg-text-1)]"
-                          data-tooltip={cat.name}
-                        >
-                          {cat.name}
-                        </span>
                       </div>
-                      <div className="flex shrink-0 items-center gap-2.5 tabular-nums">
-                        <span className="text-[var(--kg-text-3)]">
-                          {Math.round(cat.sharePct)}%
-                        </span>
-                        <span style={{ color: deltaColor }}>{deltaLabel}</span>
-                        <span
-                          className="font-medium text-[var(--kg-text-1)]"
-                          data-tooltip={exactMoneyTooltip(cat.amountMinor, currency, wholeUnitsOnly)}
-                        >
-                          {fmtMoney(cat.amountMinor, currency, wholeUnitsOnly)}
-                        </span>
+                    </button>
+
+                    {isExpanded && (
+                      <div className="ml-3 space-y-1.5 border-l border-[var(--kg-border-soft)] pt-1 pl-3">
+                        {titleGroups.map((group) => {
+                          if (group.occurrences.length === 1) {
+                            const occ = group.occurrences[0];
+                            return (
+                              <button
+                                key={`${occ.entryId}-${occ.periodId}-${occ.date}`}
+                                type="button"
+                                onClick={() => onEditOccurrence(occ)}
+                                onContextMenu={(ev) =>
+                                  openContextMenu(
+                                    ev,
+                                    buildEntryContextMenu(occ, menuHandlers),
+                                  )
+                                }
+                                className="kg-focus flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-[var(--kg-border)] bg-[var(--kg-page)] px-2.5 py-1.5 text-left text-xs hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex min-w-0 items-center gap-1.5">
+                                    <span className="truncate font-medium text-[var(--kg-text-1)]">
+                                      {occ.name}
+                                    </span>
+                                    {occ.subtitle && (
+                                      <span className="truncate text-[var(--kg-text-3)]">
+                                        · {occ.subtitle}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[11px] tabular-nums text-[var(--kg-text-3)]">
+                                    {occ.date}
+                                    {occ.schedule === "instalment" &&
+                                    occ.instalmentIndex &&
+                                    occ.totalMonths
+                                      ? ` · ${occ.instalmentIndex}/${occ.totalMonths}`
+                                      : occ.schedule === "recurring"
+                                        ? occ.frequencyMonths && occ.frequencyMonths > 1
+                                          ? ` · Every ${occ.frequencyMonths} mo`
+                                          : " · Monthly"
+                                        : ""}
+                                  </div>
+                                </div>
+                                <span
+                                  className="shrink-0 font-medium tabular-nums text-[var(--kg-text-1)]"
+                                  data-tooltip={exactMoneyTooltip(
+                                    occ.amountMinor,
+                                    currency,
+                                    wholeUnitsOnly,
+                                  )}
+                                >
+                                  {fmtMoney(occ.amountMinor, currency, wholeUnitsOnly)}
+                                </span>
+                              </button>
+                            );
+                          }
+
+                          const subKey = `${cat.categoryId}::${group.key}`;
+                          const subOpen = expandedTitleGroups.has(subKey);
+                          return (
+                            <div key={subKey} className="space-y-1">
+                              <button
+                                type="button"
+                                aria-expanded={subOpen}
+                                onClick={() => toggleExpandedTitleGroup(subKey)}
+                                className="kg-focus flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-[var(--kg-border)] bg-[var(--kg-page)] px-2.5 py-1.5 text-left text-xs hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
+                              >
+                                <div className="flex min-w-0 items-center gap-1.5">
+                                  <ChevronRight
+                                    size={12}
+                                    className={`shrink-0 text-[var(--kg-text-3)] transition-transform duration-150 ${
+                                      subOpen ? "rotate-90" : ""
+                                    }`}
+                                  />
+                                  <span className="truncate font-medium text-[var(--kg-text-1)]">
+                                    {group.displayTitle}
+                                  </span>
+                                  <span className="shrink-0 text-[11px] tabular-nums text-[var(--kg-text-3)]">
+                                    · {group.occurrences.length} items
+                                  </span>
+                                </div>
+                                <span
+                                  className="shrink-0 font-medium tabular-nums text-[var(--kg-text-1)]"
+                                  data-tooltip={exactMoneyTooltip(
+                                    group.totalMinor,
+                                    currency,
+                                    wholeUnitsOnly,
+                                  )}
+                                >
+                                  {fmtMoney(group.totalMinor, currency, wholeUnitsOnly)}
+                                </span>
+                              </button>
+                              {subOpen && (
+                                <div className="ml-3 space-y-1 border-l border-[var(--kg-border-soft)] pl-2.5">
+                                  {group.occurrences.map((occ) => (
+                                    <button
+                                      key={`${occ.entryId}-${occ.periodId}-${occ.date}`}
+                                      type="button"
+                                      onClick={() => onEditOccurrence(occ)}
+                                      onContextMenu={(ev) =>
+                                        openContextMenu(
+                                          ev,
+                                          buildEntryContextMenu(occ, menuHandlers),
+                                        )
+                                      }
+                                      className="kg-focus flex min-h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-[11px] hover:bg-[var(--kg-control)]"
+                                    >
+                                      <div className="flex min-w-0 items-center gap-1.5">
+                                        <span className="shrink-0 tabular-nums text-[var(--kg-text-3)]">
+                                          {occ.date}
+                                        </span>
+                                        {occ.subtitle && (
+                                          <span className="truncate text-[var(--kg-text-2)]">
+                                            · {occ.subtitle}
+                                          </span>
+                                        )}
+                                        {occ.schedule === "instalment" &&
+                                          occ.instalmentIndex &&
+                                          occ.totalMonths && (
+                                            <span className="shrink-0 rounded bg-[var(--kg-control)] px-1 text-[10px] tabular-nums text-[var(--kg-text-3)]">
+                                              {occ.instalmentIndex}/{occ.totalMonths}
+                                            </span>
+                                          )}
+                                        {occ.schedule === "recurring" && (
+                                          <span className="shrink-0 rounded bg-[var(--kg-control)] px-1 text-[10px] text-[var(--kg-text-3)]">
+                                            {occ.frequencyMonths && occ.frequencyMonths > 1
+                                              ? `Every ${occ.frequencyMonths} mo`
+                                              : "Monthly"}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <span
+                                        className="shrink-0 font-medium tabular-nums text-[var(--kg-text-1)]"
+                                        data-tooltip={exactMoneyTooltip(
+                                          occ.amountMinor,
+                                          currency,
+                                          wholeUnitsOnly,
+                                        )}
+                                      >
+                                        {fmtMoney(occ.amountMinor, currency, wholeUnitsOnly)}
+                                      </span>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+
+                        <div className="flex justify-end pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => onViewCategoryInEntries(cat.categoryId)}
+                            className="kg-focus inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-[var(--kg-border)] bg-[var(--kg-control)] px-2 text-[11px] font-medium text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
+                          >
+                            <span>View in Entries</span>
+                            <ArrowUpRight size={12} />
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                    <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--kg-border)]">
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${barWidth}%`,
-                          backgroundColor: barColor,
-                        }}
-                      />
-                    </div>
+                    )}
                   </div>
                 );
               })}

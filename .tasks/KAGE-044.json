@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-044",
+  "aliases": [],
+  "title": "Expandable Category Breakdown on Overview With Entries Jump",
+  "description": "## Goal\n\nMake Overview's Category Breakdown interactive so users can drill into what makes up each category's total directly from Overview or jump straight to Entries filtered by that category.\n\n## Behavior\n\n- Clicking a category row in Overview › Category Breakdown expands it inline to list that category's active occurrences for the period.\n- Group repeated entry titles inside an expanded category (e.g. multiple grocery trips under one merchant) into a collapsible sub-total row showing individual dates/amounts when opened, matching Budget App's behavior.\n- Clicking or right-clicking an expanded occurrence opens Edit Entry / the shared entry context menu.\n- Include a compact **View in Entries** action on expanded categories that switches to Entries pre-filtered to that category.\n\n## Out of Scope\n\n- Replacing the `% share` and `Vs Prior Period` delta display on category rows.",
+  "type": "feature",
+  "status": "done",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 12000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "4483d1af-d969-4ce9-9a90-66ae50837c8f",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-27)\n\n1. **Expandable Category Rows (Multi-Open)**: Clicking any category row in `Overview › Category Breakdown` expands it inline (with rotating chevron) to list that category's active occurrences for the period; multiple categories may stay expanded simultaneously.\n2. **Repeated-Title Grouping**: Inside an expanded category, group entries sharing the same Title (case-insensitive, rolling distinct subtitles into the child list) when 2+ entries match, showing a collapsible merchant sub-total row (`Title · N items · total`) that expands to individual date/subtitle/amount rows.\n3. **Actions & Entries Jump**: Clicking or right-clicking any individual occurrence opens `EntryModal` / the shared entry context menu. Include a compact **View in Entries** button in the expanded category that switches to **Entries** (`This Period`) pre-filtered to that category ID (lifting/initializing `EntriesView`'s category filter via `App.tsx`).\n\n**Current state**: `OverviewView.tsx` renders static `summary.categories` rows (`% share`, `Vs Prior Period` delta, amount, colored bar) while `summary.entries` already holds the period's occurrences.\n\n**Assumed, not discussed**: Exclude skipped/paused occurrences from expanded category totals and rows (matching `summary.categories`), keep `% share` and `Vs Prior Period` unchanged on the header row, and cover repeated-title grouping with unit tests.\n\n**Effort (`m`)**: Pure grouping helper + expandable category UI in `OverviewView.tsx` + category-filter jump wiring through `App.tsx` to `EntriesView.tsx` + Vitest tests.",
+      "created_at": "2026-12-27T13:59:20Z",
+      "updated_at": "2026-12-27T13:59:20Z"
+    },
+    {
+      "id": "5ed24fa0-3295-4b68-a9a3-b19872611c64",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-27)\n\n- **Changes**: Added `groupCategoryExpenses` in `overviewHelpers.ts` (case-insensitive Title grouping rolling distinct subtitles under one collapsible merchant sub-row when 2+ entries match, excluding skipped/non-expense entries). Updated `OverviewView.tsx` so multiple Category Breakdown rows expand inline with click-to-edit, right-click context menu, and a **View in Entries** action that jumps to `Entries` pre-filtered to that category via `App.tsx` and `EntriesView.tsx` (`initialCategoryFilter` + expanded `Clear Filters`). Updated `FEATURES.md` and unit tests (`overviewHelpers.test.ts`).\n- **Verification**: `cargo update --workspace --offline` + `Scripts\\Check.cmd` passed (fmt, clippy `-D warnings`, 12/12 `kagen_lib`, 51/51 `kagen_core`, `tsc -b`, `eslint --max-warnings 0`, 21/21 Vitest files / 93/93 tests).\n- **Decided autonomously**: Reset `entriesInitialCategory` to `\"all\"` on normal tab switches in `App.tsx`, keyed `EntriesView` by `entriesInitialCategory` so repeated jumps always apply cleanly, and widened `Clear Filters` in `EntriesView` to also clear category filters.",
+      "created_at": "2026-12-27T14:50:12Z",
+      "updated_at": "2026-12-27T14:50:12Z"
+    }
+  ],
+  "effort": "m",
+  "template": "feature",
+  "changelog_entry": "**Expandable Category Breakdown** - Click any Overview category to inspect grouped expenses, edit or right-click individual entries, or jump straight to Entries filtered to that category.",
+  "created_at": "2026-12-26T07:08:13Z",
+  "updated_at": "2026-12-27T14:50:12Z",
+  "closed_at": "2026-12-27T14:50:12Z"
+}
