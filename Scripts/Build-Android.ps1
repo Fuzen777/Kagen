@@ -79,7 +79,7 @@ if (-not $version) {
 
 [void][IO.Directory]::CreateDirectory($Destination)
 $alignedTmp = Join-Path ([IO.Path]::GetTempPath()) ("kagen-aligned-" + [guid]::NewGuid().ToString('N') + ".apk")
-$signedVersioned = Join-Path $Destination "Kagen-v$version-arm64.apk"
+$signedVersioned = Join-Path $Destination "Kagen-$version-arm64.apk"
 $signedLatest = Join-Path $Destination "Kagen-android.apk"
 $prevStorePass = $env:KAGEN_STORE_PASS
 $prevKeyPass = $env:KAGEN_KEY_PASS
@@ -87,6 +87,21 @@ $prevKeyPass = $env:KAGEN_KEY_PASS
 try {
     Push-Location $kagenDir
     try {
+        $genAndroid = Join-Path $kagenDir 'src-tauri\gen\android'
+        if (-not (Test-Path -LiteralPath $genAndroid -PathType Container)) {
+            Write-Host "Initializing Android project (gen/android)..."
+            & npx.cmd --no-install tauri android init --ci
+            if ($LASTEXITCODE -ne 0) {
+                throw "tauri android init --ci failed with exit code $LASTEXITCODE."
+            }
+        }
+
+        $iconsSrc = Join-Path $kagenDir 'src-tauri\icons\android'
+        $resDst = Join-Path $genAndroid 'app\src\main\res'
+        if ((Test-Path -LiteralPath $iconsSrc -PathType Container) -and (Test-Path -LiteralPath $resDst -PathType Container)) {
+            Copy-Item -Path (Join-Path $iconsSrc '*') -Destination $resDst -Recurse -Force
+        }
+
         Write-Host "Building Kagen v$version Android release APK ($Target)..."
         & npx.cmd tauri android build --apk --target $Target
         if ($LASTEXITCODE -ne 0) {

@@ -17,6 +17,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { formatBytes, formatRelativeCheckTime } from "@fuzen/ui/core";
 import {
   ColorPickerPopover,
   DataLocationRow,
@@ -25,10 +26,13 @@ import {
   type AboutUpdaterProps,
 } from "@fuzen/ui/react";
 import {
+  AlertTriangle,
   Archive,
   ArchiveRestore,
+  ArrowUpCircle,
   Bell,
   Check,
+  CheckCircle2,
   Cloud,
   CloudOff,
   CloudUpload,
@@ -39,6 +43,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Sparkles,
   Sun,
   Trash2,
   Upload,
@@ -59,6 +64,7 @@ import type {
   StartDayScope,
 } from "../types.ts";
 import type { ResolvedTheme, ThemePreference } from "../theme.ts";
+import type { AndroidUpdateState } from "../androidUpdate.ts";
 import { evaluateAmountExpression } from "../amountMath.ts";
 import {
   CURRENCY_FORMAT_OPTIONS,
@@ -108,6 +114,12 @@ interface Props {
   onImportBackup: (json: string) => Promise<void>;
   onResetAll: () => Promise<void>;
   updater?: AboutUpdaterProps;
+  androidUpdate?: {
+    state: AndroidUpdateState;
+    onCheckNow: () => void;
+    onViewUpdate: () => void;
+    onDownloadApk: () => void;
+  };
   dataLocation?: {
     info: DataLocationInfo;
     error: string | null;
@@ -378,6 +390,7 @@ export function SettingsView({
   onImportBackup,
   onResetAll,
   updater,
+  androidUpdate,
   dataLocation,
   whatsNew,
 }: Props) {
@@ -1197,16 +1210,203 @@ export function SettingsView({
       {/* About */}
       {whatsNew ? (
         <section id="sec-set-about" className="scroll-mt-4 space-y-3">
-          <WhatsNewAboutCard
-            appName="Kagen (加減)"
-            appIcon={<img src="/icon.svg" alt="" className="h-10 w-10 rounded-lg" />}
-            version={runtime.core_version}
-            hasUnseen={whatsNew.hasUnseen}
-            autoOpen={whatsNew.autoOpen}
-            onOpenWhatsNew={whatsNew.onOpenWhatsNew}
-            onToggleAutoOpen={whatsNew.onToggleAutoOpen}
-            updater={updater}
-          />
+          {!updater && androidUpdate ? (
+            <div className="rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4 text-xs">
+              <div className="flex items-start gap-3">
+                <img src="/icon.svg" alt="" className="h-10 w-10 shrink-0 rounded-lg" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm font-semibold text-[var(--kg-text-1)]">Kagen (加減)</h2>
+                    <span className="kg-mono rounded-md border border-[var(--kg-border-soft)] bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-2)]">
+                      v{runtime.core_version}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center gap-1.5 text-[11px]" role="status">
+                    {androidUpdate.state.phase === "checking" && (
+                      <>
+                        <RefreshCw size={12} className="animate-spin text-[var(--kg-text-2)]" />
+                        <span className="text-[var(--kg-text-2)]">Checking GitHub Releases…</span>
+                      </>
+                    )}
+                    {androidUpdate.state.phase === "upToDate" && (() => {
+                      const rel = formatRelativeCheckTime(androidUpdate.state.checkedAt);
+                      return (
+                        <>
+                          <CheckCircle2 size={12} className="text-[var(--kg-green)]" />
+                          <span className="tabular-nums text-[var(--kg-green)]">
+                            {rel ? `Up to date (checked ${rel.toLowerCase()})` : "Up to date"}
+                          </span>
+                        </>
+                      );
+                    })()}
+                    {androidUpdate.state.phase === "available" && (
+                      <>
+                        <ArrowUpCircle size={12} className="text-[var(--kg-sig-text)]" />
+                        <span className="tabular-nums text-[var(--kg-sig-text)]">
+                          v{androidUpdate.state.result?.latestVersion} available
+                        </span>
+                      </>
+                    )}
+                    {androidUpdate.state.phase === "failed" && (
+                      <>
+                        <AlertTriangle size={12} className="text-[var(--kg-amber)]" />
+                        <span className="text-[var(--kg-amber)]">Could not check for updates</span>
+                      </>
+                    )}
+                    {androidUpdate.state.phase === "idle" && (() => {
+                      const rel = formatRelativeCheckTime(androidUpdate.state.checkedAt);
+                      return (
+                        <span className="tabular-nums text-[var(--kg-text-3)]">
+                          {rel ? `Android · ARM64 · Checked ${rel.toLowerCase()}` : "Android · ARM64"}
+                        </span>
+                      );
+                    })()}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="relative inline-flex">
+                  <button
+                    type="button"
+                    onClick={whatsNew.onOpenWhatsNew}
+                    data-tooltip="Open Kagen What's New"
+                    className="kg-focus inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-xs font-medium text-[var(--kg-text-1)] hover:bg-[var(--kg-control-hover)]"
+                  >
+                    <Sparkles size={13} />
+                    <span>What&apos;s New</span>
+                  </button>
+                  {whatsNew.hasUnseen && (
+                    <span
+                      aria-label="Unseen updates"
+                      className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[var(--kg-sig-text)]"
+                    />
+                  )}
+                </span>
+                <button
+                  type="button"
+                  disabled={androidUpdate.state.phase === "checking"}
+                  onClick={androidUpdate.onCheckNow}
+                  className="kg-focus inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-xs font-medium text-[var(--kg-text-1)] hover:bg-[var(--kg-control-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <RefreshCw
+                    size={13}
+                    className={androidUpdate.state.phase === "checking" ? "animate-spin" : ""}
+                  />
+                  <span>
+                    {androidUpdate.state.phase === "checking" ? "Checking…" : "Check Now"}
+                  </span>
+                </button>
+              </div>
+
+              {androidUpdate.state.phase === "available" && androidUpdate.state.result && (
+                <div
+                  role="status"
+                  className="mt-3 space-y-2.5 rounded-lg border p-3"
+                  style={{
+                    borderColor: "rgb(143 107 20 / 0.45)",
+                    backgroundColor: "var(--kg-sig-soft)",
+                  }}
+                >
+                  <div className="flex items-start gap-2">
+                    <ArrowUpCircle size={15} className="mt-0.5 shrink-0 text-[var(--kg-sig-text)]" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold tabular-nums text-[var(--kg-text-1)]">
+                        Kagen v{androidUpdate.state.result.latestVersion} is available
+                      </div>
+                      <div className="text-[11px] tabular-nums text-[var(--kg-text-2)]">
+                        {[
+                          androidUpdate.state.result.sizeBytes &&
+                          androidUpdate.state.result.sizeBytes > 0
+                            ? formatBytes(androidUpdate.state.result.sizeBytes)
+                            : null,
+                          "ARM64 APK",
+                          androidUpdate.state.result.releaseDate
+                            ? `Released ${androidUpdate.state.result.releaseDate}`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={androidUpdate.onViewUpdate}
+                      className="kg-focus h-8 cursor-pointer rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 text-xs font-medium text-[var(--kg-text-1)] hover:bg-[var(--kg-control)]"
+                    >
+                      View Update
+                    </button>
+                    <button
+                      type="button"
+                      onClick={androidUpdate.onDownloadApk}
+                      className="kg-focus h-8 cursor-pointer rounded-lg bg-[var(--kg-sig-fill)] px-3 text-xs font-medium text-white hover:bg-[var(--kg-sig-fill-hover)]"
+                    >
+                      Download APK
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {androidUpdate.state.phase === "failed" && (
+                <div
+                  role="alert"
+                  className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--kg-amber-border)] bg-[var(--kg-amber-soft)] p-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[var(--kg-text-1)]">
+                      Couldn&apos;t reach GitHub
+                    </div>
+                    <div className="text-[11px] text-[var(--kg-text-2)]">
+                      {androidUpdate.state.errorMessage ?? "Check your connection and retry."}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={androidUpdate.onCheckNow}
+                    className="kg-focus h-8 shrink-0 cursor-pointer rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 text-xs font-medium text-[var(--kg-text-1)] hover:bg-[var(--kg-control)]"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              <div className="mt-3 flex items-center justify-between gap-3 border-t border-[var(--kg-border-soft)] pt-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-[var(--kg-text-1)]">
+                    Show What&apos;s New After Updating
+                  </div>
+                  <div className="text-[11px] text-[var(--kg-text-3)]">
+                    Opens release notes on first launch after an update.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={whatsNew.autoOpen}
+                  aria-label="Show What's New After Updating"
+                  onClick={() => whatsNew.onToggleAutoOpen(!whatsNew.autoOpen)}
+                  className={`kg-focus inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-[var(--kg-border)] p-0.5 transition-colors ${
+                    whatsNew.autoOpen ? "bg-[var(--kg-sig-fill)] justify-end" : "bg-[var(--kg-control)] justify-start"
+                  }`}
+                >
+                  <span className="h-3.5 w-3.5 rounded-full bg-white" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <WhatsNewAboutCard
+              appName="Kagen (加減)"
+              appIcon={<img src="/icon.svg" alt="" className="h-10 w-10 rounded-lg" />}
+              version={runtime.core_version}
+              hasUnseen={whatsNew.hasUnseen}
+              autoOpen={whatsNew.autoOpen}
+              onOpenWhatsNew={whatsNew.onOpenWhatsNew}
+              onToggleAutoOpen={whatsNew.onToggleAutoOpen}
+              updater={updater}
+            />
+          )}
           {dataLocation && (
             <DataLocationRow
               state={{

@@ -1,5 +1,7 @@
-# Builds Kagen for Windows on GitHub Actions and publishes a dual-target signed release.
-# - Trigger via /release --publish (`gh workflow run release.yml --ref main -f tag=vX.Y.Z`) to check, build, sign, and publish NSIS + portable ZIP with a single combined latest.json.
+# Builds Kagen for Windows and Android (ARM64) on GitHub Actions and publishes a signed release.
+# - Trigger via /release --publish (`gh workflow run release.yml --ref main -f tag=vX.Y.Z`) to check, build, sign, and publish:
+#   - Windows: NSIS + portable ZIP with a single combined latest.json
+#   - Android: signed ARM64 APK + android-latest.json
 # - Run manually without a tag for a dry-run check and artifact build without signing or publishing.
 name: Release
 
@@ -15,7 +17,7 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  release-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
@@ -240,3 +242,310 @@ jobs:
           name: Kagen-${{ steps.version.outputs.version }}-portable
           path: ${{ runner.temp }}\Kagen-${{ steps.version.outputs.version }}-portable.zip
           if-no-files-found: error
+
+  build-android:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: kagen/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: kagen
+          shared-key: kagen-android
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('kagen/package-lock.json', 'kagen/Cargo.lock') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Read and verify version
+        id: version
+        shell: pwsh
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          $version = (Get-Content kagen/package.json -Raw | ConvertFrom-Json).version
+          $cargoVersion = (Select-String -Path kagen/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($cargoVersion -ne $version) {
+            throw "kagen/Cargo.toml has version $cargoVersion but kagen/package.json has ${version}: bump both together."
+          }
+          if ($env:INPUT_TAG -and $env:INPUT_TAG -ne "v$version") {
+            throw "The tag $env:INPUT_TAG does not match version $version in kagen/package.json."
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Read this version's changes
+        id: changes
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $notes = ''
+          if (-not (Test-Path CHANGELOG.md)) {
+            "::warning::CHANGELOG.md does not exist yet; release notes will be empty."
+          } else {
+            $lines = Get-Content CHANGELOG.md -Encoding utf8
+            $start = [Array]::FindIndex([string[]] $lines, [Predicate[string]] { param($line) $line -match "^## $([regex]::Escape($version))(\s|$)" })
+            if ($start -lt 0) {
+              "::warning::CHANGELOG.md has no section for $version."
+            } else {
+              $section = foreach ($line in $lines[($start + 1)..($lines.Count - 1)]) {
+                if ($line -match '^## ') { break }
+                $line
+              }
+              $notes = ($section -join "`n").Trim()
+            }
+          }
+          $delimiter = "CHANGES_$([guid]::NewGuid().ToString('N'))"
+          Add-Content -Path $env:GITHUB_OUTPUT -Encoding utf8 -Value "notes<<$delimiter", $notes, $delimiter
+
+      - name: Install UI dependencies
+        working-directory: kagen
+        run: npm ci
+
+      - name: Prepare Android SDK, NDK, and project
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_ROOT" ]; then
+            echo "Android SDK not found at $SDK_ROOT" >&2
+            exit 1
+          fi
+
+          SDKMANAGER=""
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found under $SDK_ROOT/cmdline-tools" >&2
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+
+          NDK_DIR=""
+          if [ -d "$SDK_ROOT/ndk" ]; then
+            NDK_DIR="$(find "$SDK_ROOT/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1 || true)"
+          fi
+          if [ -z "$NDK_DIR" ]; then
+            echo "No Android NDK found; installing latest NDK..."
+            LATEST_NDK="$("$SDKMANAGER" --list | awk '/ndk;[0-9]/ {print $1}' | sort -uV | tail -n 1)"
+            if [ -z "$LATEST_NDK" ]; then
+              echo "Could not determine latest NDK package from sdkmanager" >&2
+              exit 1
+            fi
+            "$SDKMANAGER" "$LATEST_NDK"
+            NDK_DIR="$(find "$SDK_ROOT/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          fi
+
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "Using ANDROID_HOME=$SDK_ROOT"
+          echo "Using NDK_HOME=$NDK_DIR"
+
+          rm -rf kagen/src-tauri/gen/android
+          (
+            cd kagen
+            ANDROID_HOME="$SDK_ROOT" ANDROID_SDK_ROOT="$SDK_ROOT" NDK_HOME="$NDK_DIR" ANDROID_NDK_HOME="$NDK_DIR" \
+              npx --no-install tauri android init --ci
+          )
+
+          COMPILE_SDK="$(grep -Eo 'compileSdk\s*=\s*[0-9]+' kagen/src-tauri/gen/android/app/build.gradle.kts | grep -Eo '[0-9]+' | head -n 1)"
+          if [ -n "$COMPILE_SDK" ]; then
+            echo "Ensuring Android SDK platform $COMPILE_SDK and build-tools..."
+            if [ ! -d "$SDK_ROOT/platforms/android-$COMPILE_SDK" ]; then
+              "$SDKMANAGER" "platforms;android-$COMPILE_SDK"
+            fi
+            if [ ! -x "$SDK_ROOT/build-tools/$COMPILE_SDK.0.0/apksigner" ] || [ ! -x "$SDK_ROOT/build-tools/$COMPILE_SDK.0.0/zipalign" ]; then
+              "$SDKMANAGER" "build-tools;$COMPILE_SDK.0.0" || true
+            fi
+          fi
+
+          BUILD_TOOLS=""
+          if [ -n "$COMPILE_SDK" ] && [ -x "$SDK_ROOT/build-tools/$COMPILE_SDK.0.0/apksigner" ] && [ -x "$SDK_ROOT/build-tools/$COMPILE_SDK.0.0/zipalign" ]; then
+            BUILD_TOOLS="$SDK_ROOT/build-tools/$COMPILE_SDK.0.0"
+          else
+            for candidate in $(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -Vr); do
+              if [ -x "$candidate/apksigner" ] && [ -x "$candidate/zipalign" ]; then
+                BUILD_TOOLS="$candidate"
+                break
+              fi
+            done
+          fi
+          if [ -z "$BUILD_TOOLS" ]; then
+            echo "No Android build-tools directory containing both apksigner and zipalign found under $SDK_ROOT/build-tools" >&2
+            exit 1
+          fi
+          echo "ANDROID_BUILD_TOOLS=$BUILD_TOOLS" >> "$GITHUB_ENV"
+          echo "Using ANDROID_BUILD_TOOLS=$BUILD_TOOLS"
+
+          # Ensure tracked Kagen launcher icons override Tauri's default generated icons.
+          cp -r kagen/src-tauri/icons/android/* kagen/src-tauri/gen/android/app/src/main/res/
+
+      - name: Build ARM64 release APK
+        working-directory: kagen
+        env:
+          KAGEN_OAUTH_CLIENT_ID: ${{ secrets.KAGEN_OAUTH_CLIENT_ID }}
+          KAGEN_OAUTH_CLIENT_SECRET: ${{ secrets.KAGEN_OAUTH_CLIENT_SECRET }}
+        run: npx --no-install tauri android build --apk --target aarch64
+
+      - name: Align, sign, and package APK manifest
+        shell: pwsh
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          RELEASE_NOTES: ${{ steps.changes.outputs.notes }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASS: ${{ secrets.ANDROID_STORE_PASS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '${{ steps.version.outputs.version }}'
+          $isRelease = [bool]$env:INPUT_TAG
+          $tagForUrl = if ($isRelease) { $env:INPUT_TAG } else { "v$version" }
+
+          $releaseOut = "kagen/src-tauri/gen/android/app/build/outputs/apk/universal/release"
+          $unsignedApk = Join-Path $releaseOut "app-universal-release-unsigned.apk"
+          if (-not (Test-Path -LiteralPath $unsignedApk -PathType Leaf)) {
+            $unsignedApk = Join-Path $releaseOut "app-universal-release.apk"
+          }
+          if (-not (Test-Path -LiteralPath $unsignedApk -PathType Leaf)) {
+            throw "Release APK not found in $releaseOut"
+          }
+
+          $zipalign = Join-Path $env:ANDROID_BUILD_TOOLS "zipalign"
+          $apksigner = Join-Path $env:ANDROID_BUILD_TOOLS "apksigner"
+          $alignedTmp = Join-Path $env:RUNNER_TEMP "kagen-aligned.apk"
+          $keystoreTmp = Join-Path $env:RUNNER_TEMP "kagen-release.jks"
+          $finalApkName = if ($isRelease) { "Kagen-$version-arm64.apk" } else { "Kagen-$version-arm64-unsigned.apk" }
+          $finalApkPath = Join-Path $env:RUNNER_TEMP $finalApkName
+          $manifestPath = Join-Path $env:RUNNER_TEMP "android-latest.json"
+
+          try {
+            & $zipalign -p -f 4 $unsignedApk $alignedTmp
+            if ($LASTEXITCODE -ne 0) { throw "zipalign failed ($LASTEXITCODE)" }
+
+            if ($isRelease) {
+              foreach ($req in 'ANDROID_KEYSTORE_BASE64', 'ANDROID_KEY_ALIAS', 'ANDROID_STORE_PASS', 'ANDROID_KEY_PASS') {
+                if (-not [Environment]::GetEnvironmentVariable($req)) {
+                  throw "Missing required GitHub secret: $req"
+                }
+              }
+
+              $ksBytes = [System.Convert]::FromBase64String($env:ANDROID_KEYSTORE_BASE64.Trim())
+              [System.IO.File]::WriteAllBytes($keystoreTmp, $ksBytes)
+
+              & $apksigner sign `
+                --ks $keystoreTmp `
+                --ks-key-alias $env:ANDROID_KEY_ALIAS `
+                --ks-pass env:ANDROID_STORE_PASS `
+                --key-pass env:ANDROID_KEY_PASS `
+                --out $finalApkPath `
+                $alignedTmp
+              if ($LASTEXITCODE -ne 0) { throw "apksigner sign failed ($LASTEXITCODE)" }
+
+              & $apksigner verify --print-certs $finalApkPath
+              if ($LASTEXITCODE -ne 0) { throw "apksigner verify failed ($LASTEXITCODE)" }
+            } else {
+              Copy-Item -LiteralPath $alignedTmp -Destination $finalApkPath -Force
+            }
+
+            $sizeBytes = (Get-Item -LiteralPath $finalApkPath).Length
+            $sha256 = (Get-FileHash -LiteralPath $finalApkPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $manifest = [ordered]@{
+              schemaVersion = 1
+              version       = $version
+              pub_date      = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+              notes         = $env:RELEASE_NOTES
+              abi           = "arm64-v8a"
+              apkFileName   = "Kagen-$version-arm64.apk"
+              url           = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$tagForUrl/Kagen-$version-arm64.apk"
+              releaseUrl    = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/tag/$tagForUrl"
+              sizeBytes     = $sizeBytes
+              sha256        = $sha256
+            }
+            [System.IO.File]::WriteAllText(
+              $manifestPath,
+              ($manifest | ConvertTo-Json -Depth 4),
+              [System.Text.UTF8Encoding]::new($false)
+            )
+            Write-Host "Prepared $finalApkName ($sizeBytes bytes, sha256=$sha256)"
+          } finally {
+            if (Test-Path -LiteralPath $keystoreTmp) { Remove-Item -LiteralPath $keystoreTmp -Force -ErrorAction SilentlyContinue }
+            if (Test-Path -LiteralPath $alignedTmp) { Remove-Item -LiteralPath $alignedTmp -Force -ErrorAction SilentlyContinue }
+            $idsig = "$finalApkPath.idsig"
+            if (Test-Path -LiteralPath $idsig) { Remove-Item -LiteralPath $idsig -Force -ErrorAction SilentlyContinue }
+          }
+
+      - name: Stage signed Android release assets
+        if: ${{ inputs.tag != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: kagen-android-release
+          retention-days: 1
+          path: |
+            ${{ runner.temp }}/Kagen-${{ steps.version.outputs.version }}-arm64.apk
+            ${{ runner.temp }}/android-latest.json
+          if-no-files-found: error
+
+      - name: Keep unsigned Android APK and manifest with run
+        if: ${{ inputs.tag == '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: Kagen-${{ steps.version.outputs.version }}-android-dryrun
+          path: |
+            ${{ runner.temp }}/Kagen-${{ steps.version.outputs.version }}-arm64-unsigned.apk
+            ${{ runner.temp }}/android-latest.json
+          if-no-files-found: error
+
+  publish-android:
+    if: ${{ inputs.tag != '' }}
+    needs: [release-windows, build-android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download signed Android release assets
+        uses: actions/download-artifact@v7
+        with:
+          name: kagen-android-release
+          path: android-release
+
+      - name: Upload Android APK and manifest to GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          ls -lh android-release
+          gh release upload "$INPUT_TAG" android-release/Kagen-*.apk android-release/android-latest.json --repo "$GITHUB_REPOSITORY" --clobber

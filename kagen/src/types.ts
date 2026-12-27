@@ -346,6 +346,21 @@ export interface DataLocationInfo {
   canUseLocalData: boolean;
 }
 
+export interface AndroidUpdateCheckResult {
+  currentVersion: string;
+  checkedAt: string;
+  updateAvailable: boolean;
+  latestVersion: string | null;
+  releaseDate: string | null;
+  notes: string | null;
+  abi: string | null;
+  apkFileName: string | null;
+  downloadUrl: string | null;
+  releaseUrl: string | null;
+  sizeBytes: number | null;
+  sha256: string | null;
+}
+
 export interface SyncMetaStatus {
   lastSyncedDataTs: number;
   lastSyncedAtMs: number | null;

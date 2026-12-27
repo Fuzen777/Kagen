@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
+  AndroidUpdateCheckResult,
   CancelReminder,
   Category,
   DashboardPayload,
@@ -300,5 +301,9 @@ export const kagenAdapter = {
 
   moveDataLocation(toLocal: boolean): Promise<void> {
     return invoke<void>("move_data_location", { toLocal });
+  },
+
+  checkAndroidUpdate(): Promise<AndroidUpdateCheckResult> {
+    return invoke<AndroidUpdateCheckResult>("check_android_update");
   },
 };

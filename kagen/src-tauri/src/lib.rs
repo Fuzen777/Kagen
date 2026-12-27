@@ -1,3 +1,4 @@
+mod android_update;
 mod data_location;
 mod oauth;
 mod reminders_os;
@@ -155,6 +156,7 @@ pub fn run() {
         data_location::get_data_location_info,
         data_location::open_data_folder,
         data_location::move_data_location,
+        android_update::check_android_update,
     ]);
 
     #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unused_mut))]

@@ -1,12 +1,18 @@
-use kagen_core::model::{CurrencyFormat, KagenData, NumberFormat};
+#[cfg(target_os = "windows")]
+use kagen_core::model::KagenData;
+use kagen_core::model::{CurrencyFormat, NumberFormat};
 use kagen_core::reminders::{CancelReminderView, compute_reminders};
 use serde::Serialize;
 use std::collections::BTreeMap;
 #[cfg(target_os = "windows")]
 use std::collections::HashSet;
 use std::fs;
-use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager, State};
+use std::path::Path;
+#[cfg(target_os = "windows")]
+use std::path::PathBuf;
+#[cfg(target_os = "windows")]
+use tauri::Manager;
+use tauri::{AppHandle, State};
 
 use crate::store::StoreState;
 

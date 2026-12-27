@@ -10,9 +10,11 @@ import {
 } from "@fuzen/ui/react";
 import { ThemeButton, TitleBar, useFuzenUpdater } from "@fuzen/ui/tauri/react";
 import {
+  AlertTriangle,
   Cloud,
   CloudOff,
   CloudUpload,
+  Download,
   LayoutGrid,
   LayoutTemplate,
   LineChart,
@@ -86,6 +88,13 @@ import { TemplateEditorModal } from "./components/TemplateEditorModal.tsx";
 import { ViewTabs } from "./components/ViewTabs.tsx";
 import { ChapterSidebar, type ChapterItem } from "./components/ChapterSidebar.tsx";
 import {
+  readLastAndroidCheckAt,
+  saveLastAndroidCheckAt,
+  shouldAutoCheckAndroidUpdate,
+  type AndroidUpdateState,
+} from "./androidUpdate.ts";
+import { AndroidUpdateSheet } from "./components/AndroidUpdateSheet.tsx";
+import {
   KAGEN_REPO_URL,
   hasUnseenChangelog,
   loadKagenChangelog,
@@ -135,6 +144,14 @@ function KagenAppInner() {
   const [postUpdatePreviousVersion, setPostUpdatePreviousVersion] = useState<string | null>(null);
   const initializedUpdaterRef = useRef(false);
   const checkedPostUpdateRef = useRef(false);
+  const checkedAndroidStartupRef = useRef(false);
+  const [androidUpdateState, setAndroidUpdateState] = useState<AndroidUpdateState>(() => ({
+    phase: "idle",
+    checkedAt: readLastAndroidCheckAt(),
+    result: null,
+    errorMessage: null,
+  }));
+  const [androidOfferOpen, setAndroidOfferOpen] = useState(false);
   const [data, setData] = useState<KagenData | null>(null);
   const [view, setView] = useState<ViewId>("overview");
   const [periodId, setPeriodId] = useState<string>(todayIso());
@@ -856,6 +873,7 @@ function KagenAppInner() {
   ];
 
   const isDesktop = runtime?.platform === "desktop";
+  const isAndroid = runtime?.platform === "android";
   const coreVersion = runtime?.core_version ?? null;
 
   useEffect(() => {
@@ -902,7 +920,7 @@ function KagenAppInner() {
   }, [isDesktop, updater]);
 
   useEffect(() => {
-    if (!isDesktop || !coreVersion || checkedPostUpdateRef.current) return;
+    if (!runtime || !coreVersion || checkedPostUpdateRef.current) return;
     checkedPostUpdateRef.current = true;
     if (!lastSeenVersion) {
       saveLastSeenVersion(coreVersion);
@@ -917,7 +935,7 @@ function KagenAppInner() {
       setWhatsNewModalMode("post-update");
     };
 
-    if (updater.shouldDeferWhatsNew && !document.hasFocus()) {
+    if (isDesktop && updater.shouldDeferWhatsNew && !document.hasFocus()) {
       const onFocus = () => {
         window.removeEventListener("focus", onFocus);
         showPostUpdate();
@@ -927,7 +945,69 @@ function KagenAppInner() {
     }
 
     queueMicrotask(showPostUpdate);
-  }, [allReleases, isDesktop, lastSeenVersion, coreVersion, updater.shouldDeferWhatsNew]);
+  }, [allReleases, isDesktop, runtime, lastSeenVersion, coreVersion, updater.shouldDeferWhatsNew]);
+
+  const runAndroidUpdateCheck = useCallback(
+    async (manual: boolean) => {
+      setAndroidUpdateState((prev) => ({
+        ...prev,
+        phase: "checking",
+        errorMessage: null,
+      }));
+      try {
+        const result = await kagenAdapter.checkAndroidUpdate();
+        saveLastAndroidCheckAt(result.checkedAt);
+        setAndroidUpdateState({
+          phase: result.updateAvailable ? "available" : "upToDate",
+          checkedAt: result.checkedAt,
+          result,
+          errorMessage: null,
+        });
+        if (manual && !result.updateAvailable) {
+          notify({
+            tone: "info",
+            title: "Up to Date",
+            message: `Kagen v${result.currentVersion} is the latest Android release.`,
+          });
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        setAndroidUpdateState((prev) => ({
+          ...prev,
+          phase: "failed",
+          errorMessage: message,
+        }));
+        if (manual) {
+          notify({
+            tone: "warning",
+            title: "Update Check Failed",
+            message,
+          });
+        }
+      }
+    },
+    [notify],
+  );
+
+  useEffect(() => {
+    if (!isAndroid || checkedAndroidStartupRef.current) return;
+    checkedAndroidStartupRef.current = true;
+    if (shouldAutoCheckAndroidUpdate(readLastAndroidCheckAt())) {
+      queueMicrotask(() => {
+        void runAndroidUpdateCheck(false);
+      });
+    }
+  }, [isAndroid, runAndroidUpdateCheck]);
+
+  const handleDownloadAndroidApk = useCallback(() => {
+    const targetUrl = androidUpdateState.result?.downloadUrl ?? `${KAGEN_REPO_URL}/releases`;
+    void kagenAdapter.openExternal(targetUrl);
+    notify({
+      tone: "info",
+      title: "Download Opened",
+      message: "Tap the downloaded APK in your browser to update Kagen.",
+    });
+  }, [androidUpdateState.result?.downloadUrl, notify]);
 
   const aboutUpdaterProps = useMemo<AboutUpdaterProps | undefined>(() => {
     if (!isDesktop || !updater.snapshot) return undefined;
@@ -1294,6 +1374,16 @@ function KagenAppInner() {
           notify({ tone: "info", title: "Local Data Reset" });
         }}
         updater={aboutUpdaterProps}
+        androidUpdate={
+          isAndroid
+            ? {
+                state: androidUpdateState,
+                onCheckNow: () => void runAndroidUpdateCheck(true),
+                onViewUpdate: () => setAndroidOfferOpen(true),
+                onDownloadApk: handleDownloadAndroidApk,
+              }
+            : undefined
+        }
         dataLocation={
           isDesktop && dataLocationInfo
             ? {
@@ -1305,7 +1395,7 @@ function KagenAppInner() {
             : undefined
         }
         whatsNew={
-          isDesktop
+          runtime
             ? {
                 hasUnseen: hasUnseenUpdates,
                 autoOpen: whatsNewAutoOpen,
@@ -1630,6 +1720,44 @@ function KagenAppInner() {
               <span className="text-sm font-semibold">Kagen</span>
             </div>
             <div className="flex items-center gap-1">
+              {isAndroid &&
+                (androidUpdateState.phase === "available" ||
+                  androidUpdateState.phase === "failed") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (androidUpdateState.phase === "available") setAndroidOfferOpen(true);
+                      else void runAndroidUpdateCheck(true);
+                    }}
+                    aria-label={
+                      androidUpdateState.phase === "available"
+                        ? `Update v${androidUpdateState.result?.latestVersion ?? ""} available`
+                        : "Update check failed"
+                    }
+                    data-tooltip={
+                      androidUpdateState.phase === "available"
+                        ? `v${androidUpdateState.result?.latestVersion ?? ""} available — tap to view`
+                        : "Update check failed — tap to retry"
+                    }
+                    className={`kg-focus relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg ${
+                      androidUpdateState.phase === "failed"
+                        ? "text-[var(--kg-amber)]"
+                        : "text-[var(--kg-sig-text)]"
+                    }`}
+                  >
+                    {androidUpdateState.phase === "failed" ? (
+                      <AlertTriangle size={17} />
+                    ) : (
+                      <>
+                        <Download size={17} />
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-1.5 right-1.5 h-[7px] w-[7px] rounded-full bg-[var(--kg-sig-text)] ring-2 ring-[var(--kg-surface)]"
+                        />
+                      </>
+                    )}
+                  </button>
+                )}
               {runtime && (
                 <button
                   type="button"
@@ -2004,7 +2132,22 @@ function KagenAppInner() {
         />
       )}
 
-      {isDesktop && whatsNewModalMode !== null && (
+      {isAndroid && androidOfferOpen && androidUpdateState.result?.updateAvailable && (
+        <AndroidUpdateSheet
+          open
+          result={androidUpdateState.result}
+          onClose={() => setAndroidOfferOpen(false)}
+          onDownloadApk={handleDownloadAndroidApk}
+          onOpenReleasePage={() =>
+            void kagenAdapter.openExternal(
+              androidUpdateState.result?.releaseUrl ?? `${KAGEN_REPO_URL}/releases`,
+            )
+          }
+          onOpenExternal={(url) => void kagenAdapter.openExternal(url)}
+        />
+      )}
+
+      {whatsNewModalMode !== null && (
         <WhatsNewModal
           open
           mode={whatsNewModalMode}
