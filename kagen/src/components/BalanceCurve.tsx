@@ -1,6 +1,6 @@
-import { useState } from "react";
 import type { BalancePoint } from "../types.ts";
 import { fmtMoney } from "../format.ts";
+import { isTooltipOnLeft, useChartScrub } from "../chartScrub.ts";
 
 interface Props {
   points: BalancePoint[];
@@ -21,17 +21,21 @@ export function BalanceCurve({
   startingBalanceAdjustmentMinor = 0,
   firstEntryDayIndex = null,
 }: Props) {
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-
-  if (points.length === 0) {
-    return null;
-  }
-
   const width = 420;
   const height = 118;
   const padX = 10;
   const padTop = 16;
   const padBot = 20;
+
+  const { containerRef, activeIndex, svgProps } = useChartScrub({
+    pointCount: points.length,
+    viewBoxWidth: width,
+    padX,
+  });
+
+  if (points.length === 0) {
+    return null;
+  }
 
   const hasAdjustment =
     startingBalanceAdjustmentMinor !== 0 && suggestedStartingBalanceMinor !== undefined;
@@ -82,7 +86,7 @@ export function BalanceCurve({
     }
   }
 
-  const activePoint = hoverIdx !== null ? points[hoverIdx] : null;
+  const activePoint = activeIndex !== null ? points[activeIndex] : null;
   const showStartLabel = todayRatio === null || todayRatio > 0.1;
   const showEndLabel = todayRatio === null || todayRatio < 0.9;
   const startX = xOf(0);
@@ -93,13 +97,13 @@ export function BalanceCurve({
       : null;
 
   return (
-    <div className="relative w-full">
+    <div ref={containerRef} className="relative w-full">
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="h-auto w-full overflow-visible select-none"
+        className="h-auto w-full touch-pan-y overflow-visible select-none"
         role="img"
         aria-label="Projected period balance curve"
-        onPointerLeave={() => setHoverIdx(null)}
+        {...svgProps}
       >
         <line
           x1={padX}
@@ -194,21 +198,6 @@ export function BalanceCurve({
             />
           </>
         )}
-        {points.map((p, i) => {
-          const step = (width - padX * 2) / Math.max(points.length, 1);
-          return (
-            <rect
-              key={p.date}
-              x={xOf(i) - step / 2}
-              y={padTop - 4}
-              width={Math.max(step, 8)}
-              height={height - padTop - padBot + 8}
-              fill="transparent"
-              onPointerEnter={() => setHoverIdx(i)}
-              onPointerDown={() => setHoverIdx(i)}
-            />
-          );
-        })}
         {showStartLabel && (
           <text x={padX} y={height - 2} fill="var(--kg-text-3)" fontSize="11">
             {points[0].date.slice(5)}
@@ -242,7 +231,7 @@ export function BalanceCurve({
         <div
           className="pointer-events-none absolute top-0 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 py-1.5 text-xs shadow-lg"
           style={
-            activePoint.dayIndex / denom > 0.65
+            activeIndex !== null && isTooltipOnLeft(activeIndex, points.length)
               ? { left: "0.5rem" }
               : { right: "0.5rem" }
           }

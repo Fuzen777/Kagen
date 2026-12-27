@@ -1,6 +1,6 @@
-import { useState } from "react";
 import type { SavingsCurvePoint } from "../types.ts";
 import { fmtMoney } from "../format.ts";
+import { isTooltipOnLeft, useChartScrub } from "../chartScrub.ts";
 
 interface Props {
   points: SavingsCurvePoint[];
@@ -9,17 +9,21 @@ interface Props {
 }
 
 export function SavingsCurve({ points, currency, wholeUnitsOnly = false }: Props) {
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-
-  if (points.length === 0) {
-    return null;
-  }
-
   const width = 560;
   const height = 156;
   const padX = 16;
   const padTop = 18;
   const padBot = 24;
+
+  const { containerRef, activeIndex, svgProps } = useChartScrub({
+    pointCount: points.length,
+    viewBoxWidth: width,
+    padX,
+  });
+
+  if (points.length === 0) {
+    return null;
+  }
 
   const allValues: number[] = [0];
   for (const p of points) {
@@ -99,18 +103,18 @@ export function SavingsCurve({ points, currency, wholeUnitsOnly = false }: Props
         point.preAdjustmentBalanceMinor !== undefined,
     );
 
-  const activePoint = hoverIdx !== null ? points[hoverIdx] : null;
+  const activePoint = activeIndex !== null ? points[activeIndex] : null;
   const showStartLabel = todayRatio === null || todayRatio > 0.1;
   const showEndLabel = todayRatio === null || todayRatio < 0.9;
 
   return (
-    <div className="relative w-full">
+    <div ref={containerRef} className="relative w-full">
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="h-auto w-full overflow-visible select-none"
+        className="h-auto w-full touch-pan-y overflow-visible select-none"
         role="img"
         aria-label="All-time savings pool growth curve"
-        onPointerLeave={() => setHoverIdx(null)}
+        {...svgProps}
       >
         <line
           x1={padX}
@@ -183,19 +187,19 @@ export function SavingsCurve({ points, currency, wholeUnitsOnly = false }: Props
           );
         })}
 
-        {activePoint && hoverIdx !== null && (
+        {activePoint && activeIndex !== null && (
           <>
             <line
-              x1={xOf(hoverIdx)}
+              x1={xOf(activeIndex)}
               y1={padTop}
-              x2={xOf(hoverIdx)}
+              x2={xOf(activeIndex)}
               y2={height - padBot}
               stroke="var(--kg-text-2)"
               strokeWidth={1}
               opacity={0.45}
             />
             <circle
-              cx={xOf(hoverIdx)}
+              cx={xOf(activeIndex)}
               cy={yOf(activePoint.balanceMinor)}
               r={4.25}
               fill={
@@ -210,23 +214,6 @@ export function SavingsCurve({ points, currency, wholeUnitsOnly = false }: Props
             />
           </>
         )}
-
-        {points.map((p, i) => {
-          const prevX = i === 0 ? 0 : (xOf(i - 1) + xOf(i)) / 2;
-          const nextX = i === points.length - 1 ? width : (xOf(i) + xOf(i + 1)) / 2;
-          return (
-            <rect
-              key={`${p.date}-${i}`}
-              x={prevX}
-              y={padTop - 4}
-              width={Math.max(nextX - prevX, 2)}
-              height={height - padTop - padBot + 8}
-              fill="transparent"
-              onPointerEnter={() => setHoverIdx(i)}
-              onPointerDown={() => setHoverIdx(i)}
-            />
-          );
-        })}
 
         {showStartLabel && (
           <text x={padX} y={height - 4} fill="var(--kg-text-3)" fontSize="11">
@@ -251,10 +238,10 @@ export function SavingsCurve({ points, currency, wholeUnitsOnly = false }: Props
         )}
       </svg>
 
-      {activePoint && hoverIdx !== null && (
+      {activePoint && activeIndex !== null && (
         <div
           className="pointer-events-none absolute top-0 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 py-1.5 text-xs shadow-lg"
-          style={hoverIdx / denom > 0.65 ? { left: "0.5rem" } : { right: "0.5rem" }}
+          style={isTooltipOnLeft(activeIndex, points.length) ? { left: "0.5rem" } : { right: "0.5rem" }}
         >
           <div className="text-[var(--kg-text-2)] tabular-nums">
             {activePoint.date}

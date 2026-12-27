@@ -23,10 +23,10 @@
 
 ## Views & Insights
 
-- **Overview**: Check-in banner, Safe to Spend hero with interactive SVG balance curve (interpolated zero-crossings), clickable **Savings Pool** glance pill (period net savings + negative/dip warning), Category Breakdown (`%` share + delta vs prior period), and Radar segmented card (`Upcoming` / `Renewals` / `Instalments`).
+- **Overview**: Check-in banner, Safe to Spend hero with interactive SVG balance curve (interpolated zero-crossings, smooth hover and touch-drag scrubbing with opposite-corner pinned tooltip), clickable **Savings Pool** glance pill (period net savings + negative/dip warning), Category Breakdown (`%` share + delta vs prior period), and Radar segmented card (`Upcoming` / `Renewals` / `Instalments`).
 - **Entries**: Search, filter chips (`All`, `Expenses`, `Income`, `Savings`, `Recurring`, plus category filter), sorting (`Date`, `Amount`, `Name`), optional Group by Category toggle, Gold `To Savings` / `From Savings` badges, red `Pool Negative` badge with quick **Adjust Balance** action, and override/skipped badges.
-- **Savings**: All-time cumulative Savings Pool hero (current/projected balance, As of Today, scheduled upcoming net, and negative-pool alert banner), **+ Adjust Balance** modal (Checkpoint and ± Delta modes), multi-period SVG **Savings Growth Curve** (Gold line, Red below `0`, dashed Amber adjustment jumps), and chronological **Savings History** (`All`, `Deposits`, `Withdrawals`, `Adjustments`).
-- **Insights**: 12-period Income-vs-Expense dual-line SVG chart with hover tooltip, period averages, and filter toggles (excluding savings transfers).
+- **Savings**: All-time cumulative Savings Pool hero (current/projected balance, As of Today, scheduled upcoming net, and negative-pool alert banner), **+ Adjust Balance** modal (Checkpoint and ± Delta modes), multi-period SVG **Savings Growth Curve** (Gold line, Red below `0`, dashed Amber adjustment jumps, hover and touch-drag scrubbing with opposite-corner pinned tooltip), and chronological **Savings History** (`All`, `Deposits`, `Withdrawals`, `Adjustments`).
+- **Insights**: 12-period Income-vs-Expense dual-line SVG chart with vertical crosshair and smooth hover/touch-drag scrubbing (opposite-corner tooltip stays pinned until you tap outside), period averages, and filter toggles (excluding savings transfers).
 
 ## Sync & Data Safety
 

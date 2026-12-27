@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "id": "android-touch-drag-chart-scrubbing",
+  "title": "Android Touch-Drag Chart Scrubbing",
+  "sections": {
+    "main": [
+      {
+        "header": "Core Touch Scrubbing",
+        "items": [
+          {
+            "id": "m-1",
+            "text": "Drag horizontally across the Overview Balance Curve",
+            "expected": "Vertical crosshair and balance tooltip update smoothly with your finger; tooltip flips left/right away from your finger so it is never covered."
+          },
+          {
+            "id": "m-2",
+            "text": "Drag horizontally across the Savings Growth Curve",
+            "expected": "Indicator line and balance/adjustment tooltip follow smoothly across all points."
+          },
+          {
+            "id": "m-3",
+            "text": "Drag horizontally across the Insights Chart",
+            "expected": "Vertical indicator line, enlarged dots, and period Income/Expenses/Net tooltip follow continuously without dead zones."
+          },
+          {
+            "id": "m-4",
+            "text": "Lift your finger after scrubbing or tapping, then tap outside the chart",
+            "expected": "Tooltip stays pinned on the last point after finger lift and disappears immediately when tapping anywhere outside the chart."
+          }
+        ]
+      }
+    ],
+    "sub": [
+      {
+        "header": "Scroll & Desktop Coexistence",
+        "items": [
+          {
+            "id": "s-1",
+            "text": "Swipe vertically starting on top of any chart on Android",
+            "expected": "Page scrolls normally without getting trapped and without leaving a stray pinned tooltip behind."
+          },
+          {
+            "id": "s-2",
+            "text": "Hover across all three charts on Windows desktop",
+            "expected": "Tooltips track smoothly without gaps and clear when the cursor leaves the chart."
+          }
+        ]
+      }
+    ]
+  },
+  "steps": "",
+  "expected": "",
+  "tasks": [
+    "KAGE-058"
+  ],
+  "runs": [
+    {
+      "id": "a6c99de1-5d28-45ad-9a89-5a301c3059e3",
+      "result": "partial",
+      "evidence": "Automated Scripts\\Check.cmd (62 Rust tests, tsc -b, eslint --max-warnings 0, 17 Vitest files / 70 tests including 10 chartScrub.test.ts tests) and Scripts\\Build-Android.cmd (signed v0.2.8 ARM64 APK verified) passed cleanly; on-device Android touch verification awaiting Review.",
+      "author": "Gemini",
+      "author_type": "agent",
+      "ran_at": "2026-12-27T10:30:30Z"
+    }
+  ],
+  "created_at": "2026-12-27T10:30:30Z",
+  "updated_at": "2026-12-27T10:30:30Z"
+}

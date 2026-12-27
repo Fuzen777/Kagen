@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-058",
+  "aliases": [],
+  "title": "Drag Along Graphs to Scrub Tooltips",
+  "description": "",
+  "type": "improvement",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 24000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "e6c04092-9fc0-4335-a6c1-25a0e491ee7a",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-27)\n\n1. **Tooltip Position While Dragging**: Keep the tooltip anchored in the opposite top corner (flipping left/right across the midpoint so the user's finger never covers the values) while the vertical indicator line and tooltip values update continuously during drag.\n2. **Behavior On Finger Lift**: Stay pinned on the last scrubbed or tapped point until the user taps outside the chart.\n\n**Current state**: Kagen has three SVG charts — `BalanceCurve.tsx` (Overview), `SavingsCurve.tsx` (Savings), and `InsightsChart.tsx` (Insights). All three rely on per-point invisible `<rect>` elements with `onPointerEnter` / `onPointerDown` and clear on `onPointerLeave`, so touch-dragging does not scrub across points and vertical scrolling interrupts gestures.\n\n**Assumed, not discussed**:\n- Share one reusable scrubbing hook/helper (`kagen/src/chartScrub.ts`) across all three charts while keeping desktop hover smooth and gap-free across the full chart width.\n- Use `touch-action: pan-y` with pointer capture and horizontal-intent tracking so vertical swipes still scroll the page naturally (rolling back accidental touch-starts on `pointercancel`) while horizontal drags scrub cleanly even if the finger drifts outside the SVG vertically.\n- Add a subtle vertical indicator line to `InsightsChart.tsx` to match `BalanceCurve.tsx` and `SavingsCurve.tsx`.\n\n**Effort (`s`)**: Shared pointer-scrubbing hook with unit tests wired into three compact SVG chart components.",
+      "created_at": "2026-12-27T10:27:00Z",
+      "updated_at": "2026-12-27T10:27:00Z"
+    },
+    {
+      "id": "d3c89901-e916-4dfc-819c-0bc129170dbc",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-27)\n\n- **Changes**: Added shared `kagen/src/chartScrub.ts` (`resolveChartPointIndex`, `shouldLockHorizontalScrub`, `isTooltipOnLeft`, and `useChartScrub`) plus unit tests in `kagen/src/chartScrub.test.ts`, and wired it into `BalanceCurve.tsx`, `SavingsCurve.tsx`, and `InsightsChart.tsx`. Replaced per-point transparent `<rect>` hit strips with full-SVG pointer handling (`touch-pan-y`, pointer capture, horizontal-intent tracking with `pointercancel` rollback so vertical scrolling stays smooth without stray pinned tooltips, and outside-tap dismissal while keeping touch tooltips pinned after lift). Added a subtle vertical indicator line to `InsightsChart.tsx` to match the other two charts. Updated `FEATURES.md` and bumped patch version to `0.2.8`.\n- **Verification**: `Scripts\\Check.cmd` passed (`cargo fmt`, `cargo clippy -D warnings`, 62 Rust tests, `tsc -b`, `eslint --max-warnings 0`, 17 Vitest files / 70 tests including 10 new `chartScrub.test.ts` tests). `Scripts\\Build-Android.cmd` built, zipaligned, signed, and verified `Kagen-0.2.8-arm64.apk`. Created manual check **Android Touch-Drag Chart Scrubbing** linked to `KAGE-058` for on-device verification.\n- **Decided autonomously**: Flipped the opposite-corner tooltip at the `> 0.5` midpoint (instead of the old `0.65` / `0.6` thresholds) so thumbs scrubbing past center never overlap a right-side tooltip.",
+      "created_at": "2026-12-27T10:30:30Z",
+      "updated_at": "2026-12-27T10:30:30Z"
+    }
+  ],
+  "effort": "s",
+  "template": "improvement",
+  "subproject": "mobile-app",
+  "review_since": "2026-12-27T10:30:30Z",
+  "changelog_entry": "**Touch-Drag Chart Scrubbing** - Drag horizontally across the **Overview** balance curve, **Savings** growth curve, or **Insights** chart to inspect points smoothly; the indicator line and values follow your finger while the tooltip stays clear in the opposite corner and remains pinned until you tap outside the chart.",
+  "created_at": "2026-12-27T09:54:12Z",
+  "updated_at": "2026-12-27T10:30:30Z",
+  "closed_at": null
+}
