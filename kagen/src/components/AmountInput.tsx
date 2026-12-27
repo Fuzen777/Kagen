@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { evaluateAmountExpression, formatEvaluatedAmount } from "../amountMath.ts";
 import {
   computeAmountStep,
@@ -6,6 +6,12 @@ import {
   findDecimalSeparatorIndex,
   type AmountZone,
 } from "../amountStepper.ts";
+import {
+  AMOUNT_INPUT_TOOLTIP,
+  evaluateTooltipPointerMove,
+  isModifierOnlyKey,
+  type PointerPoint,
+} from "../amountTooltip.ts";
 import { fmtMoney } from "../format.ts";
 
 export interface AmountInputProps {
@@ -68,6 +74,32 @@ export function AmountInput({
   const valueRef = useRef(value);
   const onChangeRef = useRef(onChange);
   const allowNegativeRef = useRef(allowNegative);
+  const [tooltipSuppressed, setTooltipSuppressed] = useState(false);
+  const tooltipSuppressedRef = useRef(false);
+  const tooltipAnchorRef = useRef<PointerPoint | null>(null);
+
+  const suppressTooltip = (el: HTMLInputElement, nextAnchor?: PointerPoint | null) => {
+    if (el.hasAttribute("data-tooltip")) {
+      // Clear any open tooltip or pending hover timer before focusin bubbles to document.
+      el.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+      el.removeAttribute("data-tooltip");
+    }
+    tooltipSuppressedRef.current = true;
+    if (nextAnchor !== undefined) {
+      tooltipAnchorRef.current = nextAnchor;
+    }
+    setTooltipSuppressed(true);
+  };
+
+  const restoreTooltip = (el: HTMLInputElement, triggerHover: boolean) => {
+    tooltipSuppressedRef.current = false;
+    tooltipAnchorRef.current = null;
+    setTooltipSuppressed(false);
+    el.setAttribute("data-tooltip", AMOUNT_INPUT_TOOLTIP);
+    if (triggerHover) {
+      el.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    }
+  };
 
   useEffect(() => {
     valueRef.current = value;
@@ -149,6 +181,9 @@ export function AmountInput({
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!isModifierOnlyKey(event.key)) {
+      suppressTooltip(event.currentTarget, null);
+    }
     if (event.key === "=") {
       event.preventDefault();
       resolveExpressionIfValid();
@@ -194,9 +229,39 @@ export function AmountInput({
         value={value}
         placeholder={placeholder ?? (wholeUnitsOnly ? "0" : "0.00")}
         onChange={(e) => onChange(e.target.value)}
-        onBlur={resolveExpressionIfValid}
+        onPointerDown={(e) => suppressTooltip(e.currentTarget, { x: e.clientX, y: e.clientY })}
+        onFocus={(e) => {
+          if (tooltipSuppressedRef.current) {
+            suppressTooltip(e.currentTarget);
+          } else {
+            suppressTooltip(e.currentTarget, null);
+          }
+        }}
+        onPointerMove={(e) => {
+          const decision = evaluateTooltipPointerMove(
+            tooltipSuppressedRef.current,
+            e.pointerType,
+            tooltipAnchorRef.current,
+            { x: e.clientX, y: e.clientY },
+          );
+          tooltipAnchorRef.current = decision.nextAnchor;
+          if (decision.shouldRestore) {
+            restoreTooltip(e.currentTarget, true);
+          }
+        }}
+        onPointerLeave={(e) => {
+          if (tooltipSuppressedRef.current) {
+            restoreTooltip(e.currentTarget, false);
+          }
+        }}
+        onBlur={(e) => {
+          resolveExpressionIfValid();
+          if (tooltipSuppressedRef.current) {
+            restoreTooltip(e.currentTarget, false);
+          }
+        }}
         onKeyDown={handleKeyDown}
-        data-tooltip="Scroll or Up/Down to step · Supports math (+ − × ÷)"
+        data-tooltip={tooltipSuppressed ? undefined : AMOUNT_INPUT_TOOLTIP}
         className={className}
       />
       {mathEval.isExpression && (
