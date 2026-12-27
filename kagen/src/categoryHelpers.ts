@@ -82,3 +82,56 @@ export function groupEntriesByCategory<T extends { categoryId: string }>(
     return nameA.localeCompare(nameB);
   });
 }
+
+export const COLLAPSED_CATEGORY_GROUPS_KEY = "kagen-entries-collapsed-categories";
+
+export function readCollapsedCategories(
+  storage?: Pick<Storage, "getItem">,
+): Set<string> {
+  try {
+    const store =
+      storage ?? (typeof window !== "undefined" ? window.localStorage : undefined);
+    if (!store) return new Set();
+    const raw = store.getItem(COLLAPSED_CATEGORY_GROUPS_KEY);
+    if (!raw) return new Set();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((item): item is string => typeof item === "string"));
+  } catch {
+    return new Set();
+  }
+}
+
+export function saveCollapsedCategories(
+  ids: ReadonlySet<string>,
+  storage?: Pick<Storage, "setItem">,
+): void {
+  try {
+    const store =
+      storage ?? (typeof window !== "undefined" ? window.localStorage : undefined);
+    if (!store) return;
+    store.setItem(COLLAPSED_CATEGORY_GROUPS_KEY, JSON.stringify([...ids]));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function toggleCollapsedCategory(
+  prev: ReadonlySet<string>,
+  categoryId: string,
+): Set<string> {
+  const next = new Set(prev);
+  if (next.has(categoryId)) {
+    next.delete(categoryId);
+  } else {
+    next.add(categoryId);
+  }
+  return next;
+}
+
+export function areAllGroupsCollapsed(
+  groupIds: readonly string[],
+  collapsed: ReadonlySet<string>,
+): boolean {
+  return groupIds.length > 0 && groupIds.every((id) => collapsed.has(id));
+}

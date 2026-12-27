@@ -1,9 +1,24 @@
 import { useMemo, useState } from "react";
 import { useContextMenu } from "@fuzen/ui/react";
-import { ArrowUpDown, Bell, Layers, List, Plus, Search, SlidersHorizontal } from "lucide-react";
+import {
+  ArrowUpDown,
+  Bell,
+  ChevronRight,
+  Layers,
+  List,
+  Plus,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
 import type { Category, OccurrenceView, PeriodSummary } from "../types.ts";
 import { exactMoneyTooltip, fmtMoney } from "../format.ts";
-import { groupEntriesByCategory } from "../categoryHelpers.ts";
+import {
+  areAllGroupsCollapsed,
+  groupEntriesByCategory,
+  readCollapsedCategories,
+  saveCollapsedCategories,
+  toggleCollapsedCategory,
+} from "../categoryHelpers.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 import { isCheckingInflow, isSavingsKind } from "../savingsHelpers.ts";
@@ -49,6 +64,9 @@ export function EntriesView({
   const [filterChip, setFilterChip] = useState<FilterChip>("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [editingAdjustment, setEditingAdjustment] = useState(false);
+  const [collapsedCats, setCollapsedCats] = useState<Set<string>>(() =>
+    readCollapsedCategories(),
+  );
 
   const showAdjustmentRow =
     summary.startingBalanceOverridden &&
@@ -272,6 +290,33 @@ export function EntriesView({
     return groupEntriesByCategory(filtered, catMap);
   }, [filtered, groupByCategory, catMap]);
 
+  const visibleGroupIds = useMemo(
+    () => (grouped ? grouped.map(([catId]) => catId) : []),
+    [grouped],
+  );
+  const allCollapsed = areAllGroupsCollapsed(visibleGroupIds, collapsedCats);
+
+  const handleToggleCategoryGroup = (catId: string) => {
+    setCollapsedCats((prev) => {
+      const next = toggleCollapsedCategory(prev, catId);
+      saveCollapsedCategories(next);
+      return next;
+    });
+  };
+
+  const handleToggleAllGroups = () => {
+    setCollapsedCats((prev) => {
+      const next = new Set(prev);
+      if (allCollapsed) {
+        for (const id of visibleGroupIds) next.delete(id);
+      } else {
+        for (const id of visibleGroupIds) next.add(id);
+      }
+      saveCollapsedCategories(next);
+      return next;
+    });
+  };
+
   return (
     <div className="space-y-3">
       {/* Search & Controls */}
@@ -359,9 +404,20 @@ export function EntriesView({
           ))}
         </div>
 
-        <span className="text-xs tabular-nums text-[var(--kg-text-3)]">
-          {filtered.length} {filtered.length === 1 ? "entry" : "entries"}
-        </span>
+        <div className="flex items-center gap-2">
+          {groupByCategory && visibleGroupIds.length > 0 && (
+            <button
+              type="button"
+              onClick={handleToggleAllGroups}
+              className="kg-focus h-8 cursor-pointer rounded-md border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-xs font-medium text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
+            >
+              {allCollapsed ? "Expand All" : "Collapse All"}
+            </button>
+          )}
+          <span className="text-xs tabular-nums text-[var(--kg-text-3)]">
+            {filtered.length} {filtered.length === 1 ? "entry" : "entries"}
+          </span>
+        </div>
       </div>
 
       {/* Balance Adjustment Event (Excluded from Entry Counts & Totals) */}
@@ -473,6 +529,7 @@ export function EntriesView({
         <div className="space-y-4">
           {grouped.map(([catId, rows]) => {
             const cat = catMap[catId];
+            const isCollapsed = collapsedCats.has(catId);
             const net = rows
               .filter((r) => !r.skipped)
               .reduce(
@@ -481,16 +538,32 @@ export function EntriesView({
               );
             return (
               <div key={catId} className="space-y-2">
-                <div className="flex items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  aria-expanded={!isCollapsed}
+                  onClick={() => handleToggleCategoryGroup(catId)}
+                  className="kg-focus group flex w-full cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-left text-xs hover:bg-[var(--kg-control)]"
+                >
+                  <ChevronRight
+                    size={14}
+                    className={`shrink-0 text-[var(--kg-text-3)] transition-transform duration-150 ${
+                      isCollapsed ? "" : "rotate-90"
+                    }`}
+                  />
                   <CategoryIcon
                     name={cat?.icon ?? "sparkles"}
                     color={resolveCategoryColor(cat)}
                     size={14}
-                    className="text-[var(--kg-text-2)]"
+                    className="shrink-0 text-[var(--kg-text-2)]"
                   />
-                  <span className="font-medium text-[var(--kg-text-2)]">
+                  <span className="font-medium text-[var(--kg-text-2)] group-hover:text-[var(--kg-text-1)]">
                     {cat?.name ?? catId}
                   </span>
+                  {isCollapsed && (
+                    <span className="tabular-nums text-[11px] text-[var(--kg-text-3)]">
+                      ({rows.length})
+                    </span>
+                  )}
                   <span className="flex-1 border-t border-[var(--kg-border)]" />
                   <span
                     className="tabular-nums text-[var(--kg-text-3)]"
@@ -498,8 +571,10 @@ export function EntriesView({
                   >
                     {fmtMoney(net, currency, wholeUnitsOnly)}
                   </span>
-                </div>
-                <div className="space-y-1.5">{rows.map(renderRow)}</div>
+                </button>
+                {!isCollapsed && (
+                  <div className="space-y-1.5">{rows.map(renderRow)}</div>
+                )}
               </div>
             );
           })}

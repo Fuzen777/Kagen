@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  areAllGroupsCollapsed,
   canDeleteCategory,
+  COLLAPSED_CATEGORY_GROUPS_KEY,
   countCategoryReferences,
   formatCategoryDeleteTooltip,
   groupEntriesByCategory,
   isProtectedCategory,
+  readCollapsedCategories,
+  saveCollapsedCategories,
+  toggleCollapsedCategory,
 } from "./categoryHelpers.ts";
 import type { Category, Entry, PeriodOverride, Template } from "./types.ts";
 
@@ -121,5 +126,35 @@ describe("categoryHelpers", () => {
       "missing-b",
     ]);
     expect(grouped[0][1].map((e) => e.id)).toEqual(["e5", "e8"]);
+  });
+
+  it("reads, saves, toggles, and checks collapsed category groups safely", () => {
+    const backing = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => backing.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        backing.set(k, v);
+      },
+    };
+
+    expect([...readCollapsedCategories(storage)]).toEqual([]);
+    backing.set(COLLAPSED_CATEGORY_GROUPS_KEY, "{bad-json");
+    expect([...readCollapsedCategories(storage)]).toEqual([]);
+    backing.set(COLLAPSED_CATEGORY_GROUPS_KEY, JSON.stringify(["housing", 42, "bills"]));
+    const loaded = readCollapsedCategories(storage);
+    expect([...loaded]).toEqual(["housing", "bills"]);
+
+    const expanded = toggleCollapsedCategory(loaded, "housing");
+    expect(expanded.has("housing")).toBe(false);
+    expect(expanded.has("bills")).toBe(true);
+    const recollapsed = toggleCollapsedCategory(expanded, "housing");
+    expect(recollapsed.has("housing")).toBe(true);
+
+    saveCollapsedCategories(recollapsed, storage);
+    expect(readCollapsedCategories(storage)).toEqual(new Set(["bills", "housing"]));
+
+    expect(areAllGroupsCollapsed([], recollapsed)).toBe(false);
+    expect(areAllGroupsCollapsed(["housing", "bills"], recollapsed)).toBe(true);
+    expect(areAllGroupsCollapsed(["housing", "groceries"], recollapsed)).toBe(false);
   });
 });
