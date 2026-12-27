@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 import {
   computePointTooltipPosition,
@@ -43,6 +43,7 @@ export function ChartTooltip({
 }: ChartTooltipProps) {
   const tooltipRef = useRef<HTMLDivElement | null>(null);
   const wasFollowingRef = useRef(false);
+  const repositionOnResizeRef = useRef<(() => void) | null>(null);
 
   useLayoutEffect(() => {
     const applyPosition = (allowGlide: boolean) => {
@@ -89,14 +90,8 @@ export function ChartTooltip({
       wasFollowingRef.current = true;
     };
 
+    repositionOnResizeRef.current = () => applyPosition(false);
     applyPosition(true);
-
-    if (pointerMode === "follow" && containerRef.current && typeof ResizeObserver !== "undefined") {
-      const observer = new ResizeObserver(() => applyPosition(false));
-      observer.observe(containerRef.current);
-      return () => observer.disconnect();
-    }
-    return undefined;
   }, [
     containerRef,
     activeIndex,
@@ -108,6 +103,30 @@ export function ChartTooltip({
     viewBoxHeight,
     cornerTop,
   ]);
+
+  useEffect(() => {
+    if (pointerMode !== "follow" || typeof ResizeObserver === "undefined") {
+      return undefined;
+    }
+    const container = containerRef.current;
+    if (!container) {
+      return undefined;
+    }
+    let lastWidth = container.clientWidth;
+    let lastHeight = container.clientHeight;
+    const observer = new ResizeObserver(() => {
+      const nextWidth = container.clientWidth;
+      const nextHeight = container.clientHeight;
+      if (nextWidth === lastWidth && nextHeight === lastHeight) {
+        return;
+      }
+      lastWidth = nextWidth;
+      lastHeight = nextHeight;
+      repositionOnResizeRef.current?.();
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [containerRef, pointerMode]);
 
   return (
     <div
