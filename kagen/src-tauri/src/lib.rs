@@ -129,6 +129,8 @@ pub fn run() {
         store::upsert_entry,
         store::delete_entry,
         store::delete_series,
+        store::pause_entry_cmd,
+        store::resume_entry_cmd,
         store::apply_entry_override,
         store::remove_entry_override,
         store::apply_edit_forward,

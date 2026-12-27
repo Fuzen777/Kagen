@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
 import { useContextMenu } from "@fuzen/ui/react";
 import {
+  AlertTriangle,
   ArrowUpDown,
   Bell,
   ChevronDown,
   ChevronRight,
   Layers,
   List,
+  PauseCircle,
   Plus,
   Search,
   SlidersHorizontal,
@@ -52,6 +54,11 @@ interface Props {
   historyLoading: boolean;
   historyIncludeFuture: boolean;
   onToggleHistoryIncludeFuture: (next: boolean) => void;
+  overduePaused: OccurrenceView[];
+  onResumeToday: (occ: OccurrenceView) => void;
+  onUnpauseEntry: (occ: OccurrenceView) => void;
+  onDeleteOverdue: (occ: OccurrenceView) => void;
+  onResumeRule: (occ: OccurrenceView) => void;
   categories: Category[];
   currency: string;
   wholeUnitsOnly?: boolean;
@@ -77,6 +84,11 @@ export function EntriesView({
   historyLoading,
   historyIncludeFuture,
   onToggleHistoryIncludeFuture,
+  overduePaused,
+  onResumeToday,
+  onUnpauseEntry,
+  onDeleteOverdue,
+  onResumeRule,
   categories,
   currency,
   wholeUnitsOnly = false,
@@ -98,6 +110,7 @@ export function EntriesView({
   const [scheduleFilter, setScheduleFilter] = useState<EntryScheduleFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState(initialCategoryFilter);
   const [editingAdjustment, setEditingAdjustment] = useState(false);
+  const [confirmDeleteOverdueId, setConfirmDeleteOverdueId] = useState<string | null>(null);
   const [collapsedCats, setCollapsedCats] = useState<Set<string>>(() =>
     readCollapsedCategories(),
   );
@@ -177,7 +190,7 @@ export function EntriesView({
           isFlagged
             ? "rounded-lg sm:rounded-r-none"
             : "w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] hover:border-[var(--kg-accent)]"
-        } ${e.skipped ? "opacity-60" : ""}`}
+        } ${e.skipped || e.paused ? "opacity-65" : ""}`}
       >
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--kg-control)] text-[var(--kg-text-2)]">
@@ -231,6 +244,18 @@ export function EntriesView({
               {e.skipped && (
                 <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] text-[var(--kg-text-3)]">
                   Skipped
+                </span>
+              )}
+              {e.paused && (
+                <span
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium"
+                  style={{
+                    backgroundColor: "var(--kg-amber-soft)",
+                    color: "var(--kg-amber)",
+                  }}
+                >
+                  <PauseCircle size={10} />
+                  <span>Paused</span>
                 </span>
               )}
               {!e.skipped && e.overridden && (
@@ -370,6 +395,139 @@ export function EntriesView({
 
   return (
     <div className="space-y-3">
+      {/* Overdue Paused One-Time Entries Queue */}
+      {overduePaused.length > 0 && (
+        <section
+          aria-label="Needs Attention"
+          className="space-y-2.5 rounded-xl border bg-[var(--kg-surface)] p-3.5 text-xs"
+          style={{ borderColor: "var(--kg-amber-border)" }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertTriangle size={15} className="shrink-0 text-[var(--kg-amber)]" />
+              <h2 className="text-sm font-semibold text-[var(--kg-text-1)]">
+                Needs Attention
+              </h2>
+              <span
+                className="rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums"
+                style={{
+                  backgroundColor: "var(--kg-amber-soft)",
+                  color: "var(--kg-amber)",
+                }}
+              >
+                {overduePaused.length} overdue
+              </span>
+            </div>
+            <span className="text-[11px] text-[var(--kg-text-3)]">
+              Past-dated paused one-time entries
+            </span>
+          </div>
+
+          <div className="space-y-2">
+            {overduePaused.map((occ) => {
+              const cat = catMap[occ.categoryId];
+              const confirming = confirmDeleteOverdueId === occ.entryId;
+              return (
+                <div
+                  key={`overdue-${occ.entryId}`}
+                  className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <CategoryIcon
+                      name={cat?.icon ?? "sparkles"}
+                      color={resolveCategoryColor(cat)}
+                      size={15}
+                      className="shrink-0 text-[var(--kg-text-2)]"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <span className="truncate font-medium text-[var(--kg-text-1)]">
+                          {occ.name}
+                        </span>
+                        {occ.subtitle && (
+                          <span className="truncate text-[var(--kg-text-3)]">
+                            · {occ.subtitle}
+                          </span>
+                        )}
+                      </div>
+                      <div className="tabular-nums text-[var(--kg-text-3)]">
+                        {occ.date} ·{" "}
+                        <span
+                          className="font-medium text-[var(--kg-text-1)]"
+                          data-tooltip={exactMoneyTooltip(
+                            occ.amountMinor,
+                            currency,
+                            wholeUnitsOnly,
+                          )}
+                        >
+                          {isCheckingInflow(occ.kind) ? "+" : "−"}
+                          {fmtMoney(occ.amountMinor, currency, wholeUnitsOnly)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {confirming ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmDeleteOverdueId(null);
+                            onDeleteOverdue(occ);
+                          }}
+                          className="kg-focus h-8 cursor-pointer rounded-md bg-[var(--kg-red-soft)] px-2.5 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
+                        >
+                          Confirm Delete
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteOverdueId(null)}
+                          className="kg-focus h-8 cursor-pointer rounded-md px-2 text-[var(--kg-text-3)] hover:text-[var(--kg-text-1)]"
+                        >
+                          Keep
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onResumeToday(occ)}
+                          className="kg-focus h-8 cursor-pointer rounded-md bg-[var(--kg-sig-fill)] px-2.5 font-medium text-white hover:bg-[var(--kg-sig-fill-hover)]"
+                        >
+                          Resume Today
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onUnpauseEntry(occ)}
+                          className="kg-focus h-8 cursor-pointer rounded-md border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 font-medium text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
+                        >
+                          Unpause
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onEditOccurrence(occ)}
+                          className="kg-focus h-8 cursor-pointer rounded-md px-2 font-medium text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteOverdueId(occ.entryId)}
+                          className="kg-focus h-8 cursor-pointer rounded-md px-2 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-soft)]"
+                        >
+                          Delete
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Shared Entries Mode Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
@@ -437,6 +595,7 @@ export function EntriesView({
           wholeUnitsOnly={wholeUnitsOnly}
           onOpenAdd={onOpenAdd}
           onEditOccurrence={onEditOccurrence}
+          onResumeRule={onResumeRule}
           menuHandlers={menuHandlers}
         />
       ) : (
@@ -823,7 +982,7 @@ export function EntriesView({
             const cat = catMap[catId];
             const isCollapsed = collapsedCats.has(catId);
             const net = rows
-              .filter((r) => !r.skipped)
+              .filter((r) => !r.skipped && !r.paused)
               .reduce(
                 (acc, r) => acc + (isCheckingInflow(r.kind) ? r.amountMinor : -r.amountMinor),
                 0,

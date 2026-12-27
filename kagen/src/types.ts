@@ -139,6 +139,11 @@ export interface ReminderOsStatus {
   detail: string;
 }
 
+export interface PauseRange {
+  from: string;
+  to?: string | null;
+}
+
 export interface Entry {
   id: string;
   seriesId: string;
@@ -156,6 +161,8 @@ export interface Entry {
   endDate: string | null;
   totalMonths: number | null;
   cancelReminder?: CancelReminder | null;
+  paused?: boolean;
+  pauseRanges?: PauseRange[];
   updatedAt: number;
 }
 
@@ -193,6 +200,7 @@ export interface Template {
   amountMinor: number | null;
   frequencyMonths: number | null;
   totalMonths: number | null;
+  startPaused?: boolean;
   updatedAt: number;
 }
 
@@ -248,6 +256,7 @@ export interface OccurrenceView {
   instalmentIndex: number | null;
   totalMonths: number | null;
   skipped: boolean;
+  paused?: boolean;
   overridden: boolean;
   projected: boolean;
   hasEndDate: boolean;
@@ -312,6 +321,7 @@ export interface RadarView {
 export interface DashboardPayload {
   summary: PeriodSummary;
   radar: RadarView;
+  overduePaused: OccurrenceView[];
   prevPeriodId: string;
   nextPeriodId: string;
 }
@@ -353,6 +363,8 @@ export interface RecurringRuleView {
   nextDueDate: string | null;
   latestDate: string | null;
   ended: boolean;
+  paused?: boolean;
+  pausedSince?: string | null;
   hasSuccessor: boolean;
   hasCancelReminder: boolean;
   cancelReminderDue: boolean;

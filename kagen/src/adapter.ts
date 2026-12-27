@@ -152,6 +152,22 @@ export const kagenAdapter = {
     return invoke<KagenData>("delete_series", { seriesId });
   },
 
+  pauseEntry(entryId: string, fromPeriodOrDate: string): Promise<KagenData> {
+    return invoke<KagenData>("pause_entry_cmd", { entryId, fromPeriodOrDate });
+  },
+
+  resumeEntry(
+    entryId: string,
+    resumePeriodOrDate: string,
+    moveOneTimeToDate?: string | null,
+  ): Promise<KagenData> {
+    return invoke<KagenData>("resume_entry_cmd", {
+      entryId,
+      resumePeriodOrDate,
+      moveOneTimeToDate: moveOneTimeToDate ?? null,
+    });
+  },
+
   applyEntryOverride(
     entryId: string,
     periodId: string,

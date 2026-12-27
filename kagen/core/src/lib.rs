@@ -62,6 +62,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 100,
         }
     }
@@ -177,6 +179,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 100,
         });
 
@@ -212,6 +216,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
         data.entries
@@ -240,6 +246,8 @@ mod integration_tests {
             end_date: None,
             total_months: Some(4),
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
 
@@ -287,6 +295,8 @@ mod integration_tests {
             end_date: None,
             total_months: Some(3),
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
 
@@ -308,6 +318,8 @@ mod integration_tests {
             end_date: None,
             total_months: Some(3),
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
 
@@ -329,6 +341,8 @@ mod integration_tests {
             end_date: None,
             total_months: Some(24),
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
 
@@ -350,6 +364,8 @@ mod integration_tests {
             end_date: Some("2026-02-28".into()),
             total_months: Some(6),
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
         data.entries.push(Entry {
@@ -369,6 +385,8 @@ mod integration_tests {
             end_date: None,
             total_months: Some(4),
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 20,
         });
 
@@ -460,6 +478,8 @@ mod integration_tests {
             end_date: None,
             total_months: Some(4),
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 100,
         });
 
@@ -528,6 +548,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 100,
         });
 
@@ -652,6 +674,7 @@ mod integration_tests {
             amount_minor: Some(450),
             frequency_months: None,
             total_months: None,
+            start_paused: false,
             updated_at: 400,
         });
 
@@ -731,6 +754,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 100,
         };
 
@@ -836,6 +861,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 700,
         });
         summary_data.entries.push(Entry {
@@ -855,6 +882,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 700,
         });
 
@@ -894,6 +923,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 100,
         });
         data.entries.push(Entry {
@@ -913,6 +944,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 110,
         });
 
@@ -1112,6 +1145,7 @@ mod integration_tests {
             amount_minor: Some(20_000),
             frequency_months: None,
             total_months: Some(6),
+            start_paused: false,
             updated_at: 200,
         });
         local.templates.push(Template {
@@ -1125,6 +1159,7 @@ mod integration_tests {
             amount_minor: Some(5_000),
             frequency_months: None,
             total_months: None,
+            start_paused: false,
             updated_at: 200,
         });
         local.templates.push(Template {
@@ -1138,6 +1173,7 @@ mod integration_tests {
             amount_minor: Some(14_200),
             frequency_months: Some(3),
             total_months: None,
+            start_paused: false,
             updated_at: 200,
         });
 
@@ -1581,6 +1617,7 @@ mod integration_tests {
             amount_minor: Some(2_000),
             frequency_months: None,
             total_months: None,
+            start_paused: false,
             updated_at: 150,
         });
 
@@ -1773,6 +1810,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
         data.entries.push(Entry {
@@ -1792,6 +1831,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
         data.entries.push(Entry {
@@ -1811,6 +1852,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 20,
         });
         data.entries.push(Entry {
@@ -1830,6 +1873,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 25,
         });
 
@@ -1893,6 +1938,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 100,
         });
         data.entries.push(Entry {
@@ -1912,6 +1959,8 @@ mod integration_tests {
             end_date: None,
             total_months: Some(2),
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 100,
         });
 
@@ -1983,6 +2032,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
         data.entries.push(Entry {
@@ -2002,6 +2053,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
 
@@ -2074,6 +2127,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 120,
         });
 
@@ -2183,6 +2238,8 @@ mod integration_tests {
                 snoozed_until: None,
                 note: None,
             }),
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 100,
         });
 
@@ -2262,6 +2319,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
         // Period 2026-01: income only.
@@ -2282,6 +2341,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
         // Period 2026-02: expense only (+ savings deposit must not count as income).
@@ -2302,6 +2363,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
         data.entries.push(Entry {
@@ -2321,6 +2384,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
         // Period 2026-03: both income and expense.
@@ -2341,6 +2406,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
         data.entries.push(Entry {
@@ -2360,6 +2427,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
 
@@ -2441,6 +2510,8 @@ mod integration_tests {
             end_date: None,
             total_months: Some(4),
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
         // Split series: predecessor must be marked ended/has_successor.
@@ -2461,6 +2532,8 @@ mod integration_tests {
             end_date: Some("2026-02-28".into()),
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
         data.entries.push(Entry {
@@ -2480,6 +2553,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 20,
         });
         // Past ended rule.
@@ -2535,6 +2610,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
         data.entries.push(Entry {
@@ -2554,6 +2631,8 @@ mod integration_tests {
             end_date: None,
             total_months: None,
             cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
             updated_at: 10,
         });
 
@@ -2617,5 +2696,225 @@ mod integration_tests {
             with_future.periods[0].status,
             crate::projections::PeriodStatus::Future
         );
+    }
+
+    #[test]
+    fn pause_resume_one_time_overdue_recurring_and_instalment_shift() {
+        // Legacy JSON defaults.
+        let legacy_tpl = r#"{
+            "id": "tpl-old",
+            "kind": "expense",
+            "schedule": "one_time",
+            "name": "Coffee",
+            "categoryId": "dining",
+            "frequencyMonths": null,
+            "totalMonths": null,
+            "updatedAt": 100
+        }"#;
+        let parsed_tpl: Template = serde_json::from_str(legacy_tpl).unwrap();
+        assert!(!parsed_tpl.start_paused);
+
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 1;
+
+        // 1. Paused one-time expense dated in the past (overdue) and one today (not overdue).
+        data.entries.push(Entry {
+            id: "ot-overdue".into(),
+            series_id: "ot-overdue".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::OneTime,
+            name: "Dentist".into(),
+            subtitle: None,
+            category_id: "health".into(),
+            amount_minor: 15_000,
+            date: "2026-02-10".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            paused: true,
+            pause_ranges: Vec::new(),
+            updated_at: 10,
+        });
+        data.entries.push(Entry {
+            id: "ot-today".into(),
+            series_id: "ot-today".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::OneTime,
+            name: "Tickets".into(),
+            subtitle: None,
+            category_id: "other".into(),
+            amount_minor: 5_000,
+            date: "2026-03-15".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            paused: true,
+            pause_ranges: Vec::new(),
+            updated_at: 10,
+        });
+        // Paused one-time savings deposit must be excluded from Savings pool.
+        data.entries.push(Entry {
+            id: "sav-paused".into(),
+            series_id: "sav-paused".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::SavingsDeposit,
+            schedule: EntrySchedule::OneTime,
+            name: "Vault".into(),
+            subtitle: None,
+            category_id: "savings".into(),
+            amount_minor: 50_000,
+            date: "2026-03-10".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            paused: true,
+            pause_ranges: Vec::new(),
+            updated_at: 10,
+        });
+
+        let feb = compute_period_summary(&data, "2026-02-01", "2026-03-15").unwrap();
+        assert_eq!(feb.total_planned_expenses_minor, 0);
+        assert!(feb.categories.is_empty());
+        assert_eq!(feb.entries.len(), 1);
+        assert!(feb.entries[0].paused);
+
+        let mar = compute_period_summary(&data, "2026-03-01", "2026-03-15").unwrap();
+        assert_eq!(mar.total_planned_expenses_minor, 0);
+        assert_eq!(mar.savings_pool_as_of_period_minor, 0);
+
+        let overdue = crate::projections::compute_overdue_paused(&data, "2026-03-15").unwrap();
+        assert_eq!(
+            overdue
+                .iter()
+                .map(|o| o.entry_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["ot-overdue", "sav-paused"]
+        );
+
+        // Resume Today moves ot-overdue to 2026-03-15 and removes it from the overdue queue.
+        crate::periods::resume_entry(
+            &mut data,
+            "ot-overdue",
+            "2026-03-01",
+            Some("2026-03-15"),
+            20,
+        )
+        .unwrap();
+        let overdue_after =
+            crate::projections::compute_overdue_paused(&data, "2026-03-15").unwrap();
+        assert_eq!(
+            overdue_after
+                .iter()
+                .map(|o| o.entry_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["sav-paused"]
+        );
+        let mar_after = compute_period_summary(&data, "2026-03-01", "2026-03-15").unwrap();
+        assert_eq!(mar_after.total_planned_expenses_minor, 15_000);
+
+        // 2. Recurring pause/resume with cancel reminder suppression.
+        let mut sub = make_recurring("sub-1", "Streaming", 1_500, "2026-01-10", 1);
+        sub.cancel_reminder = Some(crate::model::CancelReminder {
+            target_renewal_date: Some("2026-04-10".into()),
+            lead_days: Some(3),
+            remind_on_date: None,
+            snoozed_until: None,
+            note: None,
+        });
+        data.entries.push(sub);
+        crate::periods::pause_entry(&mut data, "sub-1", "2026-03-01", 30).unwrap();
+
+        let mar_sub = compute_period_summary(&data, "2026-03-01", "2026-03-15").unwrap();
+        let mar_row = mar_sub
+            .entries
+            .iter()
+            .find(|e| e.entry_id == "sub-1")
+            .expect("dimmed placeholder in pause-start period");
+        assert!(mar_row.paused);
+        assert_eq!(mar_sub.total_planned_expenses_minor, 15_000);
+
+        let apr_sub = compute_period_summary(&data, "2026-04-01", "2026-03-15").unwrap();
+        assert!(!apr_sub.entries.iter().any(|e| e.entry_id == "sub-1"));
+        assert!(
+            crate::reminders::compute_reminders(&data, "2026-04-08")
+                .unwrap()
+                .is_empty()
+        );
+        let rules = crate::projections::compute_recurring_rules(&data, "2026-03-15").unwrap();
+        let rule_row = rules.iter().find(|r| r.entry_id == "sub-1").unwrap();
+        assert!(rule_row.paused);
+        assert!(!rule_row.ended);
+
+        // Resume in May: March & April stay excluded, May+ and reminder resume cleanly.
+        crate::periods::resume_entry(&mut data, "sub-1", "2026-05-01", None, 40).unwrap();
+        let mar_resumed = compute_period_summary(&data, "2026-03-01", "2026-05-05").unwrap();
+        assert!(!mar_resumed.entries.iter().any(|e| e.entry_id == "sub-1"));
+        let may_resumed = compute_period_summary(&data, "2026-05-01", "2026-05-05").unwrap();
+        assert!(
+            may_resumed
+                .entries
+                .iter()
+                .any(|e| e.entry_id == "sub-1" && !e.paused)
+        );
+
+        // 3. Instalment pause & resume shifts remaining unpaid payments forward.
+        data.entries.push(Entry {
+            id: "inst-shift".into(),
+            series_id: "inst-shift".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::Instalment,
+            name: "PC".into(),
+            subtitle: None,
+            category_id: "other".into(),
+            amount_minor: 20_000,
+            date: "2026-01-12".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: Some(4),
+            cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
+            updated_at: 10,
+        });
+        // Paid Jan (1/4) & Feb (2/4), paused Mar & Apr, resumed May → May (3/4) & Jun (4/4).
+        crate::periods::pause_entry(&mut data, "inst-shift", "2026-03-01", 50).unwrap();
+        crate::periods::resume_entry(&mut data, "inst-shift", "2026-05-01", None, 60).unwrap();
+
+        let inst = data.entries.iter().find(|e| e.id == "inst-shift").unwrap();
+        let occs = expand_entry_occurrences(inst, &data, LocalDate::parse("2026-12-31").unwrap());
+        let dates_and_idx: Vec<(&str, Option<u32>)> = occs
+            .iter()
+            .map(|o| (o.date.as_str(), o.instalment_index))
+            .collect();
+        assert_eq!(
+            dates_and_idx,
+            vec![
+                ("2026-01-12", Some(1)),
+                ("2026-02-12", Some(2)),
+                ("2026-05-12", Some(3)),
+                ("2026-06-12", Some(4)),
+            ]
+        );
+        let radar = compute_radar(&data, "2026-05-01", "2026-05-05").unwrap();
+        let pc_radar = radar
+            .ending_instalments
+            .iter()
+            .find(|i| i.entry_id == "inst-shift")
+            .unwrap();
+        assert_eq!(pc_radar.final_period_id.as_deref(), Some("2026-06-01"));
     }
 }

@@ -353,6 +353,14 @@ describe("computeOverviewBreakdowns", () => {
         amountMinor: 2_000,
         skipped: true,
       }),
+      makeInstalment({
+        entryId: "rec-paused",
+        kind: "expense",
+        schedule: "recurring",
+        name: "Actually Paused Sub",
+        amountMinor: 3_500,
+        paused: true,
+      }),
     ];
 
     const res = computeOverviewBreakdowns(entries);

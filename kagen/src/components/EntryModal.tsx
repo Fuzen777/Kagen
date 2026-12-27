@@ -1,5 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Bell, BookmarkPlus, ChevronRight, Copy, PiggyBank, RotateCcw, Trash2, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Bell,
+  BookmarkPlus,
+  ChevronRight,
+  Copy,
+  PauseCircle,
+  PiggyBank,
+  PlayCircle,
+  RotateCcw,
+  Trash2,
+  X,
+} from "lucide-react";
 import type {
   CancelReminder,
   Category,
@@ -79,6 +91,8 @@ interface Props {
     detailsOnly: { name: string; categoryId: string },
   ) => Promise<void>;
   onToggleSkip: (occurrence: OccurrenceView, skipped: boolean) => Promise<void>;
+  onPauseRule?: (occurrence: OccurrenceView) => Promise<void>;
+  onResumeRule?: (occurrence: OccurrenceView) => Promise<void>;
   onClearOverride: (occurrence: OccurrenceView) => Promise<void>;
   onDelete: (entryId: string) => Promise<void>;
   onDeleteSeries: (seriesId: string) => Promise<void>;
@@ -113,6 +127,8 @@ export function EntryModal({
   onUpdateOneTime,
   onApplyScopeEdit,
   onToggleSkip,
+  onPauseRule,
+  onResumeRule,
   onClearOverride,
   onDelete,
   onDeleteSeries,
@@ -271,6 +287,16 @@ export function EntryModal({
   const [reminderNote, setReminderNote] = useState(
     recoveredDraft?.reminderNote ?? (existingReminder?.note ?? ""),
   );
+  const [paused, setPaused] = useState<boolean>(
+    recoveredDraft?.paused ??
+      (isEditing ? Boolean(editingBaseEntry?.paused) : Boolean(initialTemplate?.startPaused)),
+  );
+  const isRuleOpenPaused =
+    isRecurring &&
+    Boolean(
+      editingOccurrence?.paused ||
+        editingBaseEntry?.pauseRanges?.some((r) => !r.to),
+    );
   const [historyOpen, setHistoryOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(initialConfirmDelete);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -334,6 +360,7 @@ export function EntryModal({
       reminderTargetRenewal,
       reminderCustomDate,
       reminderNote,
+      paused,
     });
   }, [
     open,
@@ -357,6 +384,7 @@ export function EntryModal({
     reminderTargetRenewal,
     reminderCustomDate,
     reminderNote,
+    paused,
   ]);
 
   useEffect(() => {
@@ -478,6 +506,7 @@ export function EntryModal({
     if (tpl.schedule === "instalment") {
       setTotalMonths(tpl.totalMonths ? String(tpl.totalMonths) : "");
     }
+    setPaused(Boolean(tpl.startPaused));
     const target = determineTemplateFocusTarget(tpl);
     if (target) {
       window.requestAnimationFrame(() => {
@@ -665,6 +694,9 @@ export function EntryModal({
           totalMonths:
             schedule === "instalment" ? Math.max(2, Number(totalMonths) || 2) : null,
           cancelReminder: builtCancelReminder,
+          paused: schedule === "one_time" ? paused : false,
+          pauseRanges:
+            schedule !== "one_time" && paused ? [{ from: date, to: null }] : [],
           updatedAt: Date.now(),
         };
         await onCreate(entry);
@@ -711,6 +743,11 @@ export function EntryModal({
             schedule === "instalment" ? Math.max(2, Number(totalMonths) || 2) : null,
           instalmentOffset: 0,
           cancelReminder: builtCancelReminder,
+          paused: schedule === "one_time" ? paused : false,
+          pauseRanges:
+            schedule !== "one_time" && paused && !editingBaseEntry.pauseRanges?.some((r) => !r.to)
+              ? [...(editingBaseEntry.pauseRanges ?? []), { from: date, to: null }]
+              : editingBaseEntry.pauseRanges ?? [],
         });
       }
       onClose();
@@ -836,6 +873,31 @@ export function EntryModal({
                   >
                     {editingOccurrence.skipped ? "Unskip This Period" : "Skip This Period"}
                   </button>
+                  {isRuleOpenPaused && onResumeRule ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await onResumeRule(editingOccurrence);
+                        onClose();
+                      }}
+                      className="kg-focus inline-flex h-7 cursor-pointer items-center gap-1 rounded border border-[var(--kg-amber-border)] bg-[var(--kg-amber-soft)] px-2 text-xs font-medium text-[var(--kg-amber)] hover:opacity-90"
+                    >
+                      <PlayCircle size={12} />
+                      <span>Resume Rule</span>
+                    </button>
+                  ) : !isRuleOpenPaused && onPauseRule ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await onPauseRule(editingOccurrence);
+                        onClose();
+                      }}
+                      className="kg-focus inline-flex h-7 cursor-pointer items-center gap-1 rounded border border-[var(--kg-border)] bg-[var(--kg-control)] px-2 text-xs text-[var(--kg-text-2)] hover:border-[var(--kg-amber-border)] hover:text-[var(--kg-amber)]"
+                    >
+                      <PauseCircle size={12} />
+                      <span>Pause Rule</span>
+                    </button>
+                  ) : null}
                   {editingOccurrence.overridden && (
                     <button
                       type="button"
@@ -1725,6 +1787,31 @@ export function EntryModal({
               ))}
             </div>
           </div>
+          )}
+
+          {/* Pause / Start Paused Toggle (Create & One-Time Edit) */}
+          {(!isEditing || !isRecurring) && (
+            <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-xs hover:border-[var(--kg-amber-border)]">
+              <input
+                type="checkbox"
+                checked={paused}
+                onChange={(e) => setPaused(e.target.checked)}
+                className="shrink-0"
+              />
+              <PauseCircle
+                size={14}
+                className="shrink-0"
+                style={{ color: paused ? "var(--kg-amber)" : "var(--kg-text-3)" }}
+              />
+              <span className="min-w-0">
+                <span className="block font-medium text-[var(--kg-text-1)]">
+                  {isEditing ? "Paused" : "Start Paused"}
+                </span>
+                <span className="block text-[11px] text-[var(--kg-text-3)]">
+                  Excluded from balances, breakdowns, curves, and Insights until resumed.
+                </span>
+              </span>
+            </label>
           )}
 
           </div>

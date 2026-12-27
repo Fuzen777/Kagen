@@ -70,5 +70,6 @@ export function buildTemplateDraftFromEntry(
         ? (occ.frequencyMonths ?? baseEntry?.frequencyMonths ?? 1)
         : null,
     totalMonths: fullTotalMonths,
+    startPaused: Boolean(occ.paused || baseEntry?.paused),
   };
 }

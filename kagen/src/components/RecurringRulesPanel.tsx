@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useContextMenu } from "@fuzen/ui/react";
-import { Bell, Plus, Repeat, Search } from "lucide-react";
+import { Bell, PauseCircle, PlayCircle, Plus, Repeat, Search } from "lucide-react";
 import {
   filterRecurringRules,
   type RecurringRuleFilter,
@@ -18,6 +18,7 @@ interface Props {
   wholeUnitsOnly?: boolean;
   onOpenAdd: () => void;
   onEditOccurrence: (occ: OccurrenceView) => void;
+  onResumeRule: (occ: OccurrenceView) => void;
   menuHandlers: EntryContextMenuHandlers;
 }
 
@@ -28,6 +29,7 @@ export function RecurringRulesPanel({
   wholeUnitsOnly = false,
   onOpenAdd,
   onEditOccurrence,
+  onResumeRule,
   menuHandlers,
 }: Props) {
   const { openContextMenu } = useContextMenu();
@@ -173,9 +175,8 @@ export function RecurringRulesPanel({
             const isSavings = isSavingsKind(rule.kind);
             const instalmentStep =
               rule.anchorOccurrence.instalmentIndex ?? rule.paidInstalments;
-            return (
+            const rowContent = (
               <button
-                key={rule.entryId}
                 type="button"
                 onClick={() => onEditOccurrence(rule.anchorOccurrence)}
                 onContextMenu={(ev) =>
@@ -184,9 +185,11 @@ export function RecurringRulesPanel({
                     buildEntryContextMenu(rule.anchorOccurrence, menuHandlers),
                   )
                 }
-                className={`kg-focus flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 py-2.5 text-left text-xs transition hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)] ${
-                  rule.ended ? "opacity-65" : ""
-                }`}
+                className={`kg-focus flex min-h-12 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-left text-xs transition hover:bg-[var(--kg-control)] ${
+                  rule.paused && !rule.ended
+                    ? "rounded-lg sm:rounded-r-none"
+                    : "w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] hover:border-[var(--kg-accent)]"
+                } ${rule.ended ? "opacity-65" : rule.paused ? "opacity-80" : ""}`}
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--kg-control)] text-[var(--kg-text-2)]">
@@ -234,12 +237,24 @@ export function RecurringRulesPanel({
                           {instalmentStep ?? 0}/{rule.totalMonths}
                         </span>
                       )}
+                      {rule.paused && !rule.ended && (
+                        <span
+                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium"
+                          style={{
+                            backgroundColor: "var(--kg-amber-soft)",
+                            color: "var(--kg-amber)",
+                          }}
+                        >
+                          <PauseCircle size={10} />
+                          <span>Paused</span>
+                        </span>
+                      )}
                       {rule.endDate && (
                         <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-3)]">
                           Ends {rule.endDate}
                         </span>
                       )}
-                      {rule.hasCancelReminder && !rule.ended && (
+                      {rule.hasCancelReminder && !rule.ended && !rule.paused && (
                         <span
                           className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium"
                           style={
@@ -271,9 +286,13 @@ export function RecurringRulesPanel({
                           ? rule.latestDate
                             ? `Last ${rule.latestDate}`
                             : `Started ${rule.baseDate}`
-                          : rule.nextDueDate
-                            ? `Next ${rule.nextDueDate}`
-                            : `Started ${rule.baseDate}`}
+                          : rule.paused
+                            ? rule.pausedSince
+                              ? `Paused since ${rule.pausedSince}`
+                              : "Paused"
+                            : rule.nextDueDate
+                              ? `Next ${rule.nextDueDate}`
+                              : `Started ${rule.baseDate}`}
                       </span>
                     </div>
                   </div>
@@ -294,6 +313,34 @@ export function RecurringRulesPanel({
                   {fmtMoney(rule.amountMinor, currency, wholeUnitsOnly)}
                 </span>
               </button>
+            );
+
+            if (!rule.paused || rule.ended) {
+              return <div key={rule.entryId}>{rowContent}</div>;
+            }
+
+            return (
+              <div
+                key={rule.entryId}
+                className="flex flex-col overflow-hidden rounded-lg border bg-[var(--kg-surface)] sm:flex-row sm:items-stretch"
+                style={{ borderColor: "var(--kg-amber-border)" }}
+              >
+                {rowContent}
+                <div className="flex shrink-0 items-center justify-end border-t border-[var(--kg-amber-border)] px-2.5 py-1.5 sm:border-t-0 sm:border-l">
+                  <button
+                    type="button"
+                    onClick={() => onResumeRule(rule.anchorOccurrence)}
+                    className="kg-focus inline-flex h-8 cursor-pointer items-center gap-1 rounded-md px-2.5 text-xs font-medium hover:opacity-90"
+                    style={{
+                      backgroundColor: "var(--kg-amber-soft)",
+                      color: "var(--kg-amber)",
+                    }}
+                  >
+                    <PlayCircle size={13} />
+                    <span>Resume</span>
+                  </button>
+                </div>
+              </div>
             );
           })}
         </div>

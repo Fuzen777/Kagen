@@ -65,9 +65,12 @@ pub fn upcoming_renewal_dates(entry: &Entry, from_date_str: &str, count: usize) 
             break;
         }
         if candidate >= from_date {
-            results.push(candidate.format_iso());
-            if results.len() >= count {
-                break;
+            let candidate_iso = candidate.format_iso();
+            if !entry.is_date_in_pause_range(&candidate_iso) {
+                results.push(candidate_iso);
+                if results.len() >= count {
+                    break;
+                }
             }
         }
     }
@@ -138,6 +141,9 @@ pub fn compute_reminders(
         if entry.schedule != EntrySchedule::Recurring || entry.kind.is_savings() {
             continue;
         }
+        if entry.is_open_paused() {
+            continue;
+        }
         let Some(ref rem) = entry.cancel_reminder else {
             continue;
         };
@@ -146,6 +152,9 @@ pub fn compute_reminders(
         else {
             continue;
         };
+        if entry.is_date_in_pause_range(&renewal_date) {
+            continue;
+        }
         let renewal = LocalDate::parse(&renewal_date)?;
         let effective = LocalDate::parse(&effective_remind_date)?;
         let is_due = effective_remind_date.as_str() <= today_str;

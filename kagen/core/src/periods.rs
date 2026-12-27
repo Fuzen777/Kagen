@@ -1,8 +1,8 @@
 use crate::date::{LocalDate, clamped_date};
 use crate::merge::record_tombstone;
 use crate::model::{
-    CancelReminder, Entry, EntrySchedule, KagenData, PeriodOverride, PeriodRecord, TombstoneEntity,
-    default_categories, normalize_cancel_reminder, normalize_optional_text,
+    CancelReminder, Entry, EntrySchedule, KagenData, PauseRange, PeriodOverride, PeriodRecord,
+    TombstoneEntity, default_categories, normalize_cancel_reminder, normalize_optional_text,
 };
 use serde::{Deserialize, Serialize};
 
@@ -710,10 +710,17 @@ pub fn edit_entry_forward(
         let old_local_total = old_snapshot.total_months.unwrap_or(1).max(1);
         let old_series_total = old_snapshot.instalment_offset + old_local_total;
         let mut elapsed = 0u32;
-        for i in 0..old_local_total {
-            if old_anchor.add_months_clamped(i as i32) < from_start {
+        let mut step = 0i32;
+        let max_steps = old_local_total as i32 + 240;
+        while elapsed < old_local_total && step < max_steps {
+            let d = old_anchor.add_months_clamped(step);
+            if d >= from_start {
+                break;
+            }
+            if !old_snapshot.is_date_in_pause_range(&d.format_iso()) {
                 elapsed += 1;
             }
+            step += 1;
         }
         let new_offset = old_snapshot.instalment_offset + elapsed;
         let remaining = match patch.total_months {
@@ -726,6 +733,38 @@ pub fn edit_entry_forward(
     } else {
         (patch.total_months.or(old_snapshot.total_months), 0)
     };
+
+    // Split pause windows immutably across the Edit Forward boundary.
+    let cutoff_iso = cutoff.format_iso();
+    let mut old_pause_ranges = Vec::new();
+    let mut successor_pause_ranges = Vec::new();
+    for range in &old_snapshot.pause_ranges {
+        if range.from.as_str() < bounds.start.as_str() {
+            let capped_to = match range.to.as_deref() {
+                Some(to) if to < bounds.start.as_str() => Some(to.to_string()),
+                _ => Some(cutoff_iso.clone()),
+            };
+            old_pause_ranges.push(PauseRange {
+                from: range.from.clone(),
+                to: capped_to,
+            });
+        }
+        if range
+            .to
+            .as_deref()
+            .is_none_or(|to| to >= bounds.start.as_str())
+        {
+            let clamped_from = if range.from.as_str() < bounds.start.as_str() {
+                bounds.start.clone()
+            } else {
+                range.from.clone()
+            };
+            successor_pause_ranges.push(PauseRange {
+                from: clamped_from,
+                to: range.to.clone(),
+            });
+        }
+    }
 
     // Carry a pending cancel reminder forward if explicitly patched or anchored at/after split.
     let (old_reminder, successor_reminder) = if old_snapshot.kind.is_savings() {
@@ -747,7 +786,8 @@ pub fn edit_entry_forward(
     };
 
     // Cap the old rule cleanly at the day before `from_period` starts.
-    data.entries[old_idx].end_date = Some(cutoff.format_iso());
+    data.entries[old_idx].end_date = Some(cutoff_iso);
+    data.entries[old_idx].pause_ranges = old_pause_ranges;
     data.entries[old_idx].cancel_reminder = old_reminder;
     data.entries[old_idx].updated_at = now_ms;
 
@@ -775,6 +815,8 @@ pub fn edit_entry_forward(
         end_date: patch.end_date.unwrap_or(old_snapshot.end_date),
         total_months: successor_total_months,
         cancel_reminder: successor_reminder,
+        paused: false,
+        pause_ranges: successor_pause_ranges,
         updated_at: now_ms,
     };
     data.entries.push(successor.clone());
@@ -891,6 +933,95 @@ pub fn delete_category_and_reassign(
     Ok(summary)
 }
 
+/// Pauses a one-time entry (`paused = true`) or opens an immutable pause window on a
+/// recurring/instalment rule starting at `from_period_or_date`.
+pub fn pause_entry(
+    data: &mut KagenData,
+    entry_id: &str,
+    from_period_or_date: &str,
+    now_ms: u64,
+) -> Result<Entry, String> {
+    let idx = data
+        .entries
+        .iter()
+        .position(|e| e.id == entry_id)
+        .ok_or_else(|| format!("Entry '{entry_id}' not found"))?;
+
+    if data.entries[idx].schedule == EntrySchedule::OneTime {
+        data.entries[idx].paused = true;
+        data.entries[idx].updated_at = now_ms;
+        return Ok(data.entries[idx].clone());
+    }
+
+    if data.entries[idx]
+        .pause_ranges
+        .iter()
+        .any(|r| r.to.is_none())
+    {
+        return Ok(data.entries[idx].clone());
+    }
+
+    let from_iso = period_by_id(from_period_or_date, data)
+        .map(|b| b.start)
+        .or_else(|_| LocalDate::parse(from_period_or_date).map(LocalDate::format_iso))?;
+
+    let entry = &mut data.entries[idx];
+    entry.pause_ranges.push(PauseRange {
+        from: from_iso,
+        to: None,
+    });
+    entry.pause_ranges.sort_by(|a, b| a.from.cmp(&b.from));
+    entry.updated_at = now_ms;
+    Ok(entry.clone())
+}
+
+/// Resumes a paused one-time entry (optionally moving its date) or closes any open pause window
+/// on a recurring/instalment rule on the day before `resume_period_or_date`'s period start.
+pub fn resume_entry(
+    data: &mut KagenData,
+    entry_id: &str,
+    resume_period_or_date: &str,
+    move_one_time_to_date: Option<&str>,
+    now_ms: u64,
+) -> Result<Entry, String> {
+    let idx = data
+        .entries
+        .iter()
+        .position(|e| e.id == entry_id)
+        .ok_or_else(|| format!("Entry '{entry_id}' not found"))?;
+
+    if data.entries[idx].schedule == EntrySchedule::OneTime {
+        if let Some(new_date) = move_one_time_to_date {
+            let parsed = LocalDate::parse(new_date)?;
+            data.entries[idx].date = parsed.format_iso();
+        }
+        data.entries[idx].paused = false;
+        data.entries[idx].updated_at = now_ms;
+        return Ok(data.entries[idx].clone());
+    }
+
+    let resume_period = period_by_id(resume_period_or_date, data)?;
+    let close_before = LocalDate::parse(&resume_period.start)?
+        .prev_day()
+        .format_iso();
+
+    let entry = &mut data.entries[idx];
+    let mut next_ranges = Vec::with_capacity(entry.pause_ranges.len());
+    for mut range in std::mem::take(&mut entry.pause_ranges) {
+        if range.to.is_none() {
+            if close_before.as_str() < range.from.as_str() {
+                // Resumed inside the same period it was paused (or earlier): cancel this open window.
+                continue;
+            }
+            range.to = Some(close_before.clone());
+        }
+        next_ranges.push(range);
+    }
+    entry.pause_ranges = next_ranges;
+    entry.updated_at = now_ms;
+    Ok(entry.clone())
+}
+
 /// Raw occurrence generated from a single `Entry` rule (before period overrides).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RawOccurrence<'a> {
@@ -898,6 +1029,7 @@ pub struct RawOccurrence<'a> {
     pub date: String,
     pub period_id: String,
     pub instalment_index: Option<u32>,
+    pub paused: bool,
 }
 
 /// Expands all occurrences of `entry` through `up_to_date` (inclusive).
@@ -929,25 +1061,57 @@ pub fn expand_entry_occurrences<'a>(
                     date: entry.date.clone(),
                     period_id: p.id,
                     instalment_index: None,
+                    paused: entry.paused,
                 });
             }
         }
         EntrySchedule::Instalment => {
             let count = entry.total_months.unwrap_or(1).max(1);
-            for i in 0..count {
-                let d = anchor.add_months_clamped(i as i32);
+            let mut emitted_active = 0u32;
+            let mut step = 0i32;
+            let max_steps = count as i32 + 240;
+            while emitted_active < count && step < max_steps {
+                let d = anchor.add_months_clamped(step);
                 if d > hard_limit {
                     break;
                 }
                 let ds = d.format_iso();
                 if let Ok(p) = period_for_date(&ds, data) {
-                    out.push(RawOccurrence {
-                        entry,
-                        date: ds,
-                        period_id: p.id,
-                        instalment_index: Some(entry.instalment_offset + i + 1),
-                    });
+                    if let Some(range) = entry.matching_pause_range(&ds) {
+                        if range.to.is_none() {
+                            let pause_start_period = period_for_date(&range.from, data).ok();
+                            if pause_start_period
+                                .as_ref()
+                                .is_some_and(|psp| psp.id == p.id)
+                            {
+                                out.push(RawOccurrence {
+                                    entry,
+                                    date: ds,
+                                    period_id: p.id,
+                                    instalment_index: Some(
+                                        entry.instalment_offset + emitted_active + 1,
+                                    ),
+                                    paused: true,
+                                });
+                            } else if pause_start_period
+                                .as_ref()
+                                .is_none_or(|psp| p.start.as_str() > psp.end.as_str())
+                            {
+                                break;
+                            }
+                        }
+                    } else {
+                        emitted_active += 1;
+                        out.push(RawOccurrence {
+                            entry,
+                            date: ds,
+                            period_id: p.id,
+                            instalment_index: Some(entry.instalment_offset + emitted_active),
+                            paused: false,
+                        });
+                    }
                 }
+                step += 1;
             }
         }
         EntrySchedule::Recurring => {
@@ -960,12 +1124,29 @@ pub fn expand_entry_occurrences<'a>(
                 }
                 let ds = d.format_iso();
                 if let Ok(p) = period_for_date(&ds, data) {
-                    out.push(RawOccurrence {
-                        entry,
-                        date: ds,
-                        period_id: p.id,
-                        instalment_index: None,
-                    });
+                    if let Some(range) = entry.matching_pause_range(&ds) {
+                        if range.to.is_none()
+                            && period_for_date(&range.from, data)
+                                .ok()
+                                .is_some_and(|psp| psp.id == p.id)
+                        {
+                            out.push(RawOccurrence {
+                                entry,
+                                date: ds,
+                                period_id: p.id,
+                                instalment_index: None,
+                                paused: true,
+                            });
+                        }
+                    } else {
+                        out.push(RawOccurrence {
+                            entry,
+                            date: ds,
+                            period_id: p.id,
+                            instalment_index: None,
+                            paused: false,
+                        });
+                    }
                 }
                 step += 1;
                 if step > 1200 {

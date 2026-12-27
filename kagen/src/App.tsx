@@ -958,6 +958,58 @@ function KagenAppInner() {
     [commitData, notify],
   );
 
+  const handlePauseEntry = useCallback(
+    async (occ: OccurrenceView) => {
+      const fromAnchor =
+        occ.schedule === "one_time" ? occ.date : occ.periodId;
+      const next = await kagenAdapter.pauseEntry(occ.entryId, fromAnchor);
+      await commitData(next);
+      notify({
+        tone: "info",
+        title: occ.schedule === "one_time" ? "Entry Paused" : "Rule Paused",
+        message: "Excluded from balances and Insights until resumed.",
+      });
+    },
+    [commitData, notify],
+  );
+
+  const handleResumeEntry = useCallback(
+    async (occ: OccurrenceView) => {
+      const resumeAnchor =
+        occ.schedule === "one_time" ? occ.periodId : todayIso();
+      const next = await kagenAdapter.resumeEntry(occ.entryId, resumeAnchor, null);
+      await commitData(next);
+      notify({
+        tone: "success",
+        title: occ.schedule === "one_time" ? "Entry Unpaused" : "Rule Resumed",
+      });
+    },
+    [commitData, notify],
+  );
+
+  const handleResumeToday = useCallback(
+    async (occ: OccurrenceView) => {
+      const today = todayIso();
+      const next = await kagenAdapter.resumeEntry(occ.entryId, today, today);
+      await commitData(next);
+      notify({
+        tone: "success",
+        title: "Resumed Today",
+        message: `${occ.name} moved to ${today}.`,
+      });
+    },
+    [commitData, notify],
+  );
+
+  const handleDeleteOverdue = useCallback(
+    async (occ: OccurrenceView) => {
+      const next = await kagenAdapter.deleteEntry(occ.entryId);
+      await commitData(next);
+      notify({ tone: "info", title: "Entry Deleted" });
+    },
+    [commitData, notify],
+  );
+
   const handleResetOverride = useCallback(
     async (occ: OccurrenceView) => {
       const next = await kagenAdapter.removeEntryOverride(occ.entryId, occ.periodId);
@@ -1125,10 +1177,20 @@ function KagenAppInner() {
       onDuplicate: (occ) => openDuplicateEntry(occ),
       onSaveAsTemplate: (occ) => openSaveEntryAsTemplate(occ),
       onToggleSkip: (occ, skipped) => void handleToggleSkip(occ, skipped),
+      onPause: (occ) => void handlePauseEntry(occ),
+      onResume: (occ) => void handleResumeEntry(occ),
       onResetOverride: (occ) => void handleResetOverride(occ),
       onDelete: (occ) => openEdit(occ, { confirmDelete: true }),
     }),
-    [openEdit, openDuplicateEntry, openSaveEntryAsTemplate, handleToggleSkip, handleResetOverride],
+    [
+      openEdit,
+      openDuplicateEntry,
+      openSaveEntryAsTemplate,
+      handleToggleSkip,
+      handlePauseEntry,
+      handleResumeEntry,
+      handleResetOverride,
+    ],
   );
 
   const handleSelectHistoryVersion = useCallback(
@@ -1552,6 +1614,11 @@ function KagenAppInner() {
         historyLoading={historyLoading}
         historyIncludeFuture={historyIncludeFuture}
         onToggleHistoryIncludeFuture={setHistoryIncludeFuture}
+        overduePaused={dashboard.overduePaused}
+        onResumeToday={(occ) => void handleResumeToday(occ)}
+        onUnpauseEntry={(occ) => void handleResumeEntry(occ)}
+        onDeleteOverdue={(occ) => void handleDeleteOverdue(occ)}
+        onResumeRule={(occ) => void handleResumeEntry(occ)}
         categories={data.categories}
         currency={data.settings.currency}
         wholeUnitsOnly={data.settings.wholeUnitsOnly}
@@ -2549,6 +2616,8 @@ function KagenAppInner() {
             }
           }}
           onToggleSkip={handleToggleSkip}
+          onPauseRule={handlePauseEntry}
+          onResumeRule={handleResumeEntry}
           onClearOverride={handleResetOverride}
           onDelete={async (entryId) => {
             const next = await kagenAdapter.deleteEntry(entryId);

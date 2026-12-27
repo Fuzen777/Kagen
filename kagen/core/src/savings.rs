@@ -122,6 +122,7 @@ pub(crate) fn build_savings_timeline(
     for entry in &data.entries {
         if entry.kind.is_savings()
             && entry.schedule == EntrySchedule::OneTime
+            && !entry.paused
             && let Ok(d) = LocalDate::parse(&entry.date)
         {
             horizon_end = horizon_end.max(d);
@@ -155,7 +156,13 @@ pub(crate) fn build_savings_timeline(
         if !entry.kind.is_savings() {
             continue;
         }
+        if entry.schedule == EntrySchedule::OneTime && entry.paused {
+            continue;
+        }
         for raw in expand_entry_occurrences(entry, data, horizon_end) {
+            if raw.paused {
+                continue;
+            }
             let ov_id = PeriodOverride::make_id(&entry.id, &raw.period_id);
             let ov = overrides.get(ov_id.as_str()).copied();
             if ov.is_some_and(|o| o.skipped) {
@@ -195,6 +202,7 @@ pub(crate) fn build_savings_timeline(
                     entry.total_months
                 },
                 skipped: false,
+                paused: false,
                 overridden: ov.is_some(),
                 has_end_date: entry.end_date.is_some(),
                 has_cancel_reminder: false,

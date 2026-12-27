@@ -175,6 +175,17 @@ export function TemplatesView({
                           Every {tpl.frequencyMonths} mo
                         </span>
                       )}
+                      {tpl.startPaused && (
+                        <span
+                          className="rounded px-1.5 py-0.5 text-[11px] font-medium"
+                          style={{
+                            backgroundColor: "var(--kg-amber-soft)",
+                            color: "var(--kg-amber)",
+                          }}
+                        >
+                          Starts Paused
+                        </span>
+                      )}
                     </div>
                     <div className="truncate text-[var(--kg-text-3)] tabular-nums">
                       {cat?.name ?? "No category"} · {scheduleLabel} ·{" "}

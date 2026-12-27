@@ -11,13 +11,14 @@ use kagen_core::model::{
 use kagen_core::periods::{
     EntryPatch, NudgePeriodMode, OverridePatch, StartDayScope, clear_entry_override,
     delete_category_and_reassign, edit_entry_forward, edit_series_details, ensure_period_record,
-    next_series_version, nudge_period_start_with_mode, period_by_id, set_entry_override,
-    shift_period, short_series_id, update_default_start_day_with_scope,
+    next_series_version, nudge_period_start_with_mode, pause_entry, period_by_id, period_for_date,
+    resume_entry, set_entry_override, shift_period, short_series_id,
+    update_default_start_day_with_scope,
 };
 use kagen_core::projections::{
-    EntriesHistoryView, InsightsView, PeriodSummary, RadarView, RecurringRuleView,
+    EntriesHistoryView, InsightsView, OccurrenceView, PeriodSummary, RadarView, RecurringRuleView,
     compute_entries_history, compute_insights, compute_insights_for_ui_state,
-    compute_period_summary, compute_radar, compute_recurring_rules,
+    compute_overdue_paused, compute_period_summary, compute_radar, compute_recurring_rules,
 };
 use kagen_core::reminders::{
     SnoozeMode, dismiss_cancel_reminder as core_dismiss_cancel_reminder,
@@ -114,6 +115,7 @@ impl StoreState {
 pub struct DashboardPayload {
     pub summary: PeriodSummary,
     pub radar: RadarView,
+    pub overdue_paused: Vec<OccurrenceView>,
     pub prev_period_id: String,
     pub next_period_id: String,
 }
@@ -468,11 +470,13 @@ pub fn compute_dashboard(
     let bounds = period_by_id(&period_id, &data)?;
     let summary = compute_period_summary(&data, &bounds.id, &today_str)?;
     let radar = compute_radar(&data, &bounds.id, &today_str)?;
+    let overdue_paused = compute_overdue_paused(&data, &today_str)?;
     let prev = shift_period(&bounds.id, -1, &data)?;
     let next = shift_period(&bounds.id, 1, &data)?;
     Ok(DashboardPayload {
         summary,
         radar,
+        overdue_paused,
         prev_period_id: prev.id,
         next_period_id: next.id,
     })
@@ -602,6 +606,19 @@ pub fn upsert_entry(
         }
         entry.series_version = entry.series_version.max(1);
         entry.subtitle = normalize_optional_text(entry.subtitle);
+        if entry.schedule == EntrySchedule::OneTime {
+            entry.pause_ranges.clear();
+        } else {
+            entry.paused = false;
+            for range in &mut entry.pause_ranges {
+                if range.to.is_none()
+                    && range.from == entry.date
+                    && let Ok(bounds) = period_for_date(&range.from, data)
+                {
+                    range.from = bounds.start;
+                }
+            }
+        }
         if entry.kind.is_savings() {
             entry.cancel_reminder = None;
             if entry.category_id.trim().is_empty() {
@@ -640,6 +657,41 @@ pub fn delete_entry(
         } else {
             Ok((false, ()))
         }
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn pause_entry_cmd(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    entry_id: String,
+    from_period_or_date: String,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        pause_entry(data, &entry_id, &from_period_or_date, ts)?;
+        Ok((true, ()))
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn resume_entry_cmd(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    entry_id: String,
+    resume_period_or_date: String,
+    move_one_time_to_date: Option<String>,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        resume_entry(
+            data,
+            &entry_id,
+            &resume_period_or_date,
+            move_one_time_to_date.as_deref(),
+            ts,
+        )?;
+        Ok((true, ()))
     })?;
     Ok(data)
 }

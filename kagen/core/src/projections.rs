@@ -39,6 +39,8 @@ pub struct OccurrenceView {
     pub instalment_index: Option<u32>,
     pub total_months: Option<u32>,
     pub skipped: bool,
+    #[serde(default)]
+    pub paused: bool,
     pub overridden: bool,
     pub projected: bool,
     pub has_end_date: bool,
@@ -216,6 +218,7 @@ pub fn resolve_period_occurrences(
                     entry.total_months
                 },
                 skipped: ov.is_some_and(|o| o.skipped),
+                paused: raw.paused,
                 overridden: ov.is_some(),
                 has_end_date: entry.end_date.is_some(),
                 has_cancel_reminder: reminder_map.contains_key(&entry.id),
@@ -233,7 +236,7 @@ pub fn resolve_period_occurrences(
 fn period_checking_net(entries: &[OccurrenceView]) -> i64 {
     entries
         .iter()
-        .filter(|e| !e.skipped)
+        .filter(|e| !e.skipped && !e.paused)
         .map(|e| e.kind.checking_delta(e.amount_minor))
         .sum()
 }
@@ -242,7 +245,7 @@ fn period_real_income_expense(entries: &[OccurrenceView]) -> (i64, i64) {
     let mut income = 0i64;
     let mut expenses = 0i64;
     for e in entries {
-        if e.skipped {
+        if e.skipped || e.paused {
             continue;
         }
         match e.kind {
@@ -258,7 +261,7 @@ fn period_savings_totals(entries: &[OccurrenceView]) -> (i64, i64) {
     let mut deposits = 0i64;
     let mut withdrawals = 0i64;
     for e in entries {
-        if e.skipped {
+        if e.skipped || e.paused {
             continue;
         }
         match e.kind {
@@ -320,7 +323,7 @@ pub fn suggested_starting_balance(
 fn category_totals(entries: &[OccurrenceView]) -> BTreeMap<String, i64> {
     let mut map = BTreeMap::new();
     for e in entries {
-        if e.skipped || e.kind != EntryKind::Expense {
+        if e.skipped || e.paused || e.kind != EntryKind::Expense {
             continue;
         }
         *map.entry(e.category_id.clone()).or_insert(0) += e.amount_minor;
@@ -354,7 +357,7 @@ pub fn compute_period_summary(
     let mut entries = resolve_period_occurrences(data, &bounds, today_str);
     let savings_timeline = build_savings_timeline(data, today_str, Some(&bounds.end))?;
     for e in &mut entries {
-        if !e.skipped && e.kind == EntryKind::SavingsWithdrawal {
+        if !e.skipped && !e.paused && e.kind == EntryKind::SavingsWithdrawal {
             e.savings_pool_negative = savings_timeline.negative_withdrawals.contains(&(
                 e.entry_id.clone(),
                 e.period_id.clone(),
@@ -384,7 +387,7 @@ pub fn compute_period_summary(
     let mut as_of_today_minor = starting_balance_minor;
     if !as_of_cutoff.is_empty() {
         for e in &entries {
-            if e.skipped || e.date.as_str() > as_of_cutoff {
+            if e.skipped || e.paused || e.date.as_str() > as_of_cutoff {
                 continue;
             }
             as_of_today_minor += e.kind.checking_delta(e.amount_minor);
@@ -397,7 +400,7 @@ pub fn compute_period_summary(
     let num_days = start_date.days_until(end_date).max(0) as usize + 1;
     let mut by_day: HashMap<String, i64> = HashMap::new();
     for e in &entries {
-        if e.skipped {
+        if e.skipped || e.paused {
             continue;
         }
         *by_day.entry(e.date.clone()).or_insert(0) += e.kind.checking_delta(e.amount_minor);
@@ -421,7 +424,7 @@ pub fn compute_period_summary(
 
     let first_entry_day_index = entries
         .iter()
-        .filter(|e| !e.skipped)
+        .filter(|e| !e.skipped && !e.paused)
         .filter_map(|e| LocalDate::parse(&e.date).ok())
         .min()
         .and_then(|d| {
@@ -513,7 +516,7 @@ pub fn compute_radar(
     let current_entries = resolve_period_occurrences(data, &bounds, today_str);
     let upcoming: Vec<OccurrenceView> = current_entries
         .iter()
-        .filter(|e| !e.skipped && e.date.as_str() > today_str)
+        .filter(|e| !e.skipped && !e.paused && e.date.as_str() > today_str)
         .cloned()
         .collect();
 
@@ -530,11 +533,14 @@ pub fn compute_radar(
     let mut ending_instalments = Vec::new();
 
     for entry in &data.entries {
+        if entry.is_open_paused() {
+            continue;
+        }
         if entry.schedule == EntrySchedule::Recurring
             && entry.frequency_months.unwrap_or(1) >= min_freq
         {
             for raw in expand_entry_occurrences(entry, data, horizon) {
-                if raw.date.as_str() < today_str {
+                if raw.paused || raw.date.as_str() < today_str {
                     continue;
                 }
                 let ov_id = PeriodOverride::make_id(&entry.id, &raw.period_id);
@@ -568,6 +574,7 @@ pub fn compute_radar(
                     instalment_index: None,
                     total_months: None,
                     skipped: false,
+                    paused: false,
                     overridden: ov.is_some(),
                     projected: true,
                     has_end_date: entry.end_date.is_some(),
@@ -589,11 +596,15 @@ pub fn compute_radar(
                 continue;
             }
             let total = entry.total_months.unwrap_or(1).max(1);
+            let span_months = total as i32 + entry.closed_pause_extra_months();
             let instalment_horizon = LocalDate::parse(&entry.date)
-                .map(|a| a.add_months_clamped(total as i32))
+                .map(|a| a.add_months_clamped(span_months))
                 .unwrap_or(horizon)
                 .max(horizon);
-            let occs = expand_entry_occurrences(entry, data, instalment_horizon);
+            let occs: Vec<_> = expand_entry_occurrences(entry, data, instalment_horizon)
+                .into_iter()
+                .filter(|o| !o.paused)
+                .collect();
             if let Some(last) = occs.last()
                 && last.date.as_str() >= bounds.start.as_str()
             {
@@ -618,6 +629,7 @@ pub fn compute_radar(
                     instalment_index: next_occ.instalment_index,
                     total_months: Some(entry.instalment_offset + total),
                     skipped: false,
+                    paused: false,
                     overridden: false,
                     projected: next_occ.date.as_str() > today_str,
                     has_end_date: true,
@@ -718,7 +730,7 @@ pub fn compute_insights(
         let entries = resolve_period_occurrences(data, &b, today_str);
         let active_count = entries
             .iter()
-            .filter(|e| !e.skipped && !e.kind.is_savings())
+            .filter(|e| !e.skipped && !e.paused && !e.kind.is_savings())
             .count();
         if exclude_empty && active_count == 0 {
             continue;
@@ -795,6 +807,10 @@ pub struct RecurringRuleView {
     pub next_due_date: Option<String>,
     pub latest_date: Option<String>,
     pub ended: bool,
+    #[serde(default)]
+    pub paused: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused_since: Option<String>,
     pub has_successor: bool,
     pub has_cancel_reminder: bool,
     pub cancel_reminder_due: bool,
@@ -826,11 +842,14 @@ pub fn compute_recurring_rules(
             continue;
         }
         let has_successor = superseded_ids.contains(entry.id.as_str());
+        let is_paused = entry.is_open_paused();
+        let paused_since = entry.open_pause_from().map(str::to_string);
         let horizon = match entry.schedule {
             EntrySchedule::Instalment => {
                 let total = entry.total_months.unwrap_or(1).max(1);
+                let span_months = total as i32 + entry.closed_pause_extra_months();
                 LocalDate::parse(&entry.date)
-                    .map(|a| a.add_months_clamped(total as i32))
+                    .map(|a| a.add_months_clamped(span_months))
                     .unwrap_or(today)
             }
             EntrySchedule::Recurring => {
@@ -845,17 +864,24 @@ pub fn compute_recurring_rules(
         };
 
         let raw_occs = expand_entry_occurrences(entry, data, horizon);
-        let next_raw = raw_occs
+        let active_raws: Vec<_> = raw_occs.iter().filter(|o| !o.paused).collect();
+        let next_raw = active_raws
             .iter()
+            .copied()
             .find(|o| {
                 o.date.as_str() >= today_str
                     && !overrides
                         .get(PeriodOverride::make_id(&entry.id, &o.period_id).as_str())
                         .is_some_and(|ov| ov.skipped)
             })
-            .or_else(|| raw_occs.iter().find(|o| o.date.as_str() >= today_str));
-        let latest_raw = raw_occs.last();
-        let ended = has_successor || next_raw.is_none();
+            .or_else(|| {
+                active_raws
+                    .iter()
+                    .copied()
+                    .find(|o| o.date.as_str() >= today_str)
+            });
+        let latest_raw = active_raws.last().copied().or_else(|| raw_occs.last());
+        let ended = has_successor || (!is_paused && next_raw.is_none());
         let series_total_months = if entry.schedule == EntrySchedule::Instalment {
             entry.total_months.map(|t| entry.instalment_offset + t)
         } else {
@@ -864,7 +890,7 @@ pub fn compute_recurring_rules(
         let paid_instalments = if entry.schedule == EntrySchedule::Instalment {
             Some(
                 entry.instalment_offset
-                    + raw_occs
+                    + active_raws
                         .iter()
                         .filter(|o| o.date.as_str() <= today_str)
                         .count() as u32,
@@ -909,6 +935,7 @@ pub fn compute_recurring_rules(
                 instalment_index: raw.instalment_index,
                 total_months: series_total_months,
                 skipped: ov.is_some_and(|o| o.skipped),
+                paused: is_paused,
                 overridden: ov.is_some(),
                 has_end_date: entry.end_date.is_some(),
                 has_cancel_reminder,
@@ -942,6 +969,7 @@ pub fn compute_recurring_rules(
                 instalment_index: None,
                 total_months: series_total_months,
                 skipped: false,
+                paused: is_paused,
                 overridden: false,
                 has_end_date: entry.end_date.is_some(),
                 has_cancel_reminder,
@@ -966,13 +994,15 @@ pub fn compute_recurring_rules(
             end_date: entry.end_date.clone(),
             total_months: series_total_months,
             paid_instalments,
-            next_due_date: if ended {
+            next_due_date: if ended || is_paused {
                 None
             } else {
                 next_raw.map(|o| o.date.clone())
             },
             latest_date: latest_raw.map(|o| o.date.clone()),
             ended,
+            paused: is_paused,
+            paused_since,
             has_successor,
             has_cancel_reminder,
             cancel_reminder_due,
@@ -983,12 +1013,18 @@ pub fn compute_recurring_rules(
     rules.sort_by(|a, b| {
         a.ended.cmp(&b.ended).then_with(|| {
             if !a.ended {
-                match (&a.next_due_date, &b.next_due_date) {
-                    (Some(da), Some(db)) => da.cmp(db).then_with(|| a.name.cmp(&b.name)),
-                    (Some(_), None) => std::cmp::Ordering::Less,
-                    (None, Some(_)) => std::cmp::Ordering::Greater,
-                    (None, None) => a.name.cmp(&b.name),
-                }
+                a.paused.cmp(&b.paused).then_with(|| {
+                    if !a.paused {
+                        match (&a.next_due_date, &b.next_due_date) {
+                            (Some(da), Some(db)) => da.cmp(db).then_with(|| a.name.cmp(&b.name)),
+                            (Some(_), None) => std::cmp::Ordering::Less,
+                            (None, Some(_)) => std::cmp::Ordering::Greater,
+                            (None, None) => a.name.cmp(&b.name),
+                        }
+                    } else {
+                        a.name.cmp(&b.name)
+                    }
+                })
             } else {
                 b.latest_date
                     .cmp(&a.latest_date)
@@ -998,6 +1034,53 @@ pub fn compute_recurring_rules(
     });
 
     Ok(rules)
+}
+
+/// Lists all past-dated (`date < today`) paused one-time entries across all periods, oldest first.
+pub fn compute_overdue_paused(
+    data: &KagenData,
+    today_str: &str,
+) -> Result<Vec<OccurrenceView>, String> {
+    let mut rows = Vec::new();
+    for entry in &data.entries {
+        if entry.schedule != EntrySchedule::OneTime
+            || !entry.paused
+            || entry.date.as_str() >= today_str
+        {
+            continue;
+        }
+        let period_id = period_for_date(&entry.date, data)
+            .or_else(|_| period_for_date(today_str, data))?
+            .id;
+        rows.push(OccurrenceView {
+            entry_id: entry.id.clone(),
+            series_id: entry.series_id.clone(),
+            series_version: entry.series_version,
+            period_id,
+            kind: entry.kind,
+            schedule: entry.schedule,
+            name: entry.name.clone(),
+            subtitle: normalize_optional_text(entry.subtitle.clone()),
+            category_id: entry.category_id.clone(),
+            amount_minor: entry.amount_minor,
+            date: entry.date.clone(),
+            base_date: entry.date.clone(),
+            frequency_months: None,
+            instalment_index: None,
+            total_months: None,
+            skipped: false,
+            paused: true,
+            overridden: false,
+            projected: false,
+            has_end_date: false,
+            has_cancel_reminder: false,
+            cancel_reminder_due: false,
+            savings_pool_negative: false,
+            final_period_id: None,
+        });
+    }
+    rows.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.name.cmp(&b.name)));
+    Ok(rows)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

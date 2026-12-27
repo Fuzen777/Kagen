@@ -1,5 +1,17 @@
 import type { ReactContextMenuEntry } from "@fuzen/ui/react";
-import { ArrowRight, Ban, Bell, BookmarkPlus, Calendar, Copy, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import {
+  ArrowRight,
+  Ban,
+  Bell,
+  BookmarkPlus,
+  Calendar,
+  Copy,
+  PauseCircle,
+  Pencil,
+  PlayCircle,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 import { isSavingsKind } from "./savingsHelpers.ts";
 import type { OccurrenceView } from "./types.ts";
 
@@ -11,6 +23,8 @@ export interface EntryContextMenuHandlers {
   onDuplicate: (occ: OccurrenceView) => void;
   onSaveAsTemplate: (occ: OccurrenceView) => void;
   onToggleSkip: (occ: OccurrenceView, skipped: boolean) => void;
+  onPause: (occ: OccurrenceView) => void;
+  onResume: (occ: OccurrenceView) => void;
   onResetOverride: (occ: OccurrenceView) => void;
   onDelete: (occ: OccurrenceView) => void;
 }
@@ -31,6 +45,12 @@ export function buildEntryContextMenu(
         label: "Edit Entry…",
         icon: <Pencil size={15} />,
         onSelect: () => handlers.onEdit(occ),
+      },
+      {
+        id: "pause-toggle",
+        label: occ.paused ? "Unpause Entry" : "Pause Entry",
+        icon: occ.paused ? <PlayCircle size={15} /> : <PauseCircle size={15} />,
+        onSelect: () => (occ.paused ? handlers.onResume(occ) : handlers.onPause(occ)),
       },
       {
         id: "duplicate",
@@ -88,6 +108,12 @@ export function buildEntryContextMenu(
       label: "Edit From This Period Onward…",
       icon: <ArrowRight size={15} />,
       onSelect: () => handlers.onEditForward(occ),
+    },
+    {
+      id: "pause-rule",
+      label: occ.paused ? "Resume Rule" : "Pause Rule",
+      icon: occ.paused ? <PlayCircle size={15} /> : <PauseCircle size={15} />,
+      onSelect: () => (occ.paused ? handlers.onResume(occ) : handlers.onPause(occ)),
     },
     ...(occ.schedule === "recurring" && !isSavingsKind(occ.kind)
       ? [

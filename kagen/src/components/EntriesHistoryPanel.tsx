@@ -306,7 +306,7 @@ export function EntriesHistoryPanel({
                             )
                           }
                           className={`kg-focus flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs transition hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)] ${
-                            e.skipped ? "opacity-60" : ""
+                            e.skipped || e.paused ? "opacity-65" : ""
                           }`}
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
@@ -351,6 +351,17 @@ export function EntriesHistoryPanel({
                                 {e.skipped && (
                                   <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[10px] text-[var(--kg-text-3)]">
                                     Skipped
+                                  </span>
+                                )}
+                                {e.paused && (
+                                  <span
+                                    className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                                    style={{
+                                      backgroundColor: "var(--kg-amber-soft)",
+                                      color: "var(--kg-amber)",
+                                    }}
+                                  >
+                                    Paused
                                   </span>
                                 )}
                                 {!e.skipped && e.overridden && (

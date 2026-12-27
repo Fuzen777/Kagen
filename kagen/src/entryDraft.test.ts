@@ -98,6 +98,7 @@ describe("buildDuplicateDraft & buildTemplateDraftFromEntry", () => {
       amountMinor: 9500,
       frequencyMonths: null,
       totalMonths: 4,
+      startPaused: false,
     });
   });
 });

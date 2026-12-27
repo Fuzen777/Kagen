@@ -193,6 +193,18 @@ pub fn normalize_cancel_reminder(rem: CancelReminder) -> Option<CancelReminder> 
     })
 }
 
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PauseRange {
+    pub from: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
@@ -217,7 +229,56 @@ pub struct Entry {
     pub total_months: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cancel_reminder: Option<CancelReminder>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub paused: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pause_ranges: Vec<PauseRange>,
     pub updated_at: u64,
+}
+
+impl Entry {
+    pub fn is_open_paused(&self) -> bool {
+        if self.schedule == EntrySchedule::OneTime {
+            self.paused
+        } else {
+            self.pause_ranges.iter().any(|r| r.to.is_none())
+        }
+    }
+
+    pub fn open_pause_from(&self) -> Option<&str> {
+        self.pause_ranges
+            .iter()
+            .filter(|r| r.to.is_none())
+            .map(|r| r.from.as_str())
+            .max()
+    }
+
+    pub fn matching_pause_range(&self, date_str: &str) -> Option<&PauseRange> {
+        self.pause_ranges.iter().find(|r| {
+            date_str >= r.from.as_str() && r.to.as_deref().is_none_or(|to| date_str <= to)
+        })
+    }
+
+    pub fn is_date_in_pause_range(&self, date_str: &str) -> bool {
+        self.matching_pause_range(date_str).is_some()
+    }
+
+    /// Estimates extra calendar months needed to expand an instalment rule past closed pause windows.
+    pub fn closed_pause_extra_months(&self) -> i32 {
+        let mut extra = 0i32;
+        for r in &self.pause_ranges {
+            if let Some(ref to_str) = r.to
+                && let (Ok(from), Ok(to)) = (
+                    crate::date::LocalDate::parse(&r.from),
+                    crate::date::LocalDate::parse(to_str),
+                )
+            {
+                let days = from.days_until(to).max(0) as i32;
+                extra = extra.saturating_add(days / 28 + 2);
+            }
+        }
+        extra
+    }
 }
 
 fn default_series_version() -> u32 {
@@ -289,6 +350,8 @@ pub struct Template {
     pub amount_minor: Option<i64>,
     pub frequency_months: Option<u32>,
     pub total_months: Option<u32>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub start_paused: bool,
     pub updated_at: u64,
 }
 

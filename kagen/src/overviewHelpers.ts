@@ -29,7 +29,12 @@ export function computeOverviewBreakdowns(
   let recurringTotalMinor = 0;
 
   for (const e of entries) {
-    if (e.skipped || e.kind === "savings_deposit" || e.kind === "savings_withdrawal") {
+    if (
+      e.skipped ||
+      e.paused ||
+      e.kind === "savings_deposit" ||
+      e.kind === "savings_withdrawal"
+    ) {
       continue;
     }
     if (e.kind === "income") {
@@ -72,7 +77,7 @@ export function groupCategoryExpenses(
 ): CategoryTitleGroup[] {
   const buckets = new Map<string, OccurrenceView[]>();
   for (const e of entries) {
-    if (e.skipped || e.kind !== "expense" || e.categoryId !== categoryId) {
+    if (e.skipped || e.paused || e.kind !== "expense" || e.categoryId !== categoryId) {
       continue;
     }
     const key = e.name.trim().toLowerCase();

@@ -42,7 +42,16 @@ export function templateDisplayLabel(tpl: Template, categories: Category[]): str
 
 export function isTemplateValid(tpl: Pick<
   Template,
-  "label" | "name" | "subtitle" | "categoryId" | "amountMinor" | "schedule" | "kind" | "frequencyMonths" | "totalMonths"
+  | "label"
+  | "name"
+  | "subtitle"
+  | "categoryId"
+  | "amountMinor"
+  | "schedule"
+  | "kind"
+  | "frequencyMonths"
+  | "totalMonths"
+  | "startPaused"
 >): boolean {
   return Boolean(
     tpl.label?.trim() ||
@@ -53,7 +62,8 @@ export function isTemplateValid(tpl: Pick<
       tpl.totalMonths !== null ||
       tpl.frequencyMonths !== null ||
       tpl.schedule !== "one_time" ||
-      tpl.kind !== "expense",
+      tpl.kind !== "expense" ||
+      tpl.startPaused,
   );
 }
 
