@@ -10,6 +10,7 @@ import type {
   SnoozeMode,
 } from "../types.ts";
 import { balanceTone, exactMoneyTooltip, fmtMoney } from "../format.ts";
+import { computeBudgetUsage } from "../overviewHelpers.ts";
 import { formatReminderCountdown } from "../reminderHelpers.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
@@ -74,6 +75,19 @@ export function OverviewView({
     radarSeg === "reminders" && radar.reminders.length === 0 ? "upcoming" : radarSeg;
 
   const tone = balanceTone(summary.safeToSpendMinor, summary.overdraftLimitMinor);
+  const usage = computeBudgetUsage(summary);
+  const usageColor =
+    usage.tone === "red"
+      ? "var(--kg-red)"
+      : usage.tone === "amber"
+        ? "var(--kg-amber)"
+        : "var(--kg-sig-fill)";
+  const usageTextColor =
+    usage.tone === "red"
+      ? "var(--kg-red)"
+      : usage.tone === "amber"
+        ? "var(--kg-amber)"
+        : "var(--kg-text-2)";
   const showCheckin =
     summary.status === "current" &&
     !summary.startingBalanceConfirmed &&
@@ -382,6 +396,32 @@ export function OverviewView({
             }}
             onCancel={() => setEditingHeroStart(false)}
           />
+        )}
+
+        {!isEmpty && (
+          <div
+            className="space-y-1.5"
+            data-tooltip={`${fmtMoney(usage.outflowsMinor, currency, wholeUnitsOnly)} committed of ${fmtMoney(usage.availableMinor, currency, wholeUnitsOnly)} available`}
+          >
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-medium text-[var(--kg-text-3)]">Budget Used</span>
+              <span
+                className="font-medium tabular-nums"
+                style={{ color: usageTextColor }}
+              >
+                {usage.label}
+              </span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--kg-border)]">
+              <div
+                className="h-full rounded-full transition-[width] duration-200 ease-out motion-reduce:transition-none"
+                style={{
+                  width: `${usage.barPct}%`,
+                  backgroundColor: usageColor,
+                }}
+              />
+            </div>
+          </div>
         )}
 
         {isEmpty ? (

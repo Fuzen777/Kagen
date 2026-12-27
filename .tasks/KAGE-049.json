@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-049",
+  "aliases": [],
+  "title": "Budget % Used Progress Bar on Overview",
+  "description": "## Goal\n\nProvide an at-a-glance spending progress bar inside the Overview hero card showing what percentage of available period funds (`startingBalance + totalIncome`) is committed to planned spending.\n\n## Behavior\n\n- Render a compact progress bar and `% used` label inside the Overview hero card.\n- Color-code the bar against Kagen's status thresholds (signature/neutral normally, amber when approaching/over 85% or inside overdraft buffer, red when exceeding allowed overdraft).\n- Handle zero/negative available budget edge cases cleanly without NaN or overflow.\n\n## Out of Scope\n\n- Replacing **Safe to Spend** or the SVG Balance Curve as the primary hero metrics.",
+  "type": "feature",
+  "status": "done",
+  "priority": 5,
+  "labels": [
+    "quick-win",
+    "agent-ready"
+  ],
+  "order": 17000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "89744668-a4ad-4a50-8122-3f08cffc167f",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-27)\n\n1. **Formula (All Checking Outflows)**: Measure `% used` as `(totalPlannedExpensesMinor + totalSavingsDepositsMinor) ÷ (startingBalanceMinor + totalIncomeMinor + totalSavingsWithdrawalsMinor)` so the bar reflects total checking cash committed for the period.\n2. **Placement**: Render a slim progress bar with a compact `% used` label inside the Overview hero card between the top Hero KPIs and the Balance Curve.\n3. **Thresholds & Edge Cases**: Neutral/signature fill normally, amber at `>= 85%` or when `Safe to Spend` is inside the allowed overdraft buffer, red when exceeding allowed overdraft. Clamp bar visual width cleanly to `0%–100%` while keeping the percentage text accurate (e.g. `104%`); when available checking funds `<= 0`, show a clean fallback (`0%` / `—` if outflows `== 0`, `100%+` if outflows `> 0`) with zero `NaN` or division-by-zero.\n\n**Current state**: `OverviewView.tsx` hero card already receives `summary` with `startingBalanceMinor`, `totalIncomeMinor`, `totalPlannedExpensesMinor`, `totalSavingsDepositsMinor`, `totalSavingsWithdrawalsMinor`, `safeToSpendMinor`, and `overdraftLimitMinor`.\n\n**Assumed, not discussed**: Hide or keep minimal when the period is completely empty (`isEmpty`), include a helpful `data-tooltip` showing outflows vs available funds, and unit-test the pure calculation helper across positive, >100%, zero, and negative edge cases.\n\n**Effort (`s`)**: Pure calculation helper + slim hero progress bar UI in `OverviewView.tsx` + Vitest tests.",
+      "created_at": "2026-12-27T13:59:21Z",
+      "updated_at": "2026-12-27T13:59:21Z"
+    },
+    {
+      "id": "5070b89c-f36b-48b7-8284-78f3db126f24",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-27)\n\n- **Changes**: Added pure `computeBudgetUsage` helper (`kagen/src/overviewHelpers.ts` + `overviewHelpers.test.ts`) computing `(totalPlannedExpensesMinor + totalSavingsDepositsMinor) / (startingBalanceMinor + totalIncomeMinor + totalSavingsWithdrawalsMinor)` with safe zero/negative clamping, rendered the slim **Budget Used** progress bar inside `OverviewView.tsx` between the Hero KPIs and Balance Curve, and updated `FEATURES.md`.\n- **Verification**: Ran `Scripts\\Check.cmd` (`fmt`, `clippy -D warnings`, 12/12 `kagen_lib`, 50/50 `kagen_core`, `tsc -b`, `eslint --max-warnings 0`, 20/20 Vitest / 84/84 tests) — all passed.\n- **Decided autonomously**: None.",
+      "created_at": "2026-12-27T14:30:52Z",
+      "updated_at": "2026-12-27T14:30:52Z"
+    }
+  ],
+  "effort": "s",
+  "template": "feature",
+  "changelog_entry": "**Overview Budget % Used Bar** - Added a color-coded spending progress bar to the Overview hero card showing what percentage of available checking funds is committed.",
+  "changelog_icon": "trending-up",
+  "created_at": "2026-12-26T07:08:15Z",
+  "updated_at": "2026-12-27T14:30:52Z",
+  "closed_at": "2026-12-27T14:30:52Z"
+}
