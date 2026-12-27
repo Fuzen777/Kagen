@@ -128,8 +128,8 @@ export function SavingsAdjustmentModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="kg-scroll flex max-h-[88vh] w-full max-w-[440px] flex-col overflow-y-auto rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[var(--kg-border)] px-4 py-3">
+      <div className="flex max-h-[88vh] w-full max-w-[440px] flex-col overflow-hidden rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] shadow-2xl">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--kg-border)] px-4 py-3">
           <div>
             <h2 className="text-sm font-semibold text-[var(--kg-text-1)]">
               {isEditing ? "Edit Savings Adjustment" : "Adjust Savings Balance"}
@@ -149,7 +149,8 @@ export function SavingsAdjustmentModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 p-4 text-xs">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col text-xs">
+          <div className="kg-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           {/* Mode Toggle */}
           <div className="space-y-1.5">
             <span className="block font-medium text-[var(--kg-text-2)]">Adjustment Mode</span>
@@ -272,13 +273,16 @@ export function SavingsAdjustmentModal({
             />
           </div>
 
+          </div>
+
+          <div className="shrink-0 space-y-2 border-t border-[var(--kg-border)] bg-[var(--kg-surface)] px-4 py-3">
           {error && (
             <p className="rounded-lg border border-[var(--kg-red-border)] bg-[var(--kg-red-soft)] px-3 py-2 text-xs text-[var(--kg-red)]">
               {error}
             </p>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--kg-border)] pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               {isEditing && editingAdjustment && onDelete && (
                 confirmDelete ? (
@@ -334,6 +338,7 @@ export function SavingsAdjustmentModal({
                     : "Save Adjustment"}
               </button>
             </div>
+          </div>
           </div>
         </form>
       </div>

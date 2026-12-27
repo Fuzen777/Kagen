@@ -638,8 +638,8 @@ export function EntryModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="kg-scroll flex max-h-[88vh] w-full max-w-[480px] flex-col overflow-y-auto rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[var(--kg-border)] px-4 py-3">
+      <div className="flex max-h-[88vh] w-full max-w-[480px] flex-col overflow-hidden rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] shadow-2xl">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--kg-border)] px-4 py-3">
           <div>
             <h2 className="text-sm font-semibold text-[var(--kg-text-1)]">
               {isEditing ? "Edit Entry" : initialDraft ? "Duplicate Entry" : "Add Entry"}
@@ -681,7 +681,8 @@ export function EntryModal({
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 p-4 text-xs">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col text-xs">
+          <div className="kg-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           {/* Template Picker (Add mode only) */}
           {!isEditing && templates.length > 0 && (
             <div className="space-y-1.5">
@@ -1635,6 +1636,10 @@ export function EntryModal({
           </div>
           )}
 
+          </div>
+
+          {/* Sticky Footer */}
+          <div className="shrink-0 space-y-2 border-t border-[var(--kg-border)] bg-[var(--kg-surface)] px-4 py-3">
           {error && (
             <p className="rounded-lg border border-[var(--kg-red-border)] bg-[var(--kg-red-soft)] px-3 py-2 text-xs text-[var(--kg-red)]">
               {error}
@@ -1642,7 +1647,7 @@ export function EntryModal({
           )}
 
           {/* Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--kg-border)] pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               {isEditing && editingOccurrence && (
                 confirmDelete ? (
@@ -1719,6 +1724,7 @@ export function EntryModal({
                 {saving ? "Saving…" : isEditing ? "Save Changes" : "Save Entry"}
               </button>
             </div>
+          </div>
           </div>
         </form>
       </div>
