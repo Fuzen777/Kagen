@@ -119,3 +119,20 @@ input[type="number"] {
 .kg-safe-top {
   padding-top: calc(0.625rem + env(safe-area-inset-top));
 }
+.kg-safe-aside {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+}
+.kg-safe-right {
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+@media (min-width: 640px) {
+  .kg-safe-right {
+    padding-right: max(1.25rem, env(safe-area-inset-right));
+  }
+}
+.kg-safe-top-strip {
+  padding-top: env(safe-area-inset-top);
+  padding-right: max(0.5rem, env(safe-area-inset-right));
+}

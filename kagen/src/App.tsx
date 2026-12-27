@@ -87,6 +87,7 @@ import { TemplatesView } from "./components/TemplatesView.tsx";
 import { TemplateEditorModal } from "./components/TemplateEditorModal.tsx";
 import { ViewTabs } from "./components/ViewTabs.tsx";
 import { ChapterSidebar, type ChapterItem } from "./components/ChapterSidebar.tsx";
+import { isCompactMobileLandscapeViewport } from "./mobileLayout.ts";
 import {
   readLastAndroidCheckAt,
   saveLastAndroidCheckAt,
@@ -130,6 +131,12 @@ function KagenAppInner() {
   const { notify, show, history, unreadCount, markRead, markAllRead, removeHistory, clearHistory } =
     useToast();
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed);
+  const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() =>
+    typeof window !== "undefined"
+      ? { width: window.innerWidth, height: window.innerHeight }
+      : { width: 1080, height: 760 },
+  );
+  const [landscapeSidebarOverride, setLandscapeSidebarOverride] = useState<boolean | null>(null);
   const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
@@ -874,7 +881,31 @@ function KagenAppInner() {
 
   const isDesktop = runtime?.platform === "desktop";
   const isAndroid = runtime?.platform === "android";
+  const isCompactMobileLandscape = isCompactMobileLandscapeViewport(
+    isDesktop,
+    viewportSize.width,
+    viewportSize.height,
+  );
+  const effectiveSidebarCollapsed = isCompactMobileLandscape
+    ? (landscapeSidebarOverride ?? true)
+    : sidebarCollapsed;
   const coreVersion = runtime?.core_version ?? null;
+
+  useEffect(() => {
+    const syncViewport = () => {
+      const next = { width: window.innerWidth, height: window.innerHeight };
+      setViewportSize(next);
+      if (!isCompactMobileLandscapeViewport(isDesktop, next.width, next.height)) {
+        setLandscapeSidebarOverride(null);
+      }
+    };
+    window.addEventListener("resize", syncViewport);
+    window.addEventListener("orientationchange", syncViewport);
+    return () => {
+      window.removeEventListener("resize", syncViewport);
+      window.removeEventListener("orientationchange", syncViewport);
+    };
+  }, [isDesktop]);
 
   useEffect(() => {
     whatsNewAutoOpenRef.current = whatsNewAutoOpen;
@@ -1411,6 +1442,10 @@ function KagenAppInner() {
     );
 
   const toggleSidebar = () => {
+    if (isCompactMobileLandscape) {
+      setLandscapeSidebarOverride((prev) => !(prev ?? true));
+      return;
+    }
     setSidebarCollapsed((prev) => {
       const next = !prev;
       try {
@@ -1520,10 +1555,10 @@ function KagenAppInner() {
   const brandBarContent = (
     <div
       className={`flex min-w-0 flex-1 items-center ${
-        sidebarCollapsed ? "justify-center px-1" : "justify-between pl-4 pr-2"
+        effectiveSidebarCollapsed ? "justify-center px-1" : "justify-between pl-4 pr-2"
       }`}
     >
-      {!sidebarCollapsed && (
+      {!effectiveSidebarCollapsed && (
         <div className="flex min-w-0 items-baseline gap-2">
           <span className="truncate text-[15px] font-semibold tracking-tight text-[var(--kg-text-1)]">
             Kagen
@@ -1536,12 +1571,12 @@ function KagenAppInner() {
       <button
         type="button"
         onClick={toggleSidebar}
-        aria-expanded={!sidebarCollapsed}
-        aria-label={sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-        data-tooltip={sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+        aria-expanded={!effectiveSidebarCollapsed}
+        aria-label={effectiveSidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+        data-tooltip={effectiveSidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
         className="kg-focus flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
       >
-        {sidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+        {effectiveSidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
       </button>
     </div>
   );
@@ -1550,8 +1585,8 @@ function KagenAppInner() {
     <div className="flex h-full w-full overflow-hidden bg-[var(--kg-page)] text-[var(--kg-text-1)]">
       {/* Option C Left Collapsible Sidebar (Desktop >= 768px) */}
       <aside
-        className={`hidden shrink-0 flex-col border-r border-[var(--kg-border-soft)] bg-[var(--kg-surface)] transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex ${
-          sidebarCollapsed ? "w-14 overflow-x-clip" : "w-56"
+        className={`kg-scroll kg-safe-aside hidden min-h-0 shrink-0 flex-col overflow-y-auto border-r border-[var(--kg-border-soft)] bg-[var(--kg-surface)] transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex ${
+          effectiveSidebarCollapsed ? "w-14 overflow-x-clip" : "w-56"
         }`}
       >
         {isDesktop ? (
@@ -1560,31 +1595,32 @@ function KagenAppInner() {
           <div className="flex h-11 shrink-0 items-center">{brandBarContent}</div>
         )}
 
-        <div className="px-2 pb-2.5">
+        <div className="shrink-0 px-2 pb-2.5">
           <button
             type="button"
             onClick={openAdd}
             aria-label="Add Entry"
-            data-tooltip={sidebarCollapsed ? "Add Entry" : undefined}
+            data-tooltip={effectiveSidebarCollapsed ? "Add Entry" : undefined}
             className={`kg-focus flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[var(--kg-sig-fill)] text-xs font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] ${
-              sidebarCollapsed ? "px-0" : "px-2.5"
+              effectiveSidebarCollapsed ? "px-0" : "px-2.5"
             }`}
           >
             <Plus size={15} className="shrink-0" />
-            {!sidebarCollapsed && <span>Add Entry</span>}
+            {!effectiveSidebarCollapsed && <span>Add Entry</span>}
           </button>
         </div>
 
-        {!sidebarCollapsed && (
+        {!effectiveSidebarCollapsed && (
           <ChapterSidebar
             viewLabel={viewLabel}
             chapters={viewChapters}
             activeId={activeChapterId}
             onSelect={handleSelectChapter}
+            expandInline={isCompactMobileLandscape}
           />
         )}
 
-        <div className="mt-auto space-y-1 border-t border-[var(--kg-border-soft)] p-2 text-xs">
+        <div className="mt-auto shrink-0 space-y-1 border-t border-[var(--kg-border-soft)] p-2 text-xs">
           <button
             type="button"
             disabled={connectingDrive}
@@ -1592,7 +1628,7 @@ function KagenAppInner() {
             aria-label={driveSyncDesc.sidebarLabel}
             data-tooltip={driveSyncDesc.mobileTooltip}
             className={`kg-focus flex h-8 w-full cursor-pointer items-center rounded-lg text-left text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)] disabled:opacity-60 ${
-              sidebarCollapsed ? "justify-center px-0" : "gap-2 px-2.5"
+              effectiveSidebarCollapsed ? "justify-center px-0" : "gap-2 px-2.5"
             }`}
           >
             <SyncIconComponent
@@ -1600,7 +1636,7 @@ function KagenAppInner() {
               className={driveSyncDesc.pulse ? "shrink-0 animate-pulse" : "shrink-0"}
               style={{ color: driveSyncDesc.colorVar }}
             />
-            {!sidebarCollapsed && (
+            {!effectiveSidebarCollapsed && (
               <span
                 className="truncate"
                 style={
@@ -1618,24 +1654,24 @@ function KagenAppInner() {
             type="button"
             aria-current={view === "templates" ? "page" : undefined}
             aria-label="Templates"
-            data-tooltip={sidebarCollapsed ? "Templates" : undefined}
+            data-tooltip={effectiveSidebarCollapsed ? "Templates" : undefined}
             onClick={() => navigateToView("templates")}
             className={`kg-focus relative flex h-8 w-full cursor-pointer items-center rounded-lg ${
-              sidebarCollapsed ? "justify-center px-0" : "justify-between gap-2 px-2.5"
+              effectiveSidebarCollapsed ? "justify-center px-0" : "justify-between gap-2 px-2.5"
             } ${
               view === "templates"
                 ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
                 : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
             }`}
           >
-            {view === "templates" && !sidebarCollapsed && (
+            {view === "templates" && !effectiveSidebarCollapsed && (
               <span className="absolute top-1.5 bottom-1.5 left-0 w-[2px] rounded-full bg-[var(--kg-accent)]" />
             )}
             <span className="flex items-center gap-2">
               <LayoutTemplate size={14} className="shrink-0" />
-              {!sidebarCollapsed && <span>Templates</span>}
+              {!effectiveSidebarCollapsed && <span>Templates</span>}
             </span>
-            {!sidebarCollapsed && data && data.templates.length > 0 && (
+            {!effectiveSidebarCollapsed && data && data.templates.length > 0 && (
               <span className="rounded bg-[var(--kg-page)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-3)]">
                 {data.templates.length}
               </span>
@@ -1646,21 +1682,21 @@ function KagenAppInner() {
             type="button"
             aria-current={view === "settings" ? "page" : undefined}
             aria-label="Settings"
-            data-tooltip={sidebarCollapsed ? "Settings" : undefined}
+            data-tooltip={effectiveSidebarCollapsed ? "Settings" : undefined}
             onClick={() => navigateToView("settings")}
             className={`kg-focus relative flex h-8 w-full cursor-pointer items-center rounded-lg ${
-              sidebarCollapsed ? "justify-center px-0" : "gap-2 px-2.5"
+              effectiveSidebarCollapsed ? "justify-center px-0" : "gap-2 px-2.5"
             } ${
               view === "settings"
                 ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
                 : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
             }`}
           >
-            {view === "settings" && !sidebarCollapsed && (
+            {view === "settings" && !effectiveSidebarCollapsed && (
               <span className="absolute top-1.5 bottom-1.5 left-0 w-[2px] rounded-full bg-[var(--kg-accent)]" />
             )}
             <SettingsIcon size={14} className="shrink-0" />
-            {!sidebarCollapsed && <span>Settings</span>}
+            {!effectiveSidebarCollapsed && <span>Settings</span>}
           </button>
         </div>
       </aside>
@@ -1805,7 +1841,7 @@ function KagenAppInner() {
               </div>
             </header>
 
-            <div className="hidden h-11 shrink-0 items-center justify-between border-b border-[var(--kg-border-soft)] bg-[var(--kg-page)] px-2 md:flex">
+            <div className="kg-safe-top-strip hidden min-h-[44px] shrink-0 items-center justify-between border-b border-[var(--kg-border-soft)] bg-[var(--kg-page)] pl-2 md:flex">
               <ViewTabs
                 current={view}
                 entryCount={dashboard?.summary.entries.length}
@@ -1855,7 +1891,7 @@ function KagenAppInner() {
         )}
 
         {/* Scrollable Content Pane */}
-        <main ref={mainScrollRef} className="kg-scroll min-w-0 flex-1 overflow-y-auto p-3 sm:p-5">
+        <main ref={mainScrollRef} className="kg-scroll kg-safe-right min-w-0 flex-1 overflow-y-auto p-3 sm:p-5">
           <div className="mx-auto max-w-[960px] space-y-4">
             {dashboard && (view === "overview" || view === "entries") && (
               <div className="flex flex-wrap items-center justify-between gap-2">
