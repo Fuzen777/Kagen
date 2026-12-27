@@ -40,7 +40,7 @@ export function PeriodBar({
         <button
           type="button"
           onClick={onJumpToday}
-          data-tooltip={status === "current" ? "Current Paycheck Period" : "Jump to Current Period"}
+          data-tooltip={status === "current" ? "Current Budget Period" : "Jump to Current Period"}
           className="kg-focus h-9 cursor-pointer rounded-md px-2.5 text-xs font-medium whitespace-nowrap text-[var(--kg-text-1)] hover:bg-[var(--kg-control)] md:h-8"
         >
           {label}{" "}

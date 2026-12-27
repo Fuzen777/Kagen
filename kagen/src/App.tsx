@@ -1322,7 +1322,7 @@ function KagenAppInner() {
           try {
             const next = await kagenAdapter.applyDefaultStartDay(todayIso(), day, scope);
             await commitData(next, todayIso());
-            notify({ tone: "success", title: "Paycheck Start Day Updated" });
+            notify({ tone: "success", title: "Period Start Day Updated" });
           } catch (err) {
             notify({
               tone: "error",
@@ -1541,7 +1541,7 @@ function KagenAppInner() {
     }
     return [
       { id: "sec-set-appearance", label: "Appearance" },
-      { id: "sec-set-periods", label: "Paycheck Periods & Budget" },
+      { id: "sec-set-periods", label: "Budget Periods" },
       { id: "sec-set-reminders", label: "Cancel Reminders" },
       { id: "sec-set-sync", label: "Google Drive Sync" },
       {

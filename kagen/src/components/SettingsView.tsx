@@ -545,16 +545,16 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* Budget & Paycheck Periods */}
+      {/* Budget Periods */}
       <section
         id="sec-set-periods"
         className="scroll-mt-4 space-y-3 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4"
       >
-        <h2 className="text-sm font-semibold">Paycheck Periods &amp; Budget</h2>
+        <h2 className="text-sm font-semibold">Budget Periods</h2>
         <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
           <div className="space-y-1.5">
             <label htmlFor="s-start-day" className="block font-medium text-[var(--kg-text-2)]">
-              Default Paycheck Start Day (1–28)
+              Default Period Start Day (1–28)
             </label>
             <div className="flex flex-wrap gap-2">
               <input
@@ -1470,7 +1470,7 @@ export function SettingsView({
           <div>
             <h2 className="text-sm font-semibold">Kagen (加減)</h2>
             <p className="text-[var(--kg-text-3)]">
-              Everyday budgeting, one paycheck at a time.
+              Everyday budgeting, one period at a time.
             </p>
           </div>
           <div className="kg-mono text-[var(--kg-text-2)]">

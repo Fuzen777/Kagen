@@ -27,7 +27,7 @@ export function InsightsView({
           <div>
             <h2 className="text-sm font-semibold">Income vs Expenses</h2>
             <p className="text-xs text-[var(--kg-text-3)]">
-              Up to the last 12 paycheck periods
+              Up to the last 12 periods
             </p>
           </div>
 
