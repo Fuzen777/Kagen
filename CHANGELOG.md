@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3 - 2026-12-27
+
+### Features
+
+- **Android Releases & In-App Update Checks** - Kagen now publishes signed ARM64 Android APKs on GitHub Releases and checks for updates on Android, showing a gold-dotted **Download** icon in the header, live status and **Check Now** inside **Settings → About**, and a bottom sheet with release notes and a **Download APK** button. <!-- icon: smartphone -->
+- **What's New on Android** - **Settings → About** on Android now includes **What's New** and the **Show What's New After Updating** toggle so you can read release notes right inside the mobile app after updating. <!-- icon: sparkles -->
+
 ## 0.2.0 - 2026-12-27
 
 ### Features
