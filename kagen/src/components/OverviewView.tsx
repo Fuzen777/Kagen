@@ -10,7 +10,7 @@ import type {
   SnoozeMode,
 } from "../types.ts";
 import { balanceTone, exactMoneyTooltip, fmtMoney } from "../format.ts";
-import { computeBudgetUsage } from "../overviewHelpers.ts";
+import { computeBudgetUsage, groupRadarInstalments } from "../overviewHelpers.ts";
 import { formatReminderCountdown } from "../reminderHelpers.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
@@ -20,6 +20,7 @@ import { StartingBalanceEditor } from "./StartingBalanceEditor.tsx";
 interface Props {
   summary: PeriodSummary;
   radar: RadarView;
+  nextPeriodId: string;
   categories: Category[];
   currency: string;
   wholeUnitsOnly?: boolean;
@@ -42,6 +43,7 @@ type RadarSegment = "upcoming" | "renewals" | "instalments" | "reminders";
 export function OverviewView({
   summary,
   radar,
+  nextPeriodId,
   categories,
   currency,
   wholeUnitsOnly = false,
@@ -99,12 +101,83 @@ export function OverviewView({
     !summary.startingBalanceOverridden;
   const maxCat = Math.max(1, ...summary.categories.map((c) => c.amountMinor));
 
+  const instalmentGroups = useMemo(
+    () =>
+      groupRadarInstalments(radar.endingInstalments, summary.periodId, nextPeriodId),
+    [radar.endingInstalments, summary.periodId, nextPeriodId],
+  );
+
   const radarItems =
     effectiveRadarSeg === "upcoming"
       ? radar.upcoming
       : effectiveRadarSeg === "renewals"
         ? radar.renewals
         : radar.endingInstalments;
+
+  const renderRadarOccurrenceRow = (item: OccurrenceView) => {
+    const cat = catMap[item.categoryId];
+    return (
+      <li key={`${item.entryId}-${item.date}`}>
+        <button
+          type="button"
+          onClick={() => onEditOccurrence(item)}
+          onContextMenu={(ev) => openContextMenu(ev, buildEntryContextMenu(item, menuHandlers))}
+          className="kg-focus flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <CategoryIcon
+              name={cat?.icon ?? "sparkles"}
+              color={resolveCategoryColor(cat)}
+              size={15}
+              className="shrink-0 text-[var(--kg-text-2)]"
+            />
+            <div className="min-w-0">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate font-medium text-[var(--kg-text-1)]">
+                  {item.name}
+                </span>
+                {item.subtitle && (
+                  <span className="truncate text-[var(--kg-text-3)]">
+                    · {item.subtitle}
+                  </span>
+                )}
+              </div>
+              <div className="text-[var(--kg-text-3)] tabular-nums">
+                {item.date}
+                {effectiveRadarSeg === "renewals" && item.frequencyMonths
+                  ? ` · Every ${item.frequencyMonths} mo`
+                  : ""}
+                {effectiveRadarSeg === "instalments" && item.instalmentIndex && item.totalMonths
+                  ? ` · ${item.instalmentIndex}/${item.totalMonths}`
+                  : ""}
+              </div>
+            </div>
+          </div>
+          <span
+            className={`shrink-0 font-semibold tabular-nums ${
+              item.kind === "income"
+                ? "text-[var(--kg-green)]"
+                : item.kind === "expense"
+                  ? "text-[var(--kg-text-1)]"
+                  : ""
+            }`}
+            style={
+              item.kind === "savings_deposit" ||
+              item.kind === "savings_withdrawal"
+                ? { color: "var(--kg-sig-text)" }
+                : undefined
+            }
+            data-tooltip={exactMoneyTooltip(item.amountMinor, currency, wholeUnitsOnly)}
+          >
+            {item.kind === "income" || item.kind === "savings_withdrawal"
+              ? "+"
+              : "−"}
+            {fmtMoney(item.amountMinor, currency, wholeUnitsOnly)}
+          </span>
+        </button>
+      </li>
+    );
+  };
 
   return (
     <div className="space-y-4">
@@ -722,73 +795,51 @@ export function OverviewView({
                   ? "No multi-month renewals due in the next year."
                   : "No active instalments in this period."}
             </p>
+          ) : effectiveRadarSeg === "instalments" ? (
+            <div className="space-y-3">
+              {(
+                [
+                  {
+                    id: "this",
+                    label: "Ending This Period",
+                    items: instalmentGroups.endingThisPeriod,
+                    freedMinor: instalmentGroups.endingThisPeriodFreedMinor,
+                  },
+                  {
+                    id: "next",
+                    label: "Ending Next Period",
+                    items: instalmentGroups.endingNextPeriod,
+                    freedMinor: instalmentGroups.endingNextPeriodFreedMinor,
+                  },
+                  {
+                    id: "ongoing",
+                    label: "Ongoing",
+                    items: instalmentGroups.ongoing,
+                    freedMinor: 0,
+                  },
+                ] as const
+              )
+                .filter((group) => group.items.length > 0)
+                .map((group) => (
+                  <div key={group.id} className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] font-medium">
+                      <span className="text-[var(--kg-text-3)]">{group.label}</span>
+                      {group.freedMinor > 0 && (
+                        <span
+                          className="rounded px-1.5 py-0.5 tabular-nums text-[var(--kg-green)]"
+                          style={{ backgroundColor: "var(--kg-green-soft, rgb(34 197 94 / 0.12))" }}
+                          data-tooltip={exactMoneyTooltip(group.freedMinor, currency, wholeUnitsOnly)}
+                        >
+                          +{fmtMoney(group.freedMinor, currency, wholeUnitsOnly)}/mo freed
+                        </span>
+                      )}
+                    </div>
+                    <ul className="space-y-2">{group.items.map(renderRadarOccurrenceRow)}</ul>
+                  </div>
+                ))}
+            </div>
           ) : (
-            <ul className="space-y-2">
-              {radarItems.map((item) => {
-                const cat = catMap[item.categoryId];
-                return (
-                  <li key={`${item.entryId}-${item.date}`}>
-                    <button
-                      type="button"
-                      onClick={() => onEditOccurrence(item)}
-                      onContextMenu={(ev) => openContextMenu(ev, buildEntryContextMenu(item, menuHandlers))}
-                      className="kg-focus flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <CategoryIcon
-                          name={cat?.icon ?? "sparkles"}
-                          color={resolveCategoryColor(cat)}
-                          size={15}
-                          className="shrink-0 text-[var(--kg-text-2)]"
-                        />
-                        <div className="min-w-0">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="truncate font-medium text-[var(--kg-text-1)]">
-                              {item.name}
-                            </span>
-                            {item.subtitle && (
-                              <span className="truncate text-[var(--kg-text-3)]">
-                                · {item.subtitle}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[var(--kg-text-3)] tabular-nums">
-                            {item.date}
-                            {radarSeg === "renewals" && item.frequencyMonths
-                              ? ` · Every ${item.frequencyMonths} mo`
-                              : ""}
-                            {radarSeg === "instalments" && item.instalmentIndex && item.totalMonths
-                              ? ` · ${item.instalmentIndex}/${item.totalMonths}`
-                              : ""}
-                          </div>
-                        </div>
-                      </div>
-                      <span
-                        className={`shrink-0 font-semibold tabular-nums ${
-                          item.kind === "income"
-                            ? "text-[var(--kg-green)]"
-                            : item.kind === "expense"
-                              ? "text-[var(--kg-text-1)]"
-                              : ""
-                        }`}
-                        style={
-                          item.kind === "savings_deposit" ||
-                          item.kind === "savings_withdrawal"
-                            ? { color: "var(--kg-sig-text)" }
-                            : undefined
-                        }
-                        data-tooltip={exactMoneyTooltip(item.amountMinor, currency, wholeUnitsOnly)}
-                      >
-                        {item.kind === "income" || item.kind === "savings_withdrawal"
-                          ? "+"
-                          : "−"}
-                        {fmtMoney(item.amountMinor, currency, wholeUnitsOnly)}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <ul className="space-y-2">{radarItems.map(renderRadarOccurrenceRow)}</ul>
           )}
         </section>
       </div>

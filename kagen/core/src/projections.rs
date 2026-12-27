@@ -48,6 +48,8 @@ pub struct OccurrenceView {
     pub cancel_reminder_due: bool,
     #[serde(default)]
     pub savings_pool_negative: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub final_period_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -219,6 +221,7 @@ pub fn resolve_period_occurrences(
                 has_cancel_reminder: reminder_map.contains_key(&entry.id),
                 cancel_reminder_due: reminder_map.get(&entry.id).copied().unwrap_or(false),
                 savings_pool_negative: false,
+                final_period_id: None,
             });
         }
     }
@@ -571,14 +574,26 @@ pub fn compute_radar(
                     has_cancel_reminder: reminder_map.contains_key(&entry.id),
                     cancel_reminder_due: reminder_map.get(&entry.id).copied().unwrap_or(false),
                     savings_pool_negative: false,
+                    final_period_id: None,
                 });
                 break;
             }
         }
 
         if entry.schedule == EntrySchedule::Instalment {
-            let total = entry.total_months.unwrap_or(1);
-            let occs = expand_entry_occurrences(entry, data, horizon);
+            let has_successor = data
+                .entries
+                .iter()
+                .any(|other| other.previous_entry_id.as_deref() == Some(entry.id.as_str()));
+            if has_successor {
+                continue;
+            }
+            let total = entry.total_months.unwrap_or(1).max(1);
+            let instalment_horizon = LocalDate::parse(&entry.date)
+                .map(|a| a.add_months_clamped(total as i32))
+                .unwrap_or(horizon)
+                .max(horizon);
+            let occs = expand_entry_occurrences(entry, data, instalment_horizon);
             if let Some(last) = occs.last()
                 && last.date.as_str() >= bounds.start.as_str()
             {
@@ -609,6 +624,7 @@ pub fn compute_radar(
                     has_cancel_reminder: false,
                     cancel_reminder_due: false,
                     savings_pool_negative: false,
+                    final_period_id: Some(last.period_id.clone()),
                 });
             }
         }

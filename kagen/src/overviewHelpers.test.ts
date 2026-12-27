@@ -1,5 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { computeBudgetUsage } from "./overviewHelpers.ts";
+import { computeBudgetUsage, groupRadarInstalments } from "./overviewHelpers.ts";
+import type { OccurrenceView } from "./types.ts";
+
+function makeInstalment(overrides: Partial<OccurrenceView> = {}): OccurrenceView {
+  return {
+    entryId: "inst-1",
+    seriesId: "inst-1",
+    seriesVersion: 1,
+    periodId: "2026-03-01",
+    kind: "expense",
+    schedule: "instalment",
+    name: "Laptop",
+    categoryId: "other",
+    amountMinor: 10_000,
+    date: "2026-03-10",
+    baseDate: "2026-01-10",
+    frequencyMonths: null,
+    instalmentIndex: 3,
+    totalMonths: 3,
+    skipped: false,
+    overridden: false,
+    projected: false,
+    hasEndDate: true,
+    finalPeriodId: "2026-03-01",
+    ...overrides,
+  };
+}
 
 describe("computeBudgetUsage", () => {
   it("calculates healthy usage including savings deposits and withdrawals", () => {
@@ -104,5 +130,73 @@ describe("computeBudgetUsage", () => {
     expect(negAvailWithSpend.barPct).toBe(100);
     expect(negAvailWithSpend.label).toBe("100%+ used");
     expect(negAvailWithSpend.tone).toBe("amber");
+  });
+});
+
+describe("groupRadarInstalments", () => {
+  it("buckets instalments into ending this period, ending next period, and ongoing", () => {
+    const items = [
+      makeInstalment({
+        entryId: "this-exp",
+        amountMinor: 5_000,
+        date: "2026-03-02",
+        finalPeriodId: "2026-03-01",
+      }),
+      makeInstalment({
+        entryId: "this-sav",
+        kind: "savings_deposit",
+        amountMinor: 2_500,
+        finalPeriodId: "2026-03-01",
+      }),
+      makeInstalment({
+        entryId: "this-inc",
+        kind: "income",
+        amountMinor: 9_000,
+        finalPeriodId: "2026-03-01",
+      }),
+      makeInstalment({
+        entryId: "next-exp",
+        amountMinor: 4_000,
+        finalPeriodId: "2026-04-01",
+      }),
+      makeInstalment({
+        entryId: "ongoing-exp",
+        amountMinor: 12_000,
+        finalPeriodId: "2028-02-01",
+      }),
+      makeInstalment({
+        entryId: "unknown-final",
+        amountMinor: 3_000,
+        finalPeriodId: null,
+      }),
+    ];
+
+    const grouped = groupRadarInstalments(items, "2026-03-01", "2026-04-01");
+    expect(grouped.endingThisPeriod.map((i) => i.entryId)).toEqual([
+      "this-exp",
+      "this-sav",
+      "this-inc",
+    ]);
+    expect(grouped.endingNextPeriod.map((i) => i.entryId)).toEqual(["next-exp"]);
+    expect(grouped.ongoing.map((i) => i.entryId)).toEqual([
+      "ongoing-exp",
+      "unknown-final",
+    ]);
+    // Excludes income from freed-up outflow sum.
+    expect(grouped.endingThisPeriodFreedMinor).toBe(7_500);
+    expect(grouped.endingNextPeriodFreedMinor).toBe(4_000);
+  });
+
+  it("handles empty groups cleanly", () => {
+    const grouped = groupRadarInstalments(
+      [makeInstalment({ entryId: "far", finalPeriodId: "2027-06-01" })],
+      "2026-03-01",
+      "2026-04-01",
+    );
+    expect(grouped.endingThisPeriod).toEqual([]);
+    expect(grouped.endingNextPeriod).toEqual([]);
+    expect(grouped.ongoing).toHaveLength(1);
+    expect(grouped.endingThisPeriodFreedMinor).toBe(0);
+    expect(grouped.endingNextPeriodFreedMinor).toBe(0);
   });
 });

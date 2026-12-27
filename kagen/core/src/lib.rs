@@ -255,9 +255,148 @@ mod integration_tests {
         assert_eq!(radar.renewals[0].name, "Car Insurance");
         assert_eq!(radar.ending_instalments.len(), 1);
         assert_eq!(radar.ending_instalments[0].instalment_index, Some(3));
+        assert_eq!(
+            radar.ending_instalments[0].final_period_id.as_deref(),
+            Some("2026-04-05")
+        );
 
         let insights = compute_insights(&data, "2026-03-10", 3).unwrap();
         assert_eq!(insights.points.len(), 3);
+    }
+
+    #[test]
+    fn radar_instalments_report_true_final_period_and_skip_split_predecessors() {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 1;
+
+        // Ended earlier inside the current period (2026-03-01 .. 2026-03-31).
+        data.entries.push(Entry {
+            id: "ended-this".into(),
+            series_id: "ended-this".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::Instalment,
+            name: "Laptop".into(),
+            subtitle: None,
+            category_id: "other".into(),
+            amount_minor: 5_000,
+            date: "2026-01-03".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: Some(3),
+            cancel_reminder: None,
+            updated_at: 10,
+        });
+
+        // Ends next period (2026-04-01 .. 2026-04-30).
+        data.entries.push(Entry {
+            id: "ended-next".into(),
+            series_id: "ended-next".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::Instalment,
+            name: "Phone".into(),
+            subtitle: None,
+            category_id: "other".into(),
+            amount_minor: 4_000,
+            date: "2026-02-15".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: Some(3),
+            cancel_reminder: None,
+            updated_at: 10,
+        });
+
+        // Long 24-month ongoing instalment (must NOT truncate at 13 months).
+        data.entries.push(Entry {
+            id: "long-24".into(),
+            series_id: "long-24".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::Instalment,
+            name: "Car Loan".into(),
+            subtitle: None,
+            category_id: "transport".into(),
+            amount_minor: 20_000,
+            date: "2026-03-10".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: Some(24),
+            cancel_reminder: None,
+            updated_at: 10,
+        });
+
+        // Split instalment series: predecessor must be skipped, successor kept.
+        data.entries.push(Entry {
+            id: "split-1".into(),
+            series_id: "split".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::Instalment,
+            name: "Couch".into(),
+            subtitle: None,
+            category_id: "housing".into(),
+            amount_minor: 10_000,
+            date: "2026-01-12".into(),
+            frequency_months: None,
+            end_date: Some("2026-02-28".into()),
+            total_months: Some(6),
+            cancel_reminder: None,
+            updated_at: 10,
+        });
+        data.entries.push(Entry {
+            id: "split-2".into(),
+            series_id: "split".into(),
+            previous_entry_id: Some("split-1".into()),
+            series_version: 2,
+            instalment_offset: 2,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::Instalment,
+            name: "Couch".into(),
+            subtitle: None,
+            category_id: "housing".into(),
+            amount_minor: 10_500,
+            date: "2026-03-12".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: Some(4),
+            cancel_reminder: None,
+            updated_at: 20,
+        });
+
+        let radar = compute_radar(&data, "2026-03-01", "2026-03-20").unwrap();
+        let by_id = |id: &str| {
+            radar
+                .ending_instalments
+                .iter()
+                .find(|item| item.entry_id == id)
+        };
+        assert_eq!(radar.ending_instalments.len(), 4);
+        assert!(by_id("split-1").is_none());
+        assert_eq!(
+            by_id("ended-this").and_then(|i| i.final_period_id.as_deref()),
+            Some("2026-03-01")
+        );
+        assert_eq!(
+            by_id("ended-next").and_then(|i| i.final_period_id.as_deref()),
+            Some("2026-04-01")
+        );
+        assert_eq!(
+            by_id("long-24").and_then(|i| i.final_period_id.as_deref()),
+            Some("2028-02-01")
+        );
+        assert_eq!(
+            by_id("split-2").and_then(|i| i.final_period_id.as_deref()),
+            Some("2026-06-01")
+        );
     }
 
     #[test]

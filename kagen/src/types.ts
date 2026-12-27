@@ -249,6 +249,7 @@ export interface OccurrenceView {
   hasCancelReminder?: boolean;
   cancelReminderDue?: boolean;
   savingsPoolNegative?: boolean;
+  finalPeriodId?: string | null;
 }
 
 export interface BalancePoint {

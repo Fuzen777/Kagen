@@ -200,6 +200,7 @@ pub(crate) fn build_savings_timeline(
                 has_cancel_reminder: false,
                 cancel_reminder_due: false,
                 savings_pool_negative: false,
+                final_period_id: None,
             };
 
             let bucket = buckets.entry(date).or_default();

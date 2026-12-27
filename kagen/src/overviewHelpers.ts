@@ -1,4 +1,52 @@
-import type { PeriodSummary } from "./types.ts";
+import type { OccurrenceView, PeriodSummary } from "./types.ts";
+
+export interface RadarInstalmentGroup {
+  endingThisPeriod: OccurrenceView[];
+  endingNextPeriod: OccurrenceView[];
+  ongoing: OccurrenceView[];
+  endingThisPeriodFreedMinor: number;
+  endingNextPeriodFreedMinor: number;
+}
+
+function isOutflowKind(kind: OccurrenceView["kind"]): boolean {
+  return kind === "expense" || kind === "savings_deposit";
+}
+
+export function groupRadarInstalments(
+  items: OccurrenceView[],
+  currentPeriodId: string,
+  nextPeriodId: string,
+): RadarInstalmentGroup {
+  const endingThisPeriod: OccurrenceView[] = [];
+  const endingNextPeriod: OccurrenceView[] = [];
+  const ongoing: OccurrenceView[] = [];
+  let endingThisPeriodFreedMinor = 0;
+  let endingNextPeriodFreedMinor = 0;
+
+  for (const item of items) {
+    if (item.finalPeriodId === currentPeriodId) {
+      endingThisPeriod.push(item);
+      if (isOutflowKind(item.kind)) {
+        endingThisPeriodFreedMinor += item.amountMinor;
+      }
+    } else if (item.finalPeriodId === nextPeriodId) {
+      endingNextPeriod.push(item);
+      if (isOutflowKind(item.kind)) {
+        endingNextPeriodFreedMinor += item.amountMinor;
+      }
+    } else {
+      ongoing.push(item);
+    }
+  }
+
+  return {
+    endingThisPeriod,
+    endingNextPeriod,
+    ongoing,
+    endingThisPeriodFreedMinor,
+    endingNextPeriodFreedMinor,
+  };
+}
 
 export type BudgetUsageTone = "normal" | "amber" | "red";
 

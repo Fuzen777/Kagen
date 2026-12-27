@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-048",
+  "aliases": [],
+  "title": "Radar Instalments Ending This vs Next Period & Freed-Up Total",
+  "description": "## Current\n\nOverview › Radar › Instalments displays all active instalments as a single flat list sorted by next payment date, without highlighting which ones finish soon or how much monthly cashflow will free up.\n\n## Proposed\n\n- Group Radar › Instalments into **Ending This Period**, **Ending Next Period**, and **Ongoing** (hiding empty groups).\n- Show the summed monthly amount freeing up in the header of **Ending This Period** and **Ending Next Period**.\n- Keep click-to-edit and right-click context menu behavior on each instalment row.",
+  "type": "improvement",
+  "status": "done",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 16000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "0cb169e4-a49e-43c5-bd66-481e9b252fb9",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-27)\n\n**Current state**: `kagen/core/src/projections.rs` populates `radar.ending_instalments` with all active instalments whose last occurrence is `>= bounds.start`, and `OverviewView.tsx` renders them as a flat list under Radar › Instalments.\n\n**Assumed, not discussed**: Include each instalment's final occurrence period (e.g. `finalPeriodId` or grouping bucket) from `kagen-core` so `OverviewView.tsx` groups **Radar › Instalments** reliably into **Ending This Period**, **Ending Next Period**, and **Ongoing** (hiding empty groups), even if an instalment's last payment date already passed earlier in the current period. Show the summed monthly freed-up total in the **Ending This Period** and **Ending Next Period** group headers, preserving existing click-to-edit and right-click context menu actions and adding Rust + frontend tests.\n\n**Effort (`s`)**: Small `kagen-core` projection enrichment + grouped rendering in `OverviewView.tsx` + tests.",
+      "created_at": "2026-12-27T12:47:33Z",
+      "updated_at": "2026-12-27T12:47:33Z"
+    },
+    {
+      "id": "706f8b03-cf16-44a4-a36e-a3db08b4dfa2",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-27)\n\n- **Changes**: Added optional `finalPeriodId` to `OccurrenceView` in `kagen-core` (skipping Edit Forward predecessors and extending the horizon to cover full 24–60 month instalment plans), added `groupRadarInstalments` in `overviewHelpers.ts`, and updated `OverviewView.tsx` to group **Radar › Instalments** into **Ending This Period**, **Ending Next Period**, and **Ongoing** (hiding empty groups) with freed-up monthly totals (`+amount/mo freed`, counting outflows only). Preserved click-to-edit and right-click context menu behavior and updated `FEATURES.md`.\n- **Verification**: `cargo update --workspace --offline` + `Scripts\\Check.cmd` passed (fmt, clippy `-D warnings`, 12/12 `kagen_lib`, 51/51 `kagen_core`, `tsc -b`, `eslint --max-warnings 0`, 20/20 Vitest files / 86/86 tests).\n- **Decided autonomously**: Excluded non-outflow instalments (income / savings withdrawal) from the freed-up monthly outflow header sum; skipped split instalment predecessors so Edit Forward series show once with their true final period; fixed `effectiveRadarSeg` metadata checks in `OverviewView.tsx`.",
+      "created_at": "2026-12-27T14:38:16Z",
+      "updated_at": "2026-12-27T14:38:16Z"
+    }
+  ],
+  "effort": "s",
+  "template": "improvement",
+  "changelog_entry": "**Radar Instalments Grouping** - Grouped active instalments into Ending This Period, Ending Next Period, and Ongoing with freed-up monthly totals.",
+  "created_at": "2026-12-26T07:08:15Z",
+  "updated_at": "2026-12-27T14:38:16Z",
+  "closed_at": "2026-12-27T14:38:16Z"
+}

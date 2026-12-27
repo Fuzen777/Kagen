@@ -1145,6 +1145,7 @@ function KagenAppInner() {
         key={dashboard.summary.periodId}
         summary={dashboard.summary}
         radar={dashboard.radar}
+        nextPeriodId={dashboard.nextPeriodId}
         categories={data.categories}
         currency={data.settings.currency}
         wholeUnitsOnly={data.settings.wholeUnitsOnly}
