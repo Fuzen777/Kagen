@@ -1,5 +1,64 @@
 import type { OccurrenceView, PeriodSummary } from "./types.ts";
 
+export interface OverviewBreakdowns {
+  incomeItems: OccurrenceView[];
+  incomeTotalMinor: number;
+  instalmentItems: OccurrenceView[];
+  instalmentTotalMinor: number;
+  recurringItems: OccurrenceView[];
+  recurringTotalMinor: number;
+  commitmentsTotalMinor: number;
+}
+
+function compareBreakdownItems(a: OccurrenceView, b: OccurrenceView): number {
+  return (
+    b.amountMinor - a.amountMinor ||
+    a.date.localeCompare(b.date) ||
+    a.name.localeCompare(b.name)
+  );
+}
+
+export function computeOverviewBreakdowns(
+  entries: readonly OccurrenceView[],
+): OverviewBreakdowns {
+  const incomeItems: OccurrenceView[] = [];
+  const instalmentItems: OccurrenceView[] = [];
+  const recurringItems: OccurrenceView[] = [];
+  let incomeTotalMinor = 0;
+  let instalmentTotalMinor = 0;
+  let recurringTotalMinor = 0;
+
+  for (const e of entries) {
+    if (e.skipped || e.kind === "savings_deposit" || e.kind === "savings_withdrawal") {
+      continue;
+    }
+    if (e.kind === "income") {
+      incomeItems.push(e);
+      incomeTotalMinor += e.amountMinor;
+    } else if (e.schedule === "instalment") {
+      instalmentItems.push(e);
+      instalmentTotalMinor += e.amountMinor;
+    } else if (e.schedule === "recurring") {
+      recurringItems.push(e);
+      recurringTotalMinor += e.amountMinor;
+    }
+  }
+
+  incomeItems.sort(compareBreakdownItems);
+  instalmentItems.sort(compareBreakdownItems);
+  recurringItems.sort(compareBreakdownItems);
+
+  return {
+    incomeItems,
+    incomeTotalMinor,
+    instalmentItems,
+    instalmentTotalMinor,
+    recurringItems,
+    recurringTotalMinor,
+    commitmentsTotalMinor: instalmentTotalMinor + recurringTotalMinor,
+  };
+}
+
 export interface CategoryTitleGroup {
   key: string;
   displayTitle: string;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   computeBudgetUsage,
+  computeOverviewBreakdowns,
   groupCategoryExpenses,
   groupRadarInstalments,
 } from "./overviewHelpers.ts";
@@ -274,5 +275,93 @@ describe("groupCategoryExpenses", () => {
     expect(groups[0].occurrences.map((o) => o.entryId)).toEqual(["g2", "g1"]);
     expect(groups[1].totalMinor).toBe(800);
     expect(groups[1].occurrences).toHaveLength(1);
+  });
+});
+
+describe("computeOverviewBreakdowns", () => {
+  it("separates income, instalments, and recurring expenses while excluding skipped, one-time expenses, and savings transfers", () => {
+    const entries: OccurrenceView[] = [
+      makeInstalment({
+        entryId: "inc-salary",
+        kind: "income",
+        schedule: "recurring",
+        name: "Salary",
+        amountMinor: 250_000,
+      }),
+      makeInstalment({
+        entryId: "inc-bonus",
+        kind: "income",
+        schedule: "one_time",
+        name: "Bonus",
+        amountMinor: 30_000,
+      }),
+      makeInstalment({
+        entryId: "inc-skip",
+        kind: "income",
+        schedule: "recurring",
+        name: "Skipped",
+        amountMinor: 9_999,
+        skipped: true,
+      }),
+      makeInstalment({
+        entryId: "sav-dep",
+        kind: "savings_deposit",
+        schedule: "recurring",
+        name: "Savings",
+        amountMinor: 20_000,
+      }),
+      makeInstalment({
+        entryId: "sav-wd",
+        kind: "savings_withdrawal",
+        schedule: "one_time",
+        name: "Draw",
+        amountMinor: 5_000,
+      }),
+      makeInstalment({
+        entryId: "one-exp",
+        kind: "expense",
+        schedule: "one_time",
+        name: "Coffee",
+        amountMinor: 400,
+      }),
+      makeInstalment({
+        entryId: "inst-laptop",
+        kind: "expense",
+        schedule: "instalment",
+        name: "Laptop",
+        amountMinor: 15_000,
+      }),
+      makeInstalment({
+        entryId: "rec-rent",
+        kind: "expense",
+        schedule: "recurring",
+        name: "Rent",
+        amountMinor: 90_000,
+      }),
+      makeInstalment({
+        entryId: "rec-sub",
+        kind: "expense",
+        schedule: "recurring",
+        name: "Music",
+        amountMinor: 1_200,
+      }),
+      makeInstalment({
+        entryId: "rec-skip",
+        kind: "expense",
+        schedule: "recurring",
+        name: "Paused Sub",
+        amountMinor: 2_000,
+        skipped: true,
+      }),
+    ];
+
+    const res = computeOverviewBreakdowns(entries);
+    expect(res.incomeItems.map((i) => i.entryId)).toEqual(["inc-salary", "inc-bonus"]);
+    expect(res.incomeTotalMinor).toBe(280_000);
+    expect(res.instalmentItems.map((i) => i.entryId)).toEqual(["inst-laptop"]);
+    expect(res.instalmentTotalMinor).toBe(15_000);
+    expect(res.recurringItems.map((i) => i.entryId)).toEqual(["rec-rent", "rec-sub"]);
+    expect(res.recurringTotalMinor).toBe(91_200);
+    expect(res.commitmentsTotalMinor).toBe(106_200);
   });
 });

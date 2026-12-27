@@ -1823,6 +1823,8 @@ function KagenAppInner() {
           count: dashboard?.summary.categories.length,
         },
         { id: "sec-ov-radar", label: "Radar" },
+        { id: "sec-ov-income", label: "Income" },
+        { id: "sec-ov-commitments", label: "Recurring Commitments" },
       ];
     }
     if (view === "entries") {

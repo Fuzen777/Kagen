@@ -20,6 +20,7 @@ import type {
 import { balanceTone, exactMoneyTooltip, fmtMoney } from "../format.ts";
 import {
   computeBudgetUsage,
+  computeOverviewBreakdowns,
   groupCategoryExpenses,
   groupRadarInstalments,
 } from "../overviewHelpers.ts";
@@ -85,6 +86,13 @@ export function OverviewView({
   const [expandedCats, setExpandedCats] = useState<Set<string>>(() => new Set());
   const [expandedTitleGroups, setExpandedTitleGroups] = useState<Set<string>>(
     () => new Set(),
+  );
+  const [incomeOpen, setIncomeOpen] = useState(false);
+  const [commitmentsOpen, setCommitmentsOpen] = useState(false);
+
+  const breakdowns = useMemo(
+    () => computeOverviewBreakdowns(summary.entries),
+    [summary.entries],
   );
 
   const toggleExpandedCat = (catId: string) => {
@@ -1060,6 +1068,263 @@ export function OverviewView({
             </div>
           ) : (
             <ul className="space-y-2">{radarItems.map(renderRadarOccurrenceRow)}</ul>
+          )}
+        </section>
+      </div>
+
+      {/* Bento Row: Income + Recurring Commitments */}
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+        {/* Income Breakdown */}
+        <section
+          id="sec-ov-income"
+          className="min-w-0 scroll-mt-4 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4"
+        >
+          <button
+            type="button"
+            aria-expanded={incomeOpen}
+            onClick={() => setIncomeOpen((v) => !v)}
+            className="kg-focus flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg text-left"
+          >
+            <div className="flex min-w-0 items-center gap-1.5">
+              <ChevronRight
+                size={15}
+                className={`shrink-0 text-[var(--kg-text-3)] transition-transform duration-150 ${
+                  incomeOpen ? "rotate-90" : ""
+                }`}
+              />
+              <h2 className="text-sm font-semibold">Income</h2>
+              <span className="shrink-0 text-xs tabular-nums text-[var(--kg-text-3)]">
+                · {breakdowns.incomeItems.length}{" "}
+                {breakdowns.incomeItems.length === 1 ? "item" : "items"}
+              </span>
+            </div>
+            <span
+              className="shrink-0 text-sm font-semibold tabular-nums text-[var(--kg-green)]"
+              data-tooltip={exactMoneyTooltip(
+                breakdowns.incomeTotalMinor,
+                currency,
+                wholeUnitsOnly,
+              )}
+            >
+              {fmtMoney(breakdowns.incomeTotalMinor, currency, wholeUnitsOnly)}
+            </span>
+          </button>
+
+          {incomeOpen && (
+            <div className="mt-3 border-t border-[var(--kg-border-soft)] pt-3">
+              {breakdowns.incomeItems.length === 0 ? (
+                <p className="py-2 text-xs text-[var(--kg-text-3)]">
+                  No active income entries in this period.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {breakdowns.incomeItems.map((item) => {
+                    const cat = catMap[item.categoryId];
+                    return (
+                      <li key={`${item.entryId}-${item.periodId}-${item.date}`}>
+                        <button
+                          type="button"
+                          onClick={() => onEditOccurrence(item)}
+                          onContextMenu={(ev) =>
+                            openContextMenu(ev, buildEntryContextMenu(item, menuHandlers))
+                          }
+                          className="kg-focus flex min-h-10 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <CategoryIcon
+                              name={cat?.icon ?? "sparkles"}
+                              color={resolveCategoryColor(cat)}
+                              size={15}
+                              className="shrink-0 text-[var(--kg-text-2)]"
+                            />
+                            <div className="min-w-0">
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span className="truncate font-medium text-[var(--kg-text-1)]">
+                                  {item.name}
+                                </span>
+                                {item.subtitle && (
+                                  <span className="truncate text-[var(--kg-text-3)]">
+                                    · {item.subtitle}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="tabular-nums text-[var(--kg-text-3)]">
+                                {item.date}
+                                {item.schedule === "recurring"
+                                  ? item.frequencyMonths && item.frequencyMonths > 1
+                                    ? ` · Every ${item.frequencyMonths} mo`
+                                    : " · Monthly"
+                                  : item.schedule === "instalment" &&
+                                      item.instalmentIndex &&
+                                      item.totalMonths
+                                    ? ` · ${item.instalmentIndex}/${item.totalMonths}`
+                                    : ""}
+                              </div>
+                            </div>
+                          </div>
+                          <span
+                            className="shrink-0 font-semibold tabular-nums text-[var(--kg-green)]"
+                            data-tooltip={exactMoneyTooltip(
+                              item.amountMinor,
+                              currency,
+                              wholeUnitsOnly,
+                            )}
+                          >
+                            +{fmtMoney(item.amountMinor, currency, wholeUnitsOnly)}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Recurring Commitments Breakdown */}
+        <section
+          id="sec-ov-commitments"
+          className="min-w-0 scroll-mt-4 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4"
+        >
+          <button
+            type="button"
+            aria-expanded={commitmentsOpen}
+            onClick={() => setCommitmentsOpen((v) => !v)}
+            className="kg-focus flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg text-left"
+          >
+            <div className="flex min-w-0 items-center gap-1.5">
+              <ChevronRight
+                size={15}
+                className={`shrink-0 text-[var(--kg-text-3)] transition-transform duration-150 ${
+                  commitmentsOpen ? "rotate-90" : ""
+                }`}
+              />
+              <h2 className="text-sm font-semibold">Recurring Commitments</h2>
+              <span className="shrink-0 text-xs tabular-nums text-[var(--kg-text-3)]">
+                · {breakdowns.instalmentItems.length + breakdowns.recurringItems.length}{" "}
+                {breakdowns.instalmentItems.length + breakdowns.recurringItems.length === 1
+                  ? "item"
+                  : "items"}
+              </span>
+            </div>
+            <span
+              className="shrink-0 text-sm font-semibold tabular-nums text-[var(--kg-text-1)]"
+              data-tooltip={exactMoneyTooltip(
+                breakdowns.commitmentsTotalMinor,
+                currency,
+                wholeUnitsOnly,
+              )}
+            >
+              {fmtMoney(breakdowns.commitmentsTotalMinor, currency, wholeUnitsOnly)}
+            </span>
+          </button>
+
+          {commitmentsOpen && (
+            <div className="mt-3 space-y-3 border-t border-[var(--kg-border-soft)] pt-3">
+              {breakdowns.instalmentItems.length === 0 &&
+              breakdowns.recurringItems.length === 0 ? (
+                <p className="py-2 text-xs text-[var(--kg-text-3)]">
+                  No active instalments or recurring expenses in this period.
+                </p>
+              ) : (
+                (
+                  [
+                    {
+                      id: "instalments",
+                      label: "Instalments",
+                      items: breakdowns.instalmentItems,
+                      subtotalMinor: breakdowns.instalmentTotalMinor,
+                    },
+                    {
+                      id: "recurring",
+                      label: "Recurring",
+                      items: breakdowns.recurringItems,
+                      subtotalMinor: breakdowns.recurringTotalMinor,
+                    },
+                  ] as const
+                )
+                  .filter((group) => group.items.length > 0)
+                  .map((group) => (
+                    <div key={group.id} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] font-medium">
+                        <span className="text-[var(--kg-text-3)]">{group.label}</span>
+                        <span
+                          className="tabular-nums text-[var(--kg-text-2)]"
+                          data-tooltip={exactMoneyTooltip(
+                            group.subtotalMinor,
+                            currency,
+                            wholeUnitsOnly,
+                          )}
+                        >
+                          {fmtMoney(group.subtotalMinor, currency, wholeUnitsOnly)}
+                        </span>
+                      </div>
+                      <ul className="space-y-2">
+                        {group.items.map((item) => {
+                          const cat = catMap[item.categoryId];
+                          return (
+                            <li key={`${item.entryId}-${item.periodId}-${item.date}`}>
+                              <button
+                                type="button"
+                                onClick={() => onEditOccurrence(item)}
+                                onContextMenu={(ev) =>
+                                  openContextMenu(
+                                    ev,
+                                    buildEntryContextMenu(item, menuHandlers),
+                                  )
+                                }
+                                className="kg-focus flex min-h-10 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
+                              >
+                                <div className="flex min-w-0 items-center gap-2.5">
+                                  <CategoryIcon
+                                    name={cat?.icon ?? "sparkles"}
+                                    color={resolveCategoryColor(cat)}
+                                    size={15}
+                                    className="shrink-0 text-[var(--kg-text-2)]"
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="flex min-w-0 items-center gap-1.5">
+                                      <span className="truncate font-medium text-[var(--kg-text-1)]">
+                                        {item.name}
+                                      </span>
+                                      {item.subtitle && (
+                                        <span className="truncate text-[var(--kg-text-3)]">
+                                          · {item.subtitle}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="tabular-nums text-[var(--kg-text-3)]">
+                                      {item.date}
+                                      {item.schedule === "instalment" &&
+                                      item.instalmentIndex &&
+                                      item.totalMonths
+                                        ? ` · ${item.instalmentIndex}/${item.totalMonths}`
+                                        : item.frequencyMonths && item.frequencyMonths > 1
+                                          ? ` · Every ${item.frequencyMonths} mo`
+                                          : " · Monthly"}
+                                    </div>
+                                  </div>
+                                </div>
+                                <span
+                                  className="shrink-0 font-semibold tabular-nums text-[var(--kg-text-1)]"
+                                  data-tooltip={exactMoneyTooltip(
+                                    item.amountMinor,
+                                    currency,
+                                    wholeUnitsOnly,
+                                  )}
+                                >
+                                  −{fmtMoney(item.amountMinor, currency, wholeUnitsOnly)}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ))
+              )}
+            </div>
           )}
         </section>
       </div>
