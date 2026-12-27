@@ -15,7 +15,8 @@ use kagen_core::periods::{
     shift_period, short_series_id, update_default_start_day_with_scope,
 };
 use kagen_core::projections::{
-    InsightsView, PeriodSummary, RadarView, compute_insights, compute_period_summary, compute_radar,
+    InsightsView, PeriodSummary, RadarView, compute_insights, compute_insights_for_ui_state,
+    compute_period_summary, compute_radar,
 };
 use kagen_core::reminders::{
     SnoozeMode, dismiss_cancel_reminder as core_dismiss_cancel_reminder,
@@ -210,8 +211,11 @@ pub struct SettingsPatch {
 #[serde(rename_all = "camelCase")]
 pub struct UiStatePatch {
     pub insights_exclude_empty: Option<bool>,
+    pub insights_exclude_no_income: Option<bool>,
+    pub insights_exclude_no_expenses: Option<bool>,
     pub insights_min_entries: Option<u32>,
     pub insights_start_period: Option<String>,
+    pub insights_period_range: Option<String>,
     pub balance_prompt_dismissed_period: Option<Option<String>>,
     pub entries_group_by_category: Option<bool>,
     pub entries_sort: Option<String>,
@@ -479,7 +483,10 @@ pub fn compute_insights_view(
     today_str: String,
     count: Option<usize>,
 ) -> Result<InsightsView, String> {
-    compute_insights(&data, &today_str, count.unwrap_or(12))
+    match count {
+        Some(n) => compute_insights(&data, &today_str, n),
+        None => compute_insights_for_ui_state(&data, &today_str),
+    }
 }
 
 #[tauri::command]
@@ -942,6 +949,18 @@ pub fn save_ui_state_patch(
                 .insert("insightsExcludeEmpty".into(), ts);
             dirty = true;
         }
+        if let Some(v) = patch.insights_exclude_no_income {
+            data.ui_state.insights_exclude_no_income = v;
+            data.ui_state_timestamps
+                .insert("insightsExcludeNoIncome".into(), ts);
+            dirty = true;
+        }
+        if let Some(v) = patch.insights_exclude_no_expenses {
+            data.ui_state.insights_exclude_no_expenses = v;
+            data.ui_state_timestamps
+                .insert("insightsExcludeNoExpenses".into(), ts);
+            dirty = true;
+        }
         if let Some(v) = patch.insights_min_entries {
             data.ui_state.insights_min_entries = v;
             data.ui_state_timestamps
@@ -952,6 +971,16 @@ pub fn save_ui_state_patch(
             data.ui_state.insights_start_period = v;
             data.ui_state_timestamps
                 .insert("insightsStartPeriod".into(), ts);
+            dirty = true;
+        }
+        if let Some(v) = patch.insights_period_range {
+            let normalized = match v.as_str() {
+                "6" | "12" | "24" | "all" => v,
+                _ => "12".to_string(),
+            };
+            data.ui_state.insights_period_range = normalized;
+            data.ui_state_timestamps
+                .insert("insightsPeriodRange".into(), ts);
             dirty = true;
         }
         if let Some(v) = patch.balance_prompt_dismissed_period {

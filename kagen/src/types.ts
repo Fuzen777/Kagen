@@ -202,10 +202,15 @@ export interface Tombstone {
   deletedAt: number;
 }
 
+export type InsightsPeriodRange = "6" | "12" | "24" | "all";
+
 export interface UiState {
   insightsExcludeEmpty: boolean;
+  insightsExcludeNoIncome?: boolean;
+  insightsExcludeNoExpenses?: boolean;
   insightsMinEntries: number;
   insightsStartPeriod: string;
+  insightsPeriodRange?: InsightsPeriodRange;
   balancePromptDismissedPeriod: string | null;
   entriesGroupByCategory: boolean;
   entriesSort: string;
@@ -416,8 +421,11 @@ export interface SettingsPatch {
 
 export interface UiStatePatch {
   insightsExcludeEmpty?: boolean;
+  insightsExcludeNoIncome?: boolean;
+  insightsExcludeNoExpenses?: boolean;
   insightsMinEntries?: number;
   insightsStartPeriod?: string;
+  insightsPeriodRange?: InsightsPeriodRange;
   balancePromptDismissedPeriod?: string | null;
   entriesGroupByCategory?: boolean;
   entriesSort?: string;

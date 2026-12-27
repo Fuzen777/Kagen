@@ -102,8 +102,12 @@ export const kagenAdapter = {
     return invoke<DashboardPayload>("compute_dashboard", { data, periodId, todayStr });
   },
 
-  computeInsights(data: KagenData, todayStr: string, count = 12): Promise<InsightsView> {
-    return invoke<InsightsView>("compute_insights_view", { data, todayStr, count });
+  computeInsights(data: KagenData, todayStr: string, count?: number): Promise<InsightsView> {
+    return invoke<InsightsView>("compute_insights_view", {
+      data,
+      todayStr,
+      count: count ?? null,
+    });
   },
 
   computeSavings(data: KagenData, todayStr: string): Promise<SavingsSummaryView> {

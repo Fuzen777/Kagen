@@ -642,22 +642,77 @@ pub fn compute_radar(
     })
 }
 
-/// Computes up to 12 periods of Income-vs-Expenses for the Insights view.
+const MAX_INSIGHTS_PERIODS: usize = 120;
+
+/// Computes Income-vs-Expenses for the Insights view using `data.ui_state.insights_period_range`.
+pub fn compute_insights_for_ui_state(
+    data: &KagenData,
+    today_str: &str,
+) -> Result<InsightsView, String> {
+    match data.ui_state.insights_period_range.as_str() {
+        "6" => compute_insights(data, today_str, 6),
+        "24" => compute_insights(data, today_str, 24),
+        "all" => compute_insights(data, today_str, 0),
+        _ => compute_insights(data, today_str, 12),
+    }
+}
+
+/// Computes Income-vs-Expenses for the Insights view.
+/// Pass `count == 0` to scan all recorded periods back to the earliest entry/period boundary
+/// (capped safely at `MAX_INSIGHTS_PERIODS`).
 pub fn compute_insights(
     data: &KagenData,
     today_str: &str,
     count: usize,
 ) -> Result<InsightsView, String> {
     let cur = period_for_date(today_str, data)?;
-    let n = count.clamp(1, 24) as i32;
     let start_filter = data.ui_state.insights_start_period.as_str();
     let min_entries = data.ui_state.insights_min_entries as usize;
     let exclude_empty = data.ui_state.insights_exclude_empty;
+    let exclude_no_income = data.ui_state.insights_exclude_no_income;
+    let exclude_no_expenses = data.ui_state.insights_exclude_no_expenses;
+
+    let mut bounds: Vec<PeriodBounds> = vec![cur.clone()];
+    if count == 0 {
+        let earliest_iso = data
+            .entries
+            .iter()
+            .filter_map(|e| LocalDate::parse(&e.date).ok())
+            .chain(
+                data.periods
+                    .iter()
+                    .filter_map(|p| LocalDate::parse(&p.start).ok()),
+            )
+            .min()
+            .map(LocalDate::format_iso);
+
+        if let Some(earliest) = earliest_iso
+            && earliest.as_str() < cur.start.as_str()
+        {
+            let mut cursor = cur;
+            while bounds.len() < MAX_INSIGHTS_PERIODS && cursor.start.as_str() > earliest.as_str() {
+                let prev = shift_period(&cursor.id, -1, data)?;
+                if !start_filter.is_empty() && prev.end.as_str() < start_filter {
+                    break;
+                }
+                bounds.push(prev.clone());
+                cursor = prev;
+            }
+        }
+    } else {
+        let n = count.clamp(1, MAX_INSIGHTS_PERIODS);
+        let mut cursor = cur;
+        while bounds.len() < n {
+            let prev = shift_period(&cursor.id, -1, data)?;
+            bounds.push(prev.clone());
+            cursor = prev;
+        }
+    }
+    bounds.reverse();
 
     let mut points = Vec::new();
-    for offset in (-(n - 1))..=0 {
-        let b = shift_period(&cur.id, offset, data)?;
-        if !start_filter.is_empty() && b.start.as_str() < start_filter {
+    for b in bounds {
+        if !start_filter.is_empty() && b.end.as_str() < start_filter {
             continue;
         }
         let entries = resolve_period_occurrences(data, &b, today_str);
@@ -672,6 +727,12 @@ pub fn compute_insights(
             continue;
         }
         let (income_minor, expense_minor) = period_real_income_expense(&entries);
+        if exclude_no_income && income_minor <= 0 {
+            continue;
+        }
+        if exclude_no_expenses && expense_minor <= 0 {
+            continue;
+        }
         let label = LocalDate::parse(&b.start)
             .map(LocalDate::format_short)
             .unwrap_or_else(|_| b.id.clone());

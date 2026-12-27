@@ -18,10 +18,13 @@ const SETTINGS_KEYS: [&str; 9] = [
     "defaultSavingsDirection",
 ];
 
-const UI_STATE_KEYS: [&str; 6] = [
+const UI_STATE_KEYS: [&str; 9] = [
     "insightsExcludeEmpty",
+    "insightsExcludeNoIncome",
+    "insightsExcludeNoExpenses",
     "insightsMinEntries",
     "insightsStartPeriod",
+    "insightsPeriodRange",
     "balancePromptDismissedPeriod",
     "entriesGroupByCategory",
     "entriesSort",
@@ -334,8 +337,11 @@ fn merge_ui_state(
     }
 
     field!("insightsExcludeEmpty", insights_exclude_empty);
+    field!("insightsExcludeNoIncome", insights_exclude_no_income);
+    field!("insightsExcludeNoExpenses", insights_exclude_no_expenses);
     field!("insightsMinEntries", insights_min_entries);
     field!("insightsStartPeriod", insights_start_period);
+    field!("insightsPeriodRange", insights_period_range);
     field!(
         "balancePromptDismissedPeriod",
         balance_prompt_dismissed_period

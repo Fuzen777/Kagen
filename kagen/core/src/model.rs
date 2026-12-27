@@ -304,19 +304,32 @@ pub struct Tombstone {
 #[serde(rename_all = "camelCase")]
 pub struct UiState {
     pub insights_exclude_empty: bool,
+    #[serde(default)]
+    pub insights_exclude_no_income: bool,
+    #[serde(default)]
+    pub insights_exclude_no_expenses: bool,
     pub insights_min_entries: u32,
     pub insights_start_period: String,
+    #[serde(default = "default_insights_period_range")]
+    pub insights_period_range: String,
     pub balance_prompt_dismissed_period: Option<String>,
     pub entries_group_by_category: bool,
     pub entries_sort: String,
+}
+
+fn default_insights_period_range() -> String {
+    "12".to_string()
 }
 
 impl Default for UiState {
     fn default() -> Self {
         Self {
             insights_exclude_empty: false,
+            insights_exclude_no_income: false,
+            insights_exclude_no_expenses: false,
             insights_min_entries: 0,
             insights_start_period: String::new(),
+            insights_period_range: default_insights_period_range(),
             balance_prompt_dismissed_period: None,
             entries_group_by_category: false,
             entries_sort: "date".to_string(),

@@ -1,6 +1,7 @@
 import type { InsightsPoint } from "../types.ts";
 import { fmtMoney } from "../format.ts";
 import { isTooltipOnLeft, useChartScrub } from "../chartScrub.ts";
+import { computeInsightsLabelIndices } from "../insightsHelpers.ts";
 
 interface Props {
   points: InsightsPoint[];
@@ -46,6 +47,8 @@ export function InsightsChart({ points, currency, wholeUnitsOnly = false }: Prop
     .join(" ");
 
   const active = activeIndex !== null ? points[activeIndex] : null;
+  const labelIndices = computeInsightsLabelIndices(points.length, 7);
+  const dotRadius = points.length > 18 ? 2.2 : 3;
 
   return (
     <div ref={containerRef} className="relative w-full">
@@ -94,11 +97,11 @@ export function InsightsChart({ points, currency, wholeUnitsOnly = false }: Prop
 
         {points.map((p, i) => {
           const x = xOf(i);
-          const showLabel = points.length <= 7 || i % 2 === 0 || i === points.length - 1;
+          const showLabel = labelIndices.has(i);
           return (
             <g key={p.periodId}>
-              <circle cx={x} cy={yOf(p.incomeMinor)} r={activeIndex === i ? 4.5 : 3} fill="var(--kg-green)" />
-              <circle cx={x} cy={yOf(p.expenseMinor)} r={activeIndex === i ? 4.5 : 3} fill="var(--kg-red)" />
+              <circle cx={x} cy={yOf(p.incomeMinor)} r={activeIndex === i ? 4.5 : dotRadius} fill="var(--kg-green)" />
+              <circle cx={x} cy={yOf(p.expenseMinor)} r={activeIndex === i ? 4.5 : dotRadius} fill="var(--kg-red)" />
               {showLabel && (
                 <text x={x} y={height - 6} fill="var(--kg-text-3)" fontSize="11" textAnchor="middle">
                   {p.label}

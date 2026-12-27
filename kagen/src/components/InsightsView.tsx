@@ -1,4 +1,9 @@
-import type { InsightsView as InsightsData, UiState, UiStatePatch } from "../types.ts";
+import type {
+  InsightsPeriodRange,
+  InsightsView as InsightsData,
+  UiState,
+  UiStatePatch,
+} from "../types.ts";
 import { exactMoneyTooltip, fmtMoney } from "../format.ts";
 import { InsightsChart } from "./InsightsChart.tsx";
 
@@ -10,6 +15,13 @@ interface Props {
   onUpdateUiState: (patch: UiStatePatch) => void;
 }
 
+const RANGE_OPTIONS: ReadonlyArray<{ id: InsightsPeriodRange; label: string }> = [
+  { id: "6", label: "6" },
+  { id: "12", label: "12" },
+  { id: "24", label: "24" },
+  { id: "all", label: "All" },
+];
+
 export function InsightsView({
   insights,
   uiState,
@@ -17,21 +29,76 @@ export function InsightsView({
   wholeUnitsOnly = false,
   onUpdateUiState,
 }: Props) {
+  const activeRange: InsightsPeriodRange =
+    uiState.insightsPeriodRange === "6" ||
+    uiState.insightsPeriodRange === "24" ||
+    uiState.insightsPeriodRange === "all"
+      ? uiState.insightsPeriodRange
+      : "12";
+
   return (
     <div className="space-y-4">
       <section
         id="sec-in-chart"
         className="scroll-mt-4 space-y-4 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4 sm:p-5"
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold">Income vs Expenses</h2>
-            <p className="text-xs text-[var(--kg-text-3)]">
-              Up to the last 12 periods
-            </p>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold">Income vs Expenses</h2>
+              <p className="text-xs text-[var(--kg-text-3)]">
+                {activeRange === "all"
+                  ? "All recorded periods"
+                  : `Up to the last ${activeRange} periods`}
+              </p>
+            </div>
+
+            <div
+              role="group"
+              aria-label="Period Range"
+              className="inline-flex gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-0.5 text-xs"
+            >
+              {RANGE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={activeRange === opt.id}
+                  onClick={() => onUpdateUiState({ insightsPeriodRange: opt.id })}
+                  className={`kg-focus h-8 cursor-pointer rounded-md px-2.5 font-medium tabular-nums ${
+                    activeRange === opt.id
+                      ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
+                      : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="inline-flex items-center gap-1.5 text-[var(--kg-text-2)]">
+              <label htmlFor="in-start-period">Starting Period</label>
+              <input
+                id="in-start-period"
+                type="date"
+                value={uiState.insightsStartPeriod}
+                onChange={(e) =>
+                  onUpdateUiState({ insightsStartPeriod: e.target.value })
+                }
+                className="h-8 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2 text-xs tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+              />
+              {uiState.insightsStartPeriod && (
+                <button
+                  type="button"
+                  onClick={() => onUpdateUiState({ insightsStartPeriod: "" })}
+                  className="kg-focus h-8 cursor-pointer rounded-md px-2 text-[11px] font-medium text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 py-1.5 text-[var(--kg-text-2)]">
               <input
                 type="checkbox"
@@ -41,6 +108,28 @@ export function InsightsView({
                 }
               />
               <span>Hide Empty</span>
+            </label>
+
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 py-1.5 text-[var(--kg-text-2)]">
+              <input
+                type="checkbox"
+                checked={Boolean(uiState.insightsExcludeNoIncome)}
+                onChange={(e) =>
+                  onUpdateUiState({ insightsExcludeNoIncome: e.target.checked })
+                }
+              />
+              <span>Ignore No-Income</span>
+            </label>
+
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 py-1.5 text-[var(--kg-text-2)]">
+              <input
+                type="checkbox"
+                checked={Boolean(uiState.insightsExcludeNoExpenses)}
+                onChange={(e) =>
+                  onUpdateUiState({ insightsExcludeNoExpenses: e.target.checked })
+                }
+              />
+              <span>Ignore No-Expenses</span>
             </label>
 
             <label className="inline-flex items-center gap-1.5 text-[var(--kg-text-2)]">

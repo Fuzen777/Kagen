@@ -2207,4 +2207,205 @@ mod integration_tests {
             .is_err()
         );
     }
+
+    #[test]
+    fn insights_filters_legacy_defaults_lww_merge_and_all_range() {
+        let legacy_ui_json = r#"{
+            "insightsExcludeEmpty": false,
+            "insightsMinEntries": 0,
+            "insightsStartPeriod": "",
+            "balancePromptDismissedPeriod": null,
+            "entriesGroupByCategory": false,
+            "entriesSort": "date"
+        }"#;
+        let parsed: crate::model::UiState = serde_json::from_str(legacy_ui_json).unwrap();
+        assert!(!parsed.insights_exclude_no_income);
+        assert!(!parsed.insights_exclude_no_expenses);
+        assert_eq!(parsed.insights_period_range, "12");
+
+        let mut local = KagenData::empty();
+        local.ui_state.insights_exclude_no_income = true;
+        local
+            .ui_state_timestamps
+            .insert("insightsExcludeNoIncome".into(), 100);
+        let mut remote = KagenData::empty();
+        remote.ui_state.insights_exclude_no_expenses = true;
+        remote.ui_state.insights_period_range = "all".into();
+        remote
+            .ui_state_timestamps
+            .insert("insightsExcludeNoExpenses".into(), 200);
+        remote
+            .ui_state_timestamps
+            .insert("insightsPeriodRange".into(), 200);
+        let merged = merge_data(&local, &remote, 300);
+        assert!(merged.ui_state.insights_exclude_no_income);
+        assert!(merged.ui_state.insights_exclude_no_expenses);
+        assert_eq!(merged.ui_state.insights_period_range, "all");
+
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 1;
+        // Earliest entry 30 months ago (tests "all" scanning past old 24-period cap).
+        data.entries.push(Entry {
+            id: "old-inc".into(),
+            series_id: "old-inc".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Income,
+            schedule: EntrySchedule::OneTime,
+            name: "Old Pay".into(),
+            subtitle: None,
+            category_id: "income".into(),
+            amount_minor: 100_000,
+            date: "2023-10-10".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            updated_at: 10,
+        });
+        // Period 2026-01: income only.
+        data.entries.push(Entry {
+            id: "jan-inc".into(),
+            series_id: "jan-inc".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Income,
+            schedule: EntrySchedule::OneTime,
+            name: "Pay".into(),
+            subtitle: None,
+            category_id: "income".into(),
+            amount_minor: 50_000,
+            date: "2026-01-05".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            updated_at: 10,
+        });
+        // Period 2026-02: expense only (+ savings deposit must not count as income).
+        data.entries.push(Entry {
+            id: "feb-exp".into(),
+            series_id: "feb-exp".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::OneTime,
+            name: "Rent".into(),
+            subtitle: None,
+            category_id: "housing".into(),
+            amount_minor: 40_000,
+            date: "2026-02-05".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            updated_at: 10,
+        });
+        data.entries.push(Entry {
+            id: "feb-sav".into(),
+            series_id: "feb-sav".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::SavingsWithdrawal,
+            schedule: EntrySchedule::OneTime,
+            name: "Draw".into(),
+            subtitle: None,
+            category_id: "savings".into(),
+            amount_minor: 10_000,
+            date: "2026-02-06".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            updated_at: 10,
+        });
+        // Period 2026-03: both income and expense.
+        data.entries.push(Entry {
+            id: "mar-inc".into(),
+            series_id: "mar-inc".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Income,
+            schedule: EntrySchedule::OneTime,
+            name: "Pay".into(),
+            subtitle: None,
+            category_id: "income".into(),
+            amount_minor: 80_000,
+            date: "2026-03-05".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            updated_at: 10,
+        });
+        data.entries.push(Entry {
+            id: "mar-exp".into(),
+            series_id: "mar-exp".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule: EntrySchedule::OneTime,
+            name: "Groceries".into(),
+            subtitle: None,
+            category_id: "groceries".into(),
+            amount_minor: 20_000,
+            date: "2026-03-10".into(),
+            frequency_months: None,
+            end_date: None,
+            total_months: None,
+            cancel_reminder: None,
+            updated_at: 10,
+        });
+
+        data.ui_state.insights_period_range = "all".into();
+        let all_view =
+            crate::projections::compute_insights_for_ui_state(&data, "2026-03-20").unwrap();
+        assert_eq!(all_view.points.len(), 30);
+        assert_eq!(all_view.points[0].period_id, "2023-10-01");
+
+        data.ui_state.insights_period_range = "6".into();
+        let six_view =
+            crate::projections::compute_insights_for_ui_state(&data, "2026-03-20").unwrap();
+        assert_eq!(six_view.points.len(), 6);
+
+        data.ui_state.insights_start_period = "2026-01-15".into();
+        let start_filtered =
+            crate::projections::compute_insights_for_ui_state(&data, "2026-03-20").unwrap();
+        assert_eq!(
+            start_filtered
+                .points
+                .iter()
+                .map(|p| p.period_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["2026-01-01", "2026-02-01", "2026-03-01"]
+        );
+
+        data.ui_state.insights_exclude_no_income = true;
+        let with_income =
+            crate::projections::compute_insights_for_ui_state(&data, "2026-03-20").unwrap();
+        assert_eq!(
+            with_income
+                .points
+                .iter()
+                .map(|p| p.period_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["2026-01-01", "2026-03-01"]
+        );
+
+        data.ui_state.insights_exclude_no_expenses = true;
+        let both = crate::projections::compute_insights_for_ui_state(&data, "2026-03-20").unwrap();
+        assert_eq!(
+            both.points
+                .iter()
+                .map(|p| p.period_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["2026-03-01"]
+        );
+    }
 }

@@ -430,7 +430,7 @@ function KagenAppInner() {
       const today = todayIso();
       const [dash, ins, sav] = await Promise.all([
         kagenAdapter.computeDashboard(nextData, targetPeriodId, today),
-        kagenAdapter.computeInsights(nextData, today, 12),
+        kagenAdapter.computeInsights(nextData, today),
         kagenAdapter.computeSavings(nextData, today),
       ]);
       if (seq !== projSeqRef.current) return null;
