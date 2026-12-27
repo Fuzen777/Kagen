@@ -1047,9 +1047,9 @@ function KagenAppInner() {
   }, [notify]);
 
   const hasUnseenUpdates = useMemo(() => {
-    if (!isDesktop || !coreVersion) return false;
+    if (!runtime || !coreVersion) return false;
     return hasUnseenChangelog(allReleases, lastSeenVersion, coreVersion);
-  }, [allReleases, isDesktop, lastSeenVersion, coreVersion]);
+  }, [allReleases, runtime, lastSeenVersion, coreVersion]);
 
   const postUpdateReleases = useMemo(() => {
     if (!coreVersion) return [];
@@ -1714,12 +1714,104 @@ function KagenAppInner() {
 
         {/* Mobile Compact Header */}
         {!isDesktop && (
-          <header className="kg-safe-top flex items-center justify-between border-b border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 py-2.5 md:hidden">
-            <div className="flex items-center gap-2">
-              <img src="/icon.svg" alt="" className="h-6 w-6 rounded-md" />
-              <span className="text-sm font-semibold">Kagen</span>
-            </div>
-            <div className="flex items-center gap-1">
+          <>
+            <header className="kg-safe-top flex shrink-0 items-center justify-between border-b border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 pb-2.5 md:hidden">
+              <div className="flex items-center gap-2">
+                <img src="/icon.svg" alt="" className="h-6 w-6 rounded-md" />
+                <span className="text-sm font-semibold">Kagen</span>
+              </div>
+              <div className="flex items-center gap-1">
+                {isAndroid &&
+                  (androidUpdateState.phase === "available" ||
+                    androidUpdateState.phase === "failed") && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (androidUpdateState.phase === "available") setAndroidOfferOpen(true);
+                        else void runAndroidUpdateCheck(true);
+                      }}
+                      aria-label={
+                        androidUpdateState.phase === "available"
+                          ? `Update v${androidUpdateState.result?.latestVersion ?? ""} available`
+                          : "Update check failed"
+                      }
+                      data-tooltip={
+                        androidUpdateState.phase === "available"
+                          ? `v${androidUpdateState.result?.latestVersion ?? ""} available — tap to view`
+                          : "Update check failed — tap to retry"
+                      }
+                      className={`kg-focus relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg ${
+                        androidUpdateState.phase === "failed"
+                          ? "text-[var(--kg-amber)]"
+                          : "text-[var(--kg-sig-text)]"
+                      }`}
+                    >
+                      {androidUpdateState.phase === "failed" ? (
+                        <AlertTriangle size={17} />
+                      ) : (
+                        <>
+                          <Download size={17} />
+                          <span
+                            aria-hidden="true"
+                            className="absolute top-1.5 right-1.5 h-[7px] w-[7px] rounded-full bg-[var(--kg-sig-text)] ring-2 ring-[var(--kg-surface)]"
+                          />
+                        </>
+                      )}
+                    </button>
+                  )}
+                {runtime && (
+                  <button
+                    type="button"
+                    disabled={connectingDrive}
+                    onClick={() => void triggerSyncClick()}
+                    data-tooltip={driveSyncDesc.mobileTooltip}
+                    aria-label={driveSyncDesc.mobileTooltip}
+                    className="kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg disabled:opacity-50"
+                    style={{ color: driveSyncDesc.colorVar }}
+                  >
+                    <SyncIconComponent
+                      size={17}
+                      className={driveSyncDesc.pulse ? "animate-pulse" : ""}
+                    />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => navigateToView("templates")}
+                  data-tooltip="Templates"
+                  aria-label="Templates"
+                  aria-current={view === "templates" ? "page" : undefined}
+                  className={`kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg ${
+                    view === "templates"
+                      ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
+                      : "text-[var(--kg-text-2)]"
+                  }`}
+                >
+                  <LayoutTemplate size={17} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateToView("settings")}
+                  data-tooltip="Settings"
+                  aria-label="Settings"
+                  className={`kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg ${
+                    view === "settings"
+                      ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
+                      : "text-[var(--kg-text-2)]"
+                  }`}
+                >
+                  <SettingsIcon size={17} />
+                </button>
+              </div>
+            </header>
+
+            <div className="hidden h-11 shrink-0 items-center justify-between border-b border-[var(--kg-border-soft)] bg-[var(--kg-page)] px-2 md:flex">
+              <ViewTabs
+                current={view}
+                entryCount={dashboard?.summary.entries.length}
+                savingsAlert={Boolean(savings?.hasInconsistency)}
+                onSelect={navigateToView}
+              />
               {isAndroid &&
                 (androidUpdateState.phase === "available" ||
                   androidUpdateState.phase === "failed") && (
@@ -1739,70 +1831,27 @@ function KagenAppInner() {
                         ? `v${androidUpdateState.result?.latestVersion ?? ""} available — tap to view`
                         : "Update check failed — tap to retry"
                     }
-                    className={`kg-focus relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg ${
+                    className={`kg-focus relative flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg ${
                       androidUpdateState.phase === "failed"
                         ? "text-[var(--kg-amber)]"
                         : "text-[var(--kg-sig-text)]"
                     }`}
                   >
                     {androidUpdateState.phase === "failed" ? (
-                      <AlertTriangle size={17} />
+                      <AlertTriangle size={16} />
                     ) : (
                       <>
-                        <Download size={17} />
+                        <Download size={16} />
                         <span
                           aria-hidden="true"
-                          className="absolute top-1.5 right-1.5 h-[7px] w-[7px] rounded-full bg-[var(--kg-sig-text)] ring-2 ring-[var(--kg-surface)]"
+                          className="absolute top-1 right-1 h-[7px] w-[7px] rounded-full bg-[var(--kg-sig-text)] ring-2 ring-[var(--kg-page)]"
                         />
                       </>
                     )}
                   </button>
                 )}
-              {runtime && (
-                <button
-                  type="button"
-                  disabled={connectingDrive}
-                  onClick={() => void triggerSyncClick()}
-                  data-tooltip={driveSyncDesc.mobileTooltip}
-                  aria-label={driveSyncDesc.mobileTooltip}
-                  className="kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg disabled:opacity-50"
-                  style={{ color: driveSyncDesc.colorVar }}
-                >
-                  <SyncIconComponent
-                    size={17}
-                    className={driveSyncDesc.pulse ? "animate-pulse" : ""}
-                  />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => navigateToView("templates")}
-                data-tooltip="Templates"
-                aria-label="Templates"
-                aria-current={view === "templates" ? "page" : undefined}
-                className={`kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg ${
-                  view === "templates"
-                    ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
-                    : "text-[var(--kg-text-2)]"
-                }`}
-              >
-                <LayoutTemplate size={17} />
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateToView("settings")}
-                data-tooltip="Settings"
-                aria-label="Settings"
-                className={`kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg ${
-                  view === "settings"
-                    ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
-                    : "text-[var(--kg-text-2)]"
-                }`}
-              >
-                <SettingsIcon size={17} />
-              </button>
             </div>
-          </header>
+          </>
         )}
 
         {/* Scrollable Content Pane */}
@@ -1916,48 +1965,48 @@ function KagenAppInner() {
             {mainContent}
           </div>
         </main>
-      </div>
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="kg-safe-bottom flex items-center justify-between border-t border-[var(--kg-border)] bg-[var(--kg-surface)] px-2 pt-1.5 md:hidden">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = view === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-current={active ? "page" : undefined}
-              onClick={() => navigateToView(item.id)}
-              className={`kg-focus flex min-h-[44px] flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] ${
-                active
-                  ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
-                  : "text-[var(--kg-text-3)]"
-              }`}
-            >
-              <span className="relative">
-                <Icon size={17} />
-                {item.id === "savings" && savings?.hasInconsistency && (
-                  <span
-                    aria-label="Savings pool goes negative"
-                    className="absolute -top-0.5 -right-1 h-1.5 w-1.5 rounded-full bg-[var(--kg-red)]"
-                  />
-                )}
-              </span>
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={openAdd}
-          data-tooltip="Add Entry"
-          aria-label="Add Entry"
-          className="kg-focus ml-1.5 flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-xl bg-[var(--kg-sig-fill)] text-white"
-        >
-          <Plus size={20} />
-        </button>
-      </nav>
+        {/* Mobile Bottom Navigation */}
+        <nav className="kg-safe-bottom flex shrink-0 items-center justify-between border-t border-[var(--kg-border)] bg-[var(--kg-surface)] px-2 pt-1.5 md:hidden">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = view === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={active ? "page" : undefined}
+                onClick={() => navigateToView(item.id)}
+                className={`kg-focus flex min-h-[44px] flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] ${
+                  active
+                    ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
+                    : "text-[var(--kg-text-3)]"
+                }`}
+              >
+                <span className="relative">
+                  <Icon size={17} />
+                  {item.id === "savings" && savings?.hasInconsistency && (
+                    <span
+                      aria-label="Savings pool goes negative"
+                      className="absolute -top-0.5 -right-1 h-1.5 w-1.5 rounded-full bg-[var(--kg-red)]"
+                    />
+                  )}
+                </span>
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={openAdd}
+            data-tooltip="Add Entry"
+            aria-label="Add Entry"
+            className="kg-focus ml-1.5 flex h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-xl bg-[var(--kg-sig-fill)] text-white"
+          >
+            <Plus size={20} />
+          </button>
+        </nav>
+      </div>
 
       {/* Notification History Drawer (Strictly below desktop TitleBar) */}
       <NotificationHistoryDrawer

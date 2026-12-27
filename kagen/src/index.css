@@ -117,5 +117,5 @@ input[type="number"] {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 .kg-safe-top {
-  padding-top: env(safe-area-inset-top);
+  padding-top: calc(0.625rem + env(safe-area-inset-top));
 }
