@@ -5,7 +5,7 @@
   "title": "Stop Repeated Sign-In Failed Notifications After Google Sign-In on Android",
   "description": "",
   "type": "bug",
-  "status": "review",
+  "status": "done",
   "priority": 5,
   "labels": [
     "agent-ready"
@@ -31,6 +31,15 @@
       "created_at": "2026-12-28T12:30:55Z",
       "updated_at": "2026-12-28T12:30:55Z",
       "reasoning_effort": "medium"
+    },
+    {
+      "id": "cc4c414b-acb6-4786-a645-f1bcd5e2b657",
+      "author": "Claude Opus 5.6",
+      "author_type": "agent",
+      "body": "> [!abstract] TL;DR\n> Fuzen confirmed on 2026-12-28 that the fix works, so this is Done.\n\n- The optional edge cases (cancelled sign-in, app closed during sign-in) were not reported on separately.\n\n> [!tip] **Now:** Done — ships in the next release.",
+      "created_at": "2026-12-28T13:14:41Z",
+      "updated_at": "2026-12-28T13:14:41Z",
+      "reasoning_effort": "medium"
     }
   ],
   "effort": "s",
@@ -39,6 +48,6 @@
   "review_since": "2026-12-28T12:30:55Z",
   "changelog_entry": "**Google Sign-In on Android** - Signing in no longer triggers an endless stream of \"Sign-In Failed\" notifications, and an interrupted sign-in now offers Try Again.",
   "created_at": "2026-12-28T07:00:39Z",
-  "updated_at": "2026-12-28T12:30:55Z",
-  "closed_at": null
+  "updated_at": "2026-12-28T13:14:41Z",
+  "closed_at": "2026-12-28T13:14:41Z"
 }
