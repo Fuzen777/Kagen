@@ -75,6 +75,7 @@ Useful scripts from the repo root :
 - `Scripts\Check.cmd` – run Rust formatting, Clippy, workspace tests, TypeScript, ESLint and Vitest checks
 - `Scripts\Kagen - Build-Portable.cmd` – build and update the portable Windows app at `D:\Apps\Fuzen\Kagen\Kagen.exe`
 - `Scripts\Build-Android.cmd` – build, align, sign and verify the ARM64 Android release APK (pass `-Install` to install over USB)
+- `Scripts\Dev-Android.cmd` – build **Kagen Dev** and install it over USB as a separate app with its own data and Drive file (pass `-Live` for live reload)
 
 Useful checks inside `kagen/` :
 

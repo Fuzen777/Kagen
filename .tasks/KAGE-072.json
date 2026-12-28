@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-072",
+  "aliases": [],
+  "title": "Side-by-Side Kagen Dev App on Android",
+  "description": "## Goal\n\nInstall a development version of Kagen on an Android phone over USB debugging, beside the daily app and without touching it.\n\n## Behavior\n\n- Separate app: own app ID, name (Kagen Dev), blue icon background and local data.\n- Separate Google Drive file, so a dev build never reads or writes the real budget.\n- One script builds and installs over USB, with an optional live-reload mode.\n- No release-update prompts in the dev app.\n\n## Out of Scope\n\n- Uninstalling, overwriting or clearing the daily app.\n- Separating the Windows development build's data from the real budget.",
+  "type": "feature",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 1000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "6f847db9-7240-4517-a39b-f2fe46171d1e",
+      "author": "Claude Opus 5.6",
+      "author_type": "agent",
+      "body": "> [!abstract] TL;DR\n> Kagen Dev is installed on the phone beside the daily app, which is unchanged. Google sign-in in the dev app still needs a person to try it.\n\n- The dev app starts empty, keeps its own data, and syncs to its own Drive file.\n- Live reload works through the USB cable: a saved style change reached the phone without a rebuild.\n- The installer refuses to run if the built app has the daily app's ID.\n- The signed release build still works and doesn't contain the dev Drive file name.\n- Formatting, Clippy, Rust tests, type-check, ESLint and 118 frontend tests pass.\n\n> [!note]- Technical Details\n> - `Scripts\\Dev-Android.cmd` (`-Live`, `-Device <serial>`), with toolchain and overlay setup shared through `Scripts\\Android-Common.ps1`.\n> - `bundle.android.debugApplicationIdSuffix` = `.dev`; name and icon color come from the `src/debug` overlay.\n> - `IS_ANDROID_DEV_BUILD` selects `kagen-dev-data.json` and drives `is_dev_build`, which hides Android update checks.\n> - Vite no longer watches `target/`, which logged file-lock errors during live reload.\n\n> [!info] **Now:** In review, waiting on the Google sign-in and separate sync check on the phone.",
+      "created_at": "2026-12-28T04:35:32Z",
+      "updated_at": "2026-12-28T04:35:32Z",
+      "reasoning_effort": "medium"
+    }
+  ],
+  "effort": "s",
+  "template": "feature",
+  "subproject": "mobile-app",
+  "review_since": "2026-12-28T04:35:32Z",
+  "changelog_entry": "**Kagen Dev on Android** - Installs a separate development app over USB beside the daily one, with its own data and Drive file.",
+  "include_in_changelog": false,
+  "created_at": "2026-12-28T04:24:47Z",
+  "updated_at": "2026-12-28T04:35:32Z",
+  "closed_at": null
+}

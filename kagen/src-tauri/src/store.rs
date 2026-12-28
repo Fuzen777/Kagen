@@ -40,7 +40,12 @@ use uuid::Uuid;
 const DATA_FILE_NAME: &str = "kagen-data.json";
 const SYNC_META_FILE_NAME: &str = "kagen-sync-meta.json";
 const BACKUP_FILE_NAME: &str = "kagen-data.backup.json";
-const DRIVE_FILE_NAME: &str = "kagen-data.json";
+const DRIVE_FILE_NAME: &str = if crate::oauth::IS_ANDROID_DEV_BUILD {
+    // Kagen Dev never reads or writes the daily app's budget on Google Drive.
+    "kagen-dev-data.json"
+} else {
+    "kagen-data.json"
+};
 const DRIVE_API: &str = "https://www.googleapis.com/drive/v3";
 const DRIVE_UPLOAD: &str = "https://www.googleapis.com/upload/drive/v3";
 
@@ -357,7 +362,7 @@ async fn download_drive_data(
         .await
         .map_err(|err| format!("Failed to read Drive file body: {err}"))?;
     serde_json::from_str::<KagenData>(&raw)
-        .map_err(|err| format!("Remote kagen-data.json is invalid: {err}"))
+        .map_err(|err| format!("Remote {DRIVE_FILE_NAME} is invalid: {err}"))
 }
 
 async fn upload_drive_data(
@@ -387,7 +392,7 @@ async fn upload_drive_data(
         return Ok(file_id.to_string());
     }
 
-    // Create new multipart file strictly named `kagen-data.json` inside `appDataFolder`.
+    // Create new multipart file strictly named `DRIVE_FILE_NAME` inside `appDataFolder`.
     let boundary = format!("kagen-boundary-{}", Uuid::new_v4());
     let metadata = serde_json::json!({
         "name": DRIVE_FILE_NAME,
@@ -1304,6 +1309,11 @@ mod tests {
         assert!(!compute_has_pending_changes(90, 100));
         assert!(compute_has_pending_changes(101, 100));
         assert!(compute_has_pending_changes(50, 0));
+    }
+
+    #[test]
+    fn desktop_builds_sync_the_real_drive_file() {
+        assert_eq!(DRIVE_FILE_NAME, "kagen-data.json");
     }
 
     #[test]

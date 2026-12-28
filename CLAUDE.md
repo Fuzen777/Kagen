@@ -13,7 +13,7 @@ A paycheck-to-paycheck budgeting app for everyday month-to-month living, built w
 1. **Money math uses integer minor units (`i64`)** inside `kagen-core` — never floating point for totals or balances.
 2. **Dates are local `YYYY-MM-DD` strings** with clamped month-end arithmetic (`Jan 31 + 1m → Feb 28/29`).
 3. **History stays immutable by default**: recurring edits prompt **This Period Only** (override), **From This Period Onward** (Edit Forward: ends old rule the day before the period and inserts a linked successor rule sharing `series_id`), or **All Periods (Details Only)**.
-4. **Drive isolation**: Kagen reads and writes only `kagen-data.json` in `appDataFolder` and never touches legacy `budget-data.json`.
+4. **Drive isolation**: Kagen reads and writes only `kagen-data.json` in `appDataFolder` and never touches legacy `budget-data.json`. Android debug builds (**Kagen Dev**) use `kagen-dev-data.json` instead, so a dev build never touches the real budget.
 5. **No native `title=` attributes** (ESLint enforced); always use `data-tooltip` with the `@fuzen/ui` tooltip host.
 
 ## Commands (inside `kagen/`)
@@ -33,6 +33,7 @@ npx tauri android build --apk --debug --target aarch64
 - `Scripts\Check.cmd` runs `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run check`, and prunes old workspace build artifacts.
 - `Scripts\Kagen - Build-Portable.cmd` builds the release Windows app and updates/launches `D:\Apps\Fuzen\Kagen\Kagen.exe` via `..\Publish-Portable.ps1`.
 - `Scripts\Build-Android.cmd` builds, zipaligns, signs, and verifies the ARM64 Android release APK into `D:\Apps\Fuzen\Kagen\` using `%USERPROFILE%\.android\kagen-release.jks` and `%USERPROFILE%\.android\kagen-release.env` (kept strictly outside git; pass `-Install` to install via `adb`).
+- `Scripts\Dev-Android.cmd` builds **Kagen Dev** (`com.fuzen.kagen.dev`, debug) and installs it over USB beside the daily app, which it never touches. `-Live` runs it with live reload through the USB cable; `-Device <serial>` picks a phone.
 
 @AGENTS.md
 

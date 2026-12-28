@@ -1991,7 +1991,7 @@ dependencies = [
 
 [[package]]
 name = "kagen"
-version = "0.3.25"
+version = "0.3.26"
 dependencies = [
  "chrono",
  "fuzen-launch",
@@ -2015,7 +2015,7 @@ dependencies = [
 
 [[package]]
 name = "kagen-core"
-version = "0.3.25"
+version = "0.3.26"
 dependencies = [
  "serde",
  "serde_json",

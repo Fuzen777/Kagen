@@ -1329,6 +1329,7 @@ function KagenAppInner() {
 
   const isDesktop = runtime?.platform === "desktop";
   const isAndroid = runtime?.platform === "android";
+  const offersAndroidUpdates = isAndroid && !runtime?.is_dev_build;
   const isCompactMobileLandscape = isCompactMobileLandscapeViewport(
     isDesktop,
     viewportSize.width,
@@ -1469,14 +1470,14 @@ function KagenAppInner() {
   );
 
   useEffect(() => {
-    if (!isAndroid || checkedAndroidStartupRef.current) return;
+    if (!offersAndroidUpdates || checkedAndroidStartupRef.current) return;
     checkedAndroidStartupRef.current = true;
     if (shouldAutoCheckAndroidUpdate(readLastAndroidCheckAt())) {
       queueMicrotask(() => {
         void runAndroidUpdateCheck(false);
       });
     }
-  }, [isAndroid, runAndroidUpdateCheck]);
+  }, [offersAndroidUpdates, runAndroidUpdateCheck]);
 
   const handleDownloadAndroidApk = useCallback(() => {
     const targetUrl = androidUpdateState.result?.downloadUrl ?? `${KAGEN_REPO_URL}/releases`;
@@ -1900,7 +1901,7 @@ function KagenAppInner() {
         }}
         updater={aboutUpdaterProps}
         androidUpdate={
-          isAndroid
+          offersAndroidUpdates
             ? {
                 state: androidUpdateState,
                 onCheckNow: () => void runAndroidUpdateCheck(true),

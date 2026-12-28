@@ -392,6 +392,8 @@ export interface SpikeInfo {
   app_name: string;
   core_version: string;
   platform: "desktop" | "android" | "ios";
+  /** True in Kagen Dev, the debug Android app installed beside the daily one. */
+  is_dev_build: boolean;
   oauth_configured: boolean;
   android_redirect_uri: string;
   signed_in: boolean;

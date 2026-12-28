@@ -27,7 +27,7 @@ export default defineConfig(() => ({
         }
       : undefined,
     watch: {
-      ignored: ["**/src-tauri/**", "**/core/**"],
+      ignored: ["**/src-tauri/**", "**/core/**", "**/target/**"],
     },
   },
   test: {

@@ -43,6 +43,9 @@
     "copyright": "Copyright (c) 2026 Fuzen777",
     "homepage": "https://github.com/Fuzen777/Kagen",
     "shortDescription": "Paycheck-to-paycheck budgeting app for everyday month-to-month living.",
+    "android": {
+      "debugApplicationIdSuffix": ".dev"
+    },
     "windows": {
       "nsis": {
         "installMode": "currentUser"
