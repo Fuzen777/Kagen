@@ -15,9 +15,6 @@ const SCOPE: &str = "https://www.googleapis.com/auth/drive.appdata email profile
 const TOKEN_FILE_NAME: &str = "spike-tokens.json";
 const EXPIRY_BUFFER_MS: u64 = 5 * 60 * 1000;
 
-/// True in Kagen Dev, the debug Android app installed beside the daily one (see `debugApplicationIdSuffix`).
-pub const IS_ANDROID_DEV_BUILD: bool = cfg!(all(debug_assertions, target_os = "android"));
-
 #[derive(Default)]
 pub struct SpikeState {
     pending_android_state: Mutex<Option<String>>,
@@ -139,7 +136,7 @@ fn build_spike_info(app: &AppHandle) -> Result<SpikeInfo, String> {
         app_name: info.name,
         core_version: info.core_version,
         platform: current_platform().to_string(),
-        is_dev_build: IS_ANDROID_DEV_BUILD,
+        is_dev_build: crate::IS_DEV_BUILD,
         oauth_configured: !CLIENT_ID.is_empty() && !CLIENT_SECRET.is_empty(),
         android_redirect_uri,
         signed_in: tokens.is_some(),

@@ -5,6 +5,10 @@ mod oauth;
 mod reminders_os;
 mod store;
 
+/// True in Kagen Dev, which runs beside the daily app with its own data, Drive file and name.
+pub const IS_DEV_BUILD: bool = tauri_plugin_fuzen_dev::is_dev_build!();
+pub const APP_NAME: &str = if IS_DEV_BUILD { "Kagen Dev" } else { "Kagen" };
+
 pub use reminders_os::{maybe_clean_up_before_uninstall, maybe_run_headless_check};
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -34,28 +38,28 @@ pub fn prepare_desktop_startup() -> bool {
         return false;
     };
 
-    if !cfg!(debug_assertions) {
-        let roaming_dir = data_location::real_roaming_app_data_dir();
-        let _ = data_location::migrate_kagen_legacy_marker(app_root, &roaming_dir);
-        if let Some(move_request) = DataMoveRequest::parse_args(&raw_args) {
-            let _ = move_data_for_restart(
-                app_root,
-                &roaming_dir,
-                move_request,
-                &DataMoveOptions::default(),
-            );
-        }
+    // Kagen Dev keeps its data in one place and never updates itself.
+    if IS_DEV_BUILD {
+        handle_startup_args();
+        return false;
+    }
+
+    let roaming_dir = data_location::real_roaming_app_data_dir();
+    let _ = data_location::migrate_kagen_legacy_marker(app_root, &roaming_dir);
+    if let Some(move_request) = DataMoveRequest::parse_args(&raw_args) {
+        let _ = move_data_for_restart(
+            app_root,
+            &roaming_dir,
+            move_request,
+            &DataMoveOptions::default(),
+        );
     }
 
     handle_startup_args();
 
-    let updates_dir = if cfg!(debug_assertions) {
-        data_location::real_roaming_app_data_dir().join("updates")
-    } else {
-        data_location::resolve_desktop_location()
-            .map(|resolved| resolved.data_dir.join("updates"))
-            .unwrap_or_else(|| data_location::real_roaming_app_data_dir().join("updates"))
-    };
+    let updates_dir = data_location::resolve_desktop_location()
+        .map(|resolved| resolved.data_dir.join("updates"))
+        .unwrap_or_else(|| roaming_dir.join("updates"));
     let copy_kind = detect_copy_kind(app_root, &[DEFAULT_PORTABLE_MARKER.to_string()]);
     let exe_name = exe_path
         .file_name()
@@ -81,7 +85,6 @@ pub fn run() {
         store_state.local_lock_handle(),
     );
 
-    #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unused_mut))]
     let mut builder = tauri::Builder::default()
         .manage(oauth::SpikeState::default())
         .manage(store_state)
@@ -89,10 +92,14 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init());
+    if IS_DEV_BUILD {
+        builder = builder.plugin(tauri_plugin_fuzen_dev::init());
+    }
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         builder = tauri_plugin_fuzen_updater::Builder::new()
+            .dev_build(IS_DEV_BUILD)
             .is_busy(move || sync_busy.load(std::sync::atomic::Ordering::SeqCst))
             .on_before_exit(move || {
                 let _guard = local_lock.lock();
@@ -173,8 +180,8 @@ pub fn run() {
         backdrop::set_window_backdrop,
     ]);
 
-    #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(unused_mut))]
     let mut context = tauri::generate_context!();
+    tauri_plugin_fuzen_dev::apply_channel(&mut context, IS_DEV_BUILD);
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     data_location::configure_portable_if_marked(&mut context);
 

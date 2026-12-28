@@ -45,6 +45,14 @@ function Sync-AndroidProject([string]$KagenDir) {
         Copy-Item -Path (Join-Path $iconsSrc '*') -Destination $resDst -Recurse -Force
     }
 
+    # Debug builds are Kagen Dev, with the ribbon icon. Emptied first, so nothing from an earlier overlay stays.
+    $debugRes = Join-Path $genAndroid 'app\src\debug\res'
+    if (Test-Path -LiteralPath $debugRes -PathType Container) {
+        Remove-Item -LiteralPath $debugRes -Recurse -Force
+    }
+    New-Item -ItemType Directory -Force -Path $debugRes | Out-Null
+    Copy-Item -Path (Join-Path $KagenDir 'src-tauri\icons\dev\android\*') -Destination $debugRes -Recurse -Force
+
     $overlaySrc = Join-Path $KagenDir 'src-tauri\android-overlay'
     if (Test-Path -LiteralPath $overlaySrc -PathType Container) {
         Copy-Item -Path (Join-Path $overlaySrc '*') -Destination $genAndroid -Recurse -Force

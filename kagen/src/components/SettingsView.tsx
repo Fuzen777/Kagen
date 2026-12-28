@@ -66,6 +66,7 @@ import type {
 import type { ResolvedTheme, ThemePreference } from "../theme.ts";
 import type { WindowBackdrop, WindowBackdropSupport } from "../backdrop.ts";
 import type { AndroidUpdateState } from "../androidUpdate.ts";
+import { appIdentity } from "../identity.ts";
 import { evaluateAmountExpression } from "../amountMath.ts";
 import {
   CURRENCY_FORMAT_OPTIONS,
@@ -407,6 +408,7 @@ export function SettingsView({
   dataLocation,
   whatsNew,
 }: Props) {
+  const identity = appIdentity(runtime.is_dev_build);
   const wholeUnitsOnly = data.settings.wholeUnitsOnly;
   const [startDay, setStartDay] = useState(String(data.settings.defaultStartDay));
   const [startDayScope, setStartDayScope] = useState<StartDayScope>("current_and_future");
@@ -1288,10 +1290,10 @@ export function SettingsView({
           {!updater && androidUpdate ? (
             <div className="rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4 text-xs">
               <div className="flex items-start gap-3">
-                <img src="/icon.svg" alt="" className="h-10 w-10 shrink-0 rounded-lg" />
+                <img src={identity.icon} alt="" className="h-10 w-10 shrink-0 rounded-lg" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-sm font-semibold text-[var(--kg-text-1)]">Kagen (加減)</h2>
+                    <h2 className="text-sm font-semibold text-[var(--kg-text-1)]">{identity.name} (加減)</h2>
                     <span className="kg-mono rounded-md border border-[var(--kg-border-soft)] bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-2)]">
                       v{runtime.core_version}
                     </span>
@@ -1472,8 +1474,8 @@ export function SettingsView({
             </div>
           ) : (
             <WhatsNewAboutCard
-              appName="Kagen (加減)"
-              appIcon={<img src="/icon.svg" alt="" className="h-10 w-10 rounded-lg" />}
+              appName={`${identity.name} (加減)`}
+              appIcon={<img src={identity.icon} alt="" className="h-10 w-10 rounded-lg" />}
               version={runtime.core_version}
               hasUnseen={whatsNew.hasUnseen}
               autoOpen={whatsNew.autoOpen}
@@ -1489,6 +1491,7 @@ export function SettingsView({
                 canUseLocalData: dataLocation.info.canUseLocalData,
                 dataFolder: dataLocation.info.dataFolder,
                 otherDataFolder: dataLocation.info.otherDataFolder,
+                readOnlyReason: runtime.is_dev_build ? "Every Dev copy on this PC shares this folder." : undefined,
               }}
               error={dataLocation.error}
               onOpenFolder={dataLocation.onOpenFolder}
@@ -1502,7 +1505,7 @@ export function SettingsView({
           className="flex scroll-mt-4 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4 text-xs"
         >
           <div>
-            <h2 className="text-sm font-semibold">Kagen (加減)</h2>
+            <h2 className="text-sm font-semibold">{identity.name} (加減)</h2>
             <p className="text-[var(--kg-text-3)]">
               Everyday budgeting, one period at a time.
             </p>

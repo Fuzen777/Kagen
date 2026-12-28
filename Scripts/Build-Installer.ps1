@@ -1,11 +1,12 @@
 <#
   Packs the built Kagen.exe into Kagen-<version>-setup.exe, with Fuzen-Kit's packager. installer.json says what goes in
   it. The packager comes from the Fuzen-Kit commit or tag that Cargo.toml pins, so the app and its setup program always
-  match, and is built once per pin. Writes the setup program's path as its only output.
+  match, and is built once per pin. -Dev builds Kagen Dev and packs it into Kagen-Dev-<version>-setup.exe instead. Writes the setup program's path as its only output.
 #>
 param(
     [string] $ReleaseDir = "",
-    [string] $ToolsDir = ""
+    [string] $ToolsDir = "",
+    [switch] $Dev
 )
 
 $ErrorActionPreference = "Stop"
@@ -22,9 +23,25 @@ if (-not $ReleaseDir) {
     }
     $ReleaseDir = Join-Path $metadata.target_directory "release"
 }
-if (-not (Test-Path -LiteralPath (Join-Path $ReleaseDir "Kagen.exe") -PathType Leaf)) {
-    throw "Kagen.exe is not in ${ReleaseDir}: build it first."
+$appName = if ($Dev) { "Kagen Dev" } else { "Kagen" }
+if ($Dev) {
+    $previousChannel = $env:FUZEN_CHANNEL
+    $env:FUZEN_CHANNEL = "dev"
+    Push-Location $workspace
+    try {
+        & npm.cmd run tauri build -- --no-bundle --config src-tauri/tauri.dev.conf.json | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "Couldn't build Kagen Dev ($LASTEXITCODE)." }
+    } finally {
+        Pop-Location
+        $env:FUZEN_CHANNEL = $previousChannel
+    }
 }
+$program = Join-Path $ReleaseDir "$appName.exe"
+if (-not (Test-Path -LiteralPath $program -PathType Leaf)) {
+    throw "$appName.exe is not in ${ReleaseDir}: build it first."
+}
+$productName = (Get-Item -LiteralPath $program).VersionInfo.ProductName
+if ($productName -ne $appName) { throw "Refusing to pack: $program is '$productName', not '$appName'." }
 
 $pin = Select-String -LiteralPath (Join-Path $workspace "src-tauri\Cargo.toml") -Pattern '^fuzen-launch = .*\b(rev|tag) = "([^"]+)"'
 if (-not $pin) { throw "Cargo.toml does not pin fuzen-launch to a Fuzen-Kit commit or tag." }
@@ -39,7 +56,9 @@ if (-not (Test-Path -LiteralPath (Join-Path $tools "bin\fuzen-setup.exe") -PathT
 $version = (Get-Content -LiteralPath (Join-Path $workspace "package.json") -Raw | ConvertFrom-Json).version
 $output = Join-Path $ReleaseDir "bundle\setup"
 New-Item -ItemType Directory -Force -Path $output | Out-Null
-$setup = Join-Path $output "Kagen-$version-setup.exe"
-& (Join-Path $tools "bin\fuzen-pack.exe") --manifest (Join-Path $root "installer.json") --version $version --files-from $ReleaseDir --out $setup | Out-Host
+$setup = Join-Path $output "$($appName.Replace(' ', '-'))-$version-setup.exe"
+$packArguments = @("--manifest", (Join-Path $root "installer.json"), "--version", $version, "--files-from", $ReleaseDir, "--out", $setup)
+if ($Dev) { $packArguments += "--dev" }
+& (Join-Path $tools "bin\fuzen-pack.exe") @packArguments | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "Couldn't pack the setup program ($LASTEXITCODE)." }
 $setup

@@ -20,7 +20,16 @@ const NOTIFIED_LEDGER_FILE: &str = "kagen-reminder-notified.json";
 #[cfg(target_os = "windows")]
 const WINDOWS_TASK_NAME: &str = r"\Kagen\SubscriptionReminders";
 #[cfg(target_os = "windows")]
-const WINDOWS_AUMID: &str = "com.fuzen.kagen";
+const WINDOWS_AUMID: &str = crate::data_location::APP_IDENTIFIER;
+#[cfg(target_os = "windows")]
+const TOAST_ICON: &[u8] = if crate::IS_DEV_BUILD {
+    include_bytes!("../icons/dev/128x128.png")
+} else {
+    include_bytes!("../icons/128x128.png")
+};
+/// Kagen Dev never starts on its own, so it never registers the background check.
+#[cfg(target_os = "windows")]
+const DEV_REMINDER_DETAIL: &str = "Kagen Dev only sends reminders while it is open. The daily app keeps its own background check.";
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -269,7 +278,7 @@ fn ensure_windows_aumid(data_dir: &Path) {
     let _ = fs::create_dir_all(data_dir);
     let icon_path = data_dir.join("kagen-toast-icon.png");
     if !icon_path.exists() {
-        let _ = fs::write(&icon_path, include_bytes!("../icons/128x128.png"));
+        let _ = fs::write(&icon_path, TOAST_ICON);
     }
 
     let key = format!(r"HKCU\Software\Classes\AppUserModelId\{WINDOWS_AUMID}");
@@ -282,7 +291,7 @@ fn ensure_windows_aumid(data_dir: &Path) {
             "/t",
             "REG_SZ",
             "/d",
-            "Kagen",
+            crate::APP_NAME,
             "/f",
         ])
         .creation_flags(CREATE_NO_WINDOW)
@@ -317,6 +326,10 @@ fn is_windows_task_registered() -> bool {
     use std::os::windows::process::CommandExt;
     use std::process::Command;
 
+    if crate::IS_DEV_BUILD {
+        return false;
+    }
+
     Command::new("schtasks.exe")
         .args(["/Query", "/TN", WINDOWS_TASK_NAME])
         .creation_flags(CREATE_NO_WINDOW)
@@ -330,6 +343,9 @@ fn sync_windows_task(enabled: bool, active_count: usize) -> Result<bool, String>
     use std::os::windows::process::CommandExt;
     use std::process::Command;
 
+    if crate::IS_DEV_BUILD {
+        return Ok(false);
+    }
     if !enabled || active_count == 0 {
         let _ = Command::new("schtasks.exe")
             .args(["/Delete", "/TN", WINDOWS_TASK_NAME, "/F"])
@@ -555,6 +571,8 @@ pub fn sync_reminder_notifications(
             "Background Windows notifications are turned off on this PC.".to_string()
         } else if active_count == 0 {
             "No active cancel reminders — background check is idle.".to_string()
+        } else if crate::IS_DEV_BUILD {
+            DEV_REMINDER_DETAIL.to_string()
         } else if task_registered {
             "Registered in Windows Task Scheduler (daily 09:00 and at sign-in).".to_string()
         } else {
@@ -612,6 +630,8 @@ pub fn get_reminder_notification_status(
             "Background Windows notifications are turned off on this PC.".to_string()
         } else if active_count == 0 {
             "No active cancel reminders — background check is idle.".to_string()
+        } else if crate::IS_DEV_BUILD {
+            DEV_REMINDER_DETAIL.to_string()
         } else if task_registered {
             "Registered in Windows Task Scheduler (daily 09:00 and at sign-in).".to_string()
         } else {

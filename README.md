@@ -67,13 +67,16 @@ Requires [Rust](https://rustup.rs/), [Node.js](https://nodejs.org/), and for And
 
 ```bash
 npm install
-npm run tauri dev
+npm run tauri dev -- --config src-tauri/tauri.dev.conf.json
 ```
 
 Useful scripts from the repo root :
 
 - `Scripts\Check.cmd` – run Rust formatting, Clippy, workspace tests, TypeScript, ESLint and Vitest checks
 - `Scripts\Kagen - Build-Portable.cmd` – build and update the portable Windows app at `D:\Apps\Fuzen\Kagen\Kagen.exe`
+- `Scripts\Kagen Dev - Build-Portable.cmd` – build **Kagen Dev**, a separate Windows app with its own name, icon, data and Drive file, and open it
+- `Scripts\Kagen Dev - Build-Installer.cmd` – build and pack the setup program of **Kagen Dev**
+- `Scripts\Kagen Dev - Copy-Real-Data.cmd` – copy the daily app's budget into **Kagen Dev**, without the Google sign-in
 - `Scripts\Build-Android.cmd` – build, align, sign and verify the ARM64 Android release APK (pass `-Install` to install over USB)
 - `Scripts\Dev-Android.cmd` – build **Kagen Dev** and install it over USB as a separate app with its own data and Drive file (pass `-Live` for live reload)
 

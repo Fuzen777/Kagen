@@ -7,7 +7,11 @@ use crate::store::StoreState;
 use std::path::{Path, PathBuf};
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub const APP_IDENTIFIER: &str = "com.fuzen.kagen";
+pub const APP_IDENTIFIER: &str = if crate::IS_DEV_BUILD {
+    "com.fuzen.kagen.dev"
+} else {
+    "com.fuzen.kagen"
+};
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub const KAGEN_DATA_FILE: &str = "kagen-data.json";
 
@@ -21,6 +25,7 @@ pub struct DataLocationInfo {
     pub can_use_local_data: bool,
 }
 
+/// Every Kagen Dev on the PC, portable or installed, keeps its data here, apart from the daily app's.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn real_roaming_app_data_dir() -> PathBuf {
     fuzen_launch::roaming_app_data_dir()
@@ -121,7 +126,7 @@ pub fn resolve_desktop_location() -> Option<fuzen_launch::ResolvedLocation> {
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn resolve_headless_data_dir() -> Option<PathBuf> {
-    if cfg!(debug_assertions) {
+    if crate::IS_DEV_BUILD {
         return Some(real_roaming_app_data_dir());
     }
     resolve_desktop_location()
@@ -131,7 +136,7 @@ pub fn resolve_headless_data_dir() -> Option<PathBuf> {
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn configure_portable_if_marked(context: &mut tauri::Context) {
-    if cfg!(debug_assertions) {
+    if crate::IS_DEV_BUILD {
         return;
     }
     let Some(resolved) = resolve_desktop_location() else {
@@ -148,7 +153,7 @@ pub fn configure_portable_if_marked(context: &mut tauri::Context) {
 pub fn get_data_location_info() -> Option<DataLocationInfo> {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
-        if cfg!(debug_assertions) {
+        if crate::IS_DEV_BUILD {
             let data_dir = real_roaming_app_data_dir();
             let other_dir = std::env::current_exe()
                 .ok()
@@ -214,8 +219,8 @@ pub fn move_data_location(
     {
         use std::sync::atomic::Ordering;
 
-        if cfg!(debug_assertions) {
-            return Err("Moving data beside the app is disabled in development builds.".to_owned());
+        if crate::IS_DEV_BUILD {
+            return Err("Moving data beside the app is disabled in Kagen Dev.".to_owned());
         }
         if store.sync_in_flight_flag().load(Ordering::SeqCst) {
             return Err(

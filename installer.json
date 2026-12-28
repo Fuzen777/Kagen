@@ -11,5 +11,7 @@
   "hooks": { "preUninstall": [["--before-uninstall"]] },
   "icon": "kagen/src-tauri/icons/icon.ico",
   "image": "kagen/src-tauri/icons/128x128@2x.png",
+  "devIcon": "kagen/src-tauri/icons/dev/icon.ico",
+  "devImage": "kagen/src-tauri/icons/dev/128x128@2x.png",
   "files": [{ "from": "Kagen.exe", "to": "Kagen.exe" }]
 }

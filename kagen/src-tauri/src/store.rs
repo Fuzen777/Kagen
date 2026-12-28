@@ -40,12 +40,17 @@ use uuid::Uuid;
 const DATA_FILE_NAME: &str = "kagen-data.json";
 const SYNC_META_FILE_NAME: &str = "kagen-sync-meta.json";
 const BACKUP_FILE_NAME: &str = "kagen-data.backup.json";
-const DRIVE_FILE_NAME: &str = if crate::oauth::IS_ANDROID_DEV_BUILD {
-    // Kagen Dev never reads or writes the daily app's budget on Google Drive.
-    "kagen-dev-data.json"
-} else {
-    "kagen-data.json"
-};
+const DRIVE_FILE_NAME: &str = drive_file_name(crate::IS_DEV_BUILD);
+
+/// Kagen Dev never reads or writes the daily app's budget on Google Drive.
+const fn drive_file_name(is_dev_build: bool) -> &'static str {
+    if is_dev_build {
+        "kagen-dev-data.json"
+    } else {
+        "kagen-data.json"
+    }
+}
+
 const DRIVE_API: &str = "https://www.googleapis.com/drive/v3";
 const DRIVE_UPLOAD: &str = "https://www.googleapis.com/upload/drive/v3";
 
@@ -1312,8 +1317,10 @@ mod tests {
     }
 
     #[test]
-    fn desktop_builds_sync_the_real_drive_file() {
-        assert_eq!(DRIVE_FILE_NAME, "kagen-data.json");
+    fn only_the_daily_app_syncs_the_real_drive_file() {
+        assert_eq!(drive_file_name(false), "kagen-data.json");
+        assert_eq!(drive_file_name(true), "kagen-dev-data.json");
+        assert_eq!(DRIVE_FILE_NAME, drive_file_name(crate::IS_DEV_BUILD));
     }
 
     #[test]

@@ -26,6 +26,7 @@ import {
   Settings as SettingsIcon,
 } from "lucide-react";
 import { isTauriRuntime, kagenAdapter } from "./adapter.ts";
+import { appIdentity } from "./identity.ts";
 import { describeSignInFailure } from "./oauthCallbacks.ts";
 import { deriveDriveSyncState, describeDriveSyncState } from "./syncState.ts";
 import { setActiveMoneyFormat, todayIso } from "./format.ts";
@@ -1338,6 +1339,7 @@ function KagenAppInner() {
     { id: "insights", label: "Insights", icon: LineChart },
   ];
 
+  const identity = appIdentity(runtime?.is_dev_build);
   const isDesktop = runtime?.platform === "desktop";
   const isAndroid = runtime?.platform === "android";
   const offersAndroidUpdates = isAndroid && !runtime?.is_dev_build;
@@ -1501,7 +1503,8 @@ function KagenAppInner() {
   }, [androidUpdateState.result?.downloadUrl, notify]);
 
   const aboutUpdaterProps = useMemo<AboutUpdaterProps | undefined>(() => {
-    if (!isDesktop || !updater.snapshot) return undefined;
+    // A Dev copy never updates itself, so it shows no update controls.
+    if (!isDesktop || runtime?.is_dev_build || !updater.snapshot) return undefined;
     return {
       snapshot: updater.snapshot,
       idleActivityDetail: "Google Drive sync",
@@ -1516,7 +1519,7 @@ function KagenAppInner() {
       onRepairInstallation: () => updater.repairInstallation(),
       onChangeMode: (mode) => void updater.setMode(mode),
     };
-  }, [isDesktop, updater]);
+  }, [isDesktop, runtime?.is_dev_build, updater]);
 
   const handleMoveData = useCallback(async (toLocal: boolean) => {
     setDataMoveError(null);
@@ -2087,7 +2090,7 @@ function KagenAppInner() {
       {!effectiveSidebarCollapsed && (
         <div className="flex min-w-0 items-baseline gap-2">
           <span className="truncate text-[15px] font-semibold tracking-tight text-[var(--kg-text-1)]">
-            Kagen
+            {identity.name}
           </span>
           <span className="shrink-0 text-xs text-[var(--kg-text-3)]" lang="ja">
             加減
@@ -2123,7 +2126,7 @@ function KagenAppInner() {
         {isDesktop ? (
           <TitleBar height={44} windowControls={false} left={brandBarContent} />
         ) : (
-          <div className="flex h-11 shrink-0 items-center">{brandBarContent}</div>
+          <div className="fui-dev-stripes flex h-11 shrink-0 items-center">{brandBarContent}</div>
         )}
 
         <div className="shrink-0 px-2 pb-2.5">
@@ -2242,7 +2245,7 @@ function KagenAppInner() {
               <div className="flex h-full min-w-0 items-center">
                 <div className="flex shrink-0 items-baseline gap-1.5 pl-3 pr-1 md:hidden">
                   <span className="text-sm font-semibold tracking-tight text-[var(--kg-text-1)]">
-                    Kagen
+                    {identity.name}
                   </span>
                   <span className="text-[11px] text-[var(--kg-text-3)]" lang="ja">
                     加減
@@ -2281,10 +2284,10 @@ function KagenAppInner() {
         {/* Mobile Compact Header */}
         {!isDesktop && (
           <>
-            <header className="kg-safe-top flex shrink-0 items-center justify-between border-b border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 pb-2.5 md:hidden">
+            <header className="fui-dev-stripes kg-safe-top flex shrink-0 items-center justify-between border-b border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 pb-2.5 md:hidden">
               <div className="flex items-center gap-2">
-                <img src="/icon.svg" alt="" className="h-6 w-6 rounded-md" />
-                <span className="text-sm font-semibold">Kagen</span>
+                <img src={identity.icon} alt="" className="h-6 w-6 rounded-md" />
+                <span className="text-sm font-semibold">{identity.name}</span>
               </div>
               <div className="flex items-center gap-1">
                 {isAndroid &&
@@ -2754,8 +2757,8 @@ function KagenAppInner() {
         <WhatsNewModal
           open
           mode="offer"
-          appName="Kagen"
-          appIcon={<img src="/icon.svg" alt="" className="h-10 w-10 rounded-lg" />}
+          appName={identity.name}
+          appIcon={<img src={identity.icon} alt="" className="h-10 w-10 rounded-lg" />}
           repoUrl={KAGEN_REPO_URL}
           currentVersion={runtime?.core_version ?? "0.0.0"}
           releases={updater.offerReleases}
@@ -2792,8 +2795,8 @@ function KagenAppInner() {
         <WhatsNewModal
           open
           mode={whatsNewModalMode}
-          appName="Kagen"
-          appIcon={<img src="/icon.svg" alt="" className="h-10 w-10 rounded-lg" />}
+          appName={identity.name}
+          appIcon={<img src={identity.icon} alt="" className="h-10 w-10 rounded-lg" />}
           repoUrl={KAGEN_REPO_URL}
           currentVersion={runtime?.core_version ?? "0.0.0"}
           previousVersion={whatsNewModalMode === "post-update" ? postUpdatePreviousVersion : null}

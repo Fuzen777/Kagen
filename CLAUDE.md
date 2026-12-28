@@ -13,8 +13,9 @@ A paycheck-to-paycheck budgeting app for everyday month-to-month living, built w
 1. **Money math uses integer minor units (`i64`)** inside `kagen-core` — never floating point for totals or balances.
 2. **Dates are local `YYYY-MM-DD` strings** with clamped month-end arithmetic (`Jan 31 + 1m → Feb 28/29`).
 3. **History stays immutable by default**: recurring edits prompt **This Period Only** (override), **From This Period Onward** (Edit Forward: ends old rule the day before the period and inserts a linked successor rule sharing `series_id`), or **All Periods (Details Only)**.
-4. **Drive isolation**: Kagen reads and writes only `kagen-data.json` in `appDataFolder` and never touches legacy `budget-data.json`. Android debug builds (**Kagen Dev**) use `kagen-dev-data.json` instead, so a dev build never touches the real budget.
-5. **No native `title=` attributes** (ESLint enforced); always use `data-tooltip` with the `@fuzen/ui` tooltip host.
+4. **Drive isolation**: Kagen reads and writes only `kagen-data.json` in `appDataFolder` and never touches legacy `budget-data.json`. **Kagen Dev** uses `kagen-dev-data.json` instead, so a dev build never touches the real budget.
+5. **Kagen Dev is a separate app** (`com.fuzen.kagen.dev`), on Windows and Android. Every debug build is Dev, and so is an optimized one compiled with `FUZEN_CHANNEL=dev`. Ask `IS_DEV_BUILD`, never `debug_assertions`, before touching data, Drive, the scheduled reminder check or updates. All Dev copies on a PC share `%APPDATA%\com.fuzen.kagen.dev`, and Dev never updates itself or starts on its own.
+6. **No native `title=` attributes** (ESLint enforced); always use `data-tooltip` with the `@fuzen/ui` tooltip host.
 
 ## Commands (inside `kagen/`)
 
@@ -22,7 +23,7 @@ A paycheck-to-paycheck budgeting app for everyday month-to-month living, built w
 cargo test --workspace
 npm run check
 npm run build
-npm run tauri dev
+npm run tauri dev -- --config src-tauri/tauri.dev.conf.json
 npx tauri android build --apk --debug --target aarch64
 ```
 
@@ -32,6 +33,8 @@ npx tauri android build --apk --debug --target aarch64
 - Normal dev commits bump the patch version in `kagen/package.json`, `kagen/package-lock.json`, `kagen/Cargo.toml`, and `kagen/Cargo.lock` without editing `CHANGELOG.md` or tagging.
 - `Scripts\Check.cmd` runs `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run check`, and prunes old workspace build artifacts.
 - `Scripts\Kagen - Build-Portable.cmd` builds the release Windows app and updates/launches `D:\Apps\Fuzen\Kagen\Kagen.exe` via `..\Publish-Portable.ps1`.
+- `Scripts\Kagen Dev - Build-Portable.cmd` builds the optimized Dev version into `D:\Apps\Fuzen\Kagen Dev\` and opens it, leaving the daily app alone. `Scripts\Kagen Dev - Build-Installer.cmd` packs it into its own setup program, and `Scripts\Kagen Dev - Copy-Real-Data.cmd` copies the daily budget (never the sign-in) into it.
+- `Scripts\Dev.cmd` runs Kagen Dev with live reload. After changing the app icon, redraw Dev's with Fuzen-Kit's `scripts/dev-icon.mjs` (see its README) into `kagen/src-tauri/icons/dev/` and `kagen/public/icon-dev.svg`.
 - `Scripts\Build-Android.cmd` builds, zipaligns, signs, and verifies the ARM64 Android release APK into `D:\Apps\Fuzen\Kagen\` using `%USERPROFILE%\.android\kagen-release.jks` and `%USERPROFILE%\.android\kagen-release.env` (kept strictly outside git; pass `-Install` to install via `adb`).
 - `Scripts\Dev-Android.cmd` builds **Kagen Dev** (`com.fuzen.kagen.dev`, debug) and installs it over USB beside the daily app, which it never touches. `-Live` runs it with live reload through the USB cable; `-Device <serial>` picks a phone.
 
@@ -48,5 +51,5 @@ npx tauri android build --apk --debug --target aarch64
 - Before committing, check all staged files (code, docs, `.tasks/`, and attachments) for secrets and identifying information (local user paths such as `C:\Users\<name>\...`, emails, real names, private URLs) and replace with repo-relative paths or placeholders; if identifying info is inside a `.tasks/` file, update it through Koma or leave that `.tasks/` file unstaged and tell the user rather than editing `.tasks/` by hand.
 - Use your model name when commenting (Claude, Gemini, Deepseek…) instead of your harness name when commenting.
 - Tasks with paths like C:\Users\Fuzen\ with no actual identifying information are fine to commit.
-- Run Build-Portable after a koma-work session.
+- After a koma-work session, build and open the app's **Dev version** (`Publish-Portable.ps1 -Dev`, or the app's own `<App> Dev - Build-Portable.cmd`). The daily app is only rebuilt when I ask for it, or on a release. An app with no Dev version yet still gets Build-Portable.
 <!-- koma:end -->
