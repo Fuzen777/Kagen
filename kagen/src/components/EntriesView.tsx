@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { useContextMenu } from "@fuzen/ui/react";
 import {
   AlertTriangle,
   ArrowUpDown,
@@ -40,6 +39,7 @@ import {
 } from "../entryFilterHelpers.ts";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 import { isCheckingInflow, isSavingsKind } from "../savingsHelpers.ts";
+import { useTouchContextMenu } from "../touchContextMenu.ts";
 import { BalanceCurve } from "./BalanceCurve.tsx";
 import { EntriesHistoryPanel } from "./EntriesHistoryPanel.tsx";
 import { RecurringRulesPanel } from "./RecurringRulesPanel.tsx";
@@ -104,7 +104,7 @@ export function EntriesView({
   onEditOccurrence,
   menuHandlers,
 }: Props) {
-  const { openContextMenu } = useContextMenu();
+  const { getTriggerProps } = useTouchContextMenu();
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<EntryTypeFilter>("all");
   const [scheduleFilter, setScheduleFilter] = useState<EntryScheduleFilter>("all");
@@ -184,9 +184,11 @@ export function EntriesView({
     const rowButton = (
       <button
         type="button"
-        onClick={() => onEditOccurrence(e)}
-        onContextMenu={(ev) => openContextMenu(ev, buildEntryContextMenu(e, menuHandlers))}
-        className={`kg-focus flex min-h-12 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-left text-xs transition hover:bg-[var(--kg-control)] ${
+        {...getTriggerProps({
+          onTap: () => onEditOccurrence(e),
+          getItems: () => buildEntryContextMenu(e, menuHandlers),
+        })}
+        className={`kg-focus kg-long-press-target flex min-h-12 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-left text-xs transition hover:bg-[var(--kg-control)] ${
           isFlagged
             ? "rounded-lg sm:rounded-r-none"
             : "w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] hover:border-[var(--kg-accent)]"

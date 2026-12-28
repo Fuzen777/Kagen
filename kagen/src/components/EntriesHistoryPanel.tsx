@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useContextMenu } from "@fuzen/ui/react";
+import { useTouchContextMenu } from "../touchContextMenu.ts";
 import { Bell, ChevronRight, History, Search } from "lucide-react";
 import { filterHistoryPeriods } from "../entriesModeHelpers.ts";
 import type {
@@ -35,7 +35,7 @@ export function EntriesHistoryPanel({
   onEditOccurrence,
   menuHandlers,
 }: Props) {
-  const { openContextMenu } = useContextMenu();
+  const { getTriggerProps } = useTouchContextMenu();
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<EntryTypeFilter>("all");
   const [scheduleFilter, setScheduleFilter] = useState<EntryScheduleFilter>("all");
@@ -298,14 +298,11 @@ export function EntriesHistoryPanel({
                         <button
                           key={`${e.entryId}-${e.periodId}-${e.date}`}
                           type="button"
-                          onClick={() => onEditOccurrence(e)}
-                          onContextMenu={(ev) =>
-                            openContextMenu(
-                              ev,
-                              buildEntryContextMenu(e, menuHandlers),
-                            )
-                          }
-                          className={`kg-focus flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs transition hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)] ${
+                          {...getTriggerProps({
+                            onTap: () => onEditOccurrence(e),
+                            getItems: () => buildEntryContextMenu(e, menuHandlers),
+                          })}
+                          className={`kg-focus kg-long-press-target flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs transition hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)] ${
                             e.skipped || e.paused ? "opacity-65" : ""
                           }`}
                         >

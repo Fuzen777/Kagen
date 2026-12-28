@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useContextMenu } from "@fuzen/ui/react";
+import { useTouchContextMenu } from "../touchContextMenu.ts";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -79,7 +79,7 @@ export function OverviewView({
   onEditReminderEntry,
   menuHandlers,
 }: Props) {
-  const { openContextMenu } = useContextMenu();
+  const { getTriggerProps } = useTouchContextMenu();
   const [radarSeg, setRadarSeg] = useState<RadarSegment>("upcoming");
   const [editingStart, setEditingStart] = useState(false);
   const [editingHeroStart, setEditingHeroStart] = useState(false);
@@ -168,9 +168,11 @@ export function OverviewView({
       <li key={`${item.entryId}-${item.date}`}>
         <button
           type="button"
-          onClick={() => onEditOccurrence(item)}
-          onContextMenu={(ev) => openContextMenu(ev, buildEntryContextMenu(item, menuHandlers))}
-          className="kg-focus flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
+          {...getTriggerProps({
+            onTap: () => onEditOccurrence(item),
+            getItems: () => buildEntryContextMenu(item, menuHandlers),
+          })}
+          className="kg-focus kg-long-press-target flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
         >
           <div className="flex min-w-0 items-center gap-2.5">
             <CategoryIcon
@@ -746,14 +748,11 @@ export function OverviewView({
                               <button
                                 key={`${occ.entryId}-${occ.periodId}-${occ.date}`}
                                 type="button"
-                                onClick={() => onEditOccurrence(occ)}
-                                onContextMenu={(ev) =>
-                                  openContextMenu(
-                                    ev,
-                                    buildEntryContextMenu(occ, menuHandlers),
-                                  )
-                                }
-                                className="kg-focus flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-[var(--kg-border)] bg-[var(--kg-page)] px-2.5 py-1.5 text-left text-xs hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
+                                {...getTriggerProps({
+                                  onTap: () => onEditOccurrence(occ),
+                                  getItems: () => buildEntryContextMenu(occ, menuHandlers),
+                                })}
+                                className="kg-focus kg-long-press-target flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-[var(--kg-border)] bg-[var(--kg-page)] px-2.5 py-1.5 text-left text-xs hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
                               >
                                 <div className="min-w-0">
                                   <div className="flex min-w-0 items-center gap-1.5">
@@ -834,14 +833,11 @@ export function OverviewView({
                                     <button
                                       key={`${occ.entryId}-${occ.periodId}-${occ.date}`}
                                       type="button"
-                                      onClick={() => onEditOccurrence(occ)}
-                                      onContextMenu={(ev) =>
-                                        openContextMenu(
-                                          ev,
-                                          buildEntryContextMenu(occ, menuHandlers),
-                                        )
-                                      }
-                                      className="kg-focus flex min-h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-[11px] hover:bg-[var(--kg-control)]"
+                                      {...getTriggerProps({
+                                        onTap: () => onEditOccurrence(occ),
+                                        getItems: () => buildEntryContextMenu(occ, menuHandlers),
+                                      })}
+                                      className="kg-focus kg-long-press-target flex min-h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-[11px] hover:bg-[var(--kg-control)]"
                                     >
                                       <div className="flex min-w-0 items-center gap-1.5">
                                         <span className="shrink-0 tabular-nums text-[var(--kg-text-3)]">
@@ -1124,11 +1120,11 @@ export function OverviewView({
                       <li key={`${item.entryId}-${item.periodId}-${item.date}`}>
                         <button
                           type="button"
-                          onClick={() => onEditOccurrence(item)}
-                          onContextMenu={(ev) =>
-                            openContextMenu(ev, buildEntryContextMenu(item, menuHandlers))
-                          }
-                          className="kg-focus flex min-h-10 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
+                          {...getTriggerProps({
+                            onTap: () => onEditOccurrence(item),
+                            getItems: () => buildEntryContextMenu(item, menuHandlers),
+                          })}
+                          className="kg-focus kg-long-press-target flex min-h-10 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
                             <CategoryIcon
@@ -1267,14 +1263,11 @@ export function OverviewView({
                             <li key={`${item.entryId}-${item.periodId}-${item.date}`}>
                               <button
                                 type="button"
-                                onClick={() => onEditOccurrence(item)}
-                                onContextMenu={(ev) =>
-                                  openContextMenu(
-                                    ev,
-                                    buildEntryContextMenu(item, menuHandlers),
-                                  )
-                                }
-                                className="kg-focus flex min-h-10 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
+                                {...getTriggerProps({
+                                  onTap: () => onEditOccurrence(item),
+                                  getItems: () => buildEntryContextMenu(item, menuHandlers),
+                                })}
+                                className="kg-focus kg-long-press-target flex min-h-10 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)]"
                               >
                                 <div className="flex min-w-0 items-center gap-2.5">
                                   <CategoryIcon

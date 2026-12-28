@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "id": "android-touch-long-press-context-menu",
+  "title": "Android Touch Long-Press Context Menu",
+  "sections": {
+    "main": [
+      {
+        "header": "Core Flow",
+        "items": [
+          {
+            "id": "m-1",
+            "text": "Long-press (~450 ms) an entry row in Entries, Overview (Radar / Category Breakdown / Income / Commitments), and Savings.",
+            "expected": "Subtle press highlight appears during hold, a brief haptic tick fires when the custom context menu opens, no text is selected, and lifting your finger keeps the menu open without opening Edit Entry."
+          },
+          {
+            "id": "m-2",
+            "text": "Tap an action inside the opened menu (e.g., Skip This Period or Duplicate & Edit) and tap outside the menu to dismiss.",
+            "expected": "Menu actions execute cleanly and outside taps close the menu."
+          }
+        ]
+      }
+    ],
+    "sub": [
+      {
+        "header": "Edge Cases",
+        "items": [
+          {
+            "id": "s-1",
+            "text": "Scroll vertically starting with your finger on an entry row, and quick-tap a row normally.",
+            "expected": "Scrolling cancels the long-press cleanly without popping a menu; quick tap opens Edit Entry immediately."
+          },
+          {
+            "id": "s-2",
+            "text": "Verify text inputs inside Edit Entry still allow normal text selection and copy/paste.",
+            "expected": "Inputs remain selectable while buttons and entry rows never trigger accidental text selection."
+          }
+        ]
+      }
+    ]
+  },
+  "steps": "",
+  "expected": "",
+  "tasks": [
+    "KAGE-067"
+  ],
+  "runs": [
+    {
+      "id": "ab15aab4-7a79-497c-a8a0-16986dc41482",
+      "result": "partial",
+      "evidence": "Automated Scripts\\Check.cmd (14 kagen_lib + 55 kagen_core Rust tests, tsc -b, eslint --max-warnings 0, 26 Vitest files / 118 tests including touchContextMenu.test.ts) and Scripts\\Build-Android.cmd (signed Kagen-0.3.25-arm64.apk verified) passed cleanly; on-device Android touch verification awaiting Review.",
+      "author": "Gemini",
+      "author_type": "agent",
+      "ran_at": "2026-12-28T03:09:30Z"
+    }
+  ],
+  "created_at": "2026-12-28T03:09:30Z",
+  "updated_at": "2026-12-28T03:09:30Z"
+}

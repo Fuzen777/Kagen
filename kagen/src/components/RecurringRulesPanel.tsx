@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useContextMenu } from "@fuzen/ui/react";
+import { useTouchContextMenu } from "../touchContextMenu.ts";
 import { Bell, PauseCircle, PlayCircle, Plus, Repeat, Search } from "lucide-react";
 import {
   filterRecurringRules,
@@ -32,7 +32,7 @@ export function RecurringRulesPanel({
   onResumeRule,
   menuHandlers,
 }: Props) {
-  const { openContextMenu } = useContextMenu();
+  const { getTriggerProps } = useTouchContextMenu();
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [ruleFilter, setRuleFilter] = useState<RecurringRuleFilter>("all");
@@ -178,14 +178,11 @@ export function RecurringRulesPanel({
             const rowContent = (
               <button
                 type="button"
-                onClick={() => onEditOccurrence(rule.anchorOccurrence)}
-                onContextMenu={(ev) =>
-                  openContextMenu(
-                    ev,
-                    buildEntryContextMenu(rule.anchorOccurrence, menuHandlers),
-                  )
-                }
-                className={`kg-focus flex min-h-12 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-left text-xs transition hover:bg-[var(--kg-control)] ${
+                {...getTriggerProps({
+                  onTap: () => onEditOccurrence(rule.anchorOccurrence),
+                  getItems: () => buildEntryContextMenu(rule.anchorOccurrence, menuHandlers),
+                })}
+                className={`kg-focus kg-long-press-target flex min-h-12 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-left text-xs transition hover:bg-[var(--kg-control)] ${
                   rule.paused && !rule.ended
                     ? "rounded-lg sm:rounded-r-none"
                     : "w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] hover:border-[var(--kg-accent)]"

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useContextMenu } from "@fuzen/ui/react";
+import { useTouchContextMenu } from "../touchContextMenu.ts";
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -40,7 +40,7 @@ export function SavingsView({
   onOpenAddEntry,
   menuHandlers,
 }: Props) {
-  const { openContextMenu } = useContextMenu();
+  const { getTriggerProps } = useTouchContextMenu();
   const [filter, setFilter] = useState<HistoryFilter>("all");
 
   const filteredHistory = useMemo(() => {
@@ -394,11 +394,11 @@ export function SavingsView({
               const rowButton = (
                 <button
                   type="button"
-                  onClick={() => onEditOccurrence(occ)}
-                  onContextMenu={(ev) =>
-                    openContextMenu(ev, buildEntryContextMenu(occ, menuHandlers))
-                  }
-                  className={`kg-focus flex min-h-12 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-left text-xs transition hover:bg-[var(--kg-control)] ${
+                  {...getTriggerProps({
+                    onTap: () => onEditOccurrence(occ),
+                    getItems: () => buildEntryContextMenu(occ, menuHandlers),
+                  })}
+                  className={`kg-focus kg-long-press-target flex min-h-12 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-left text-xs transition hover:bg-[var(--kg-control)] ${
                     isFlagged
                       ? "rounded-lg sm:rounded-r-none"
                       : "w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] hover:border-[var(--kg-accent)]"

@@ -187,3 +187,29 @@ input[type="number"] {
   padding-top: env(safe-area-inset-top);
   padding-right: max(0.5rem, env(safe-area-inset-right));
 }
+
+/* Prevent accidental text selection and OS callout menus on touch buttons/rows */
+button,
+[role="button"],
+[role="tab"],
+[role="menuitem"] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.kg-long-press-target[data-long-pressing="true"] {
+  background-color: var(--kg-control-hover);
+  border-color: var(--kg-accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kg-long-press-target {
+    transition:
+      background-color 120ms ease-out,
+      border-color 120ms ease-out,
+      transform 120ms ease-out;
+  }
+  .kg-long-press-target[data-long-pressing="true"] {
+    transform: scale(0.99);
+  }
+}
