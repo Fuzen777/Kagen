@@ -26,6 +26,7 @@ import {
   Settings as SettingsIcon,
 } from "lucide-react";
 import { isTauriRuntime, kagenAdapter } from "./adapter.ts";
+import { describeSignInFailure } from "./oauthCallbacks.ts";
 import { deriveDriveSyncState, describeDriveSyncState } from "./syncState.ts";
 import { setActiveMoneyFormat, todayIso } from "./format.ts";
 import { setActiveCategoryTheme } from "./icons.tsx";
@@ -746,6 +747,8 @@ function KagenAppInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const signInRef = useRef<() => Promise<void>>(async () => {});
+
   // Android deep-link OAuth subscription
   const platform = runtime?.platform;
   useEffect(() => {
@@ -765,11 +768,15 @@ function KagenAppInner() {
           });
           void runSync(true);
         } catch (err) {
+          const failure = describeSignInFailure(err);
           notify({
             tone: "error",
-            title: "Google Sign-In Failed",
-            message: String(err),
+            title: failure.title,
+            message: failure.message,
             ttlMs: null,
+            action: failure.interrupted
+              ? { label: "Try Again", onClick: () => signInRef.current() }
+              : undefined,
           });
         }
       })
@@ -981,6 +988,10 @@ function KagenAppInner() {
       setConnectingDrive(false);
     }
   }, [runtime, connectingDrive, notify, runSync]);
+
+  useEffect(() => {
+    signInRef.current = handleSignIn;
+  }, [handleSignIn]);
 
   const handleToggleSkip = useCallback(
     async (occ: OccurrenceView, skipped: boolean) => {

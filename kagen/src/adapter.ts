@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { WindowBackdrop, WindowBackdropSupport } from "./backdrop.ts";
+import { createOAuthLinkClaimer, subscribeToOAuthLinks } from "./oauthCallbacks.ts";
 import type {
   AndroidUpdateCheckResult,
   CancelReminder,
@@ -33,6 +34,11 @@ interface PreparedAndroidOAuth {
   auth_url: string;
   redirect_uri: string;
 }
+
+// Shared by every subscription, so subscribing again never replays a handled link.
+const claimOAuthLink = createOAuthLinkClaimer(
+  typeof localStorage === "undefined" ? undefined : localStorage,
+);
 
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -76,25 +82,8 @@ export const kagenAdapter = {
     return invoke<SpikeInfo>("clear_local_session");
   },
 
-  async subscribeOAuthCallbacks(onCallbackUrl: (url: string) => void): Promise<() => void> {
-    const seen = new Set<string>();
-    const dispatch = (urls: string[] | null | undefined) => {
-      if (!urls) return;
-      for (const url of urls) {
-        if (!url.includes("/oauth2redirect") || seen.has(url)) continue;
-        seen.add(url);
-        onCallbackUrl(url);
-      }
-    };
-
-    try {
-      const initialUrls = await getCurrent();
-      dispatch(initialUrls);
-    } catch {
-      // Desktop startup does not use deep-link intents.
-    }
-
-    return onOpenUrl((urls) => dispatch(urls));
+  subscribeOAuthCallbacks(onCallbackUrl: (url: string) => void): Promise<() => void> {
+    return subscribeToOAuthLinks({ getCurrent, onOpenUrl }, claimOAuthLink, onCallbackUrl);
   },
 
   loadData(): Promise<KagenData> {

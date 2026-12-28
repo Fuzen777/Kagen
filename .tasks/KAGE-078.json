@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "KAGE-078",
+  "aliases": [],
+  "title": "Stop Repeated Sign-In Failed Notifications After Google Sign-In on Android",
+  "description": "",
+  "type": "bug",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 29000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "3a125526-7105-49a7-83ee-18ff4d7b3bc0",
+      "author": "Claude Opus 5.6",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-28)\n\n> [!abstract] TL;DR\n> After a successful Google sign-in on Android, Kagen keeps retrying the same used sign-in link and shows a failure each time, until it is relaunched. Handle each link once, and show at most one clear message when a sign-in really fails.\n\n1. **Affected apps**: Not limited to Kagen Dev. A tester reported the same problem in the normal Android app, and the released versions contain the same code. Windows sign-in doesn't use this path.\n2. **Cause**: The \"Signed In\" notification restarts the part that listens for Google's return link. It finds the same link again, retries it and fails, and that failure notification restarts it again. Traced in the code, not reproduced on a phone.\n3. **Fix scope**: Fix it fully in Kagen now, without waiting for Fuzen-Kit. The shared notification code gets its own Fuzen-Kit task.\n4. **Kagen closed by Android during sign-in**: Show one \"Sign-In Interrupted\" message with a **Try Again** button that starts a new sign-in. Don't save the pending attempt on the phone.\n5. **Shared return link**: Kagen and Kagen Dev keep the same link, so Android may ask which app to open. The wrong app shows one message saying to return to the app where sign-in started.\n\n**Acceptance Criteria**\n\n- One successful sign-in gives one \"Signed In\" notification and no failure, without a relaunch.\n- Showing or dismissing any notification never retries a sign-in link.\n- A link that was already used is ignored silently.\n- A real failure (cancelled, connection lost) shows one notification that stays until dismissed, and a new sign-in can then succeed.\n- An automated test covers one link, one attempt, one notification.\n- A real sign-in on an Android phone passes.\n\n> [!note]- Technical Details\n> - **Current state**:\n>   - `kagen/src/App.tsx:749-785`: the subscription effect depends on `[platform, notify, runSync]`; `runSync` also depends on `notify`.\n>   - `kagen/src/components/Toast.tsx:34-45`: `notify` depends on the whole `fui` context value, so it changes with it.\n>   - `@fuzen/ui` `ToastProvider`: the context value is rebuilt whenever `snapshot.history` changes, and every store emit (including a dismissal) copies the history array.\n>   - `kagen/src/adapter.ts:79-98`: `seen` is recreated per subscription, and `getCurrent()` keeps returning the last deep link.\n>   - `kagen/src-tauri/src/oauth.rs:371-380`: the pending state is taken once and held in memory only, so a replay returns \"No pending Android sign-in session\".\n> - **Suggested approach**: make `notify` stable (depend on `fui.store`), and keep handled links outside the subscription so a resubscribe can't replay them.\n> - **Also affected by the unstable `notify`**: the history effect at `kagen/src/App.tsx:339-357` can loop the same way if loading history fails, and the backdrop effect at `:270-290` re-runs on every notification. A stable `notify` fixes both.\n> - **Interrupted or wrong app**: both reach the backend with no pending state and can't be told apart there, so one message may need to cover both cases, with **Try Again**.\n> - **Assumed, not discussed**: the notification helper in `Toast.tsx` needs to accept an action for the **Try Again** button.\n> - **Effort (`s`)**: a few front-end changes plus a test and a phone check; no data or Google Cloud changes.\n\n> [!tip] **Now:** Agent-ready (`effort: s`) — ready for autonomous implementation.",
+      "created_at": "2026-12-28T12:21:42Z",
+      "updated_at": "2026-12-28T12:21:42Z",
+      "reasoning_effort": "medium"
+    },
+    {
+      "id": "209f169d-fa13-4b80-9a76-e04064241405",
+      "author": "Claude Opus 5.6",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-28)\n\n> [!abstract] TL;DR\n> Kagen now handles each Google sign-in link once, so a successful sign-in no longer sets off repeated failure notifications. A real sign-in on an Android phone is still unverified.\n\n- **What changed**:\n  - Showing or dismissing a notification no longer restarts the sign-in listener. This also stops the All History view from looping if loading history fails.\n  - A link that was already used is ignored, even after a restart.\n  - An interrupted sign-in, or one that opens the wrong Kagen app, shows one \"Sign-In Interrupted\" message with **Try Again**.\n- **Decided autonomously**:\n  - One message covers both the interrupted and wrong-app cases, because Kagen can't tell them apart.\n  - The last handled link's random ID is remembered on the device. The sign-in code itself is never stored.\n  - Kagen starts listening before it checks for a waiting link, so one arriving in between isn't missed.\n\n> [!note]- Technical Details\n> - **Implementation**: new `kagen/src/oauthCallbacks.ts` (`createOAuthLinkClaimer`, `subscribeToOAuthLinks`, `describeSignInFailure`), used by `adapter.ts` and `App.tsx`. `notify` in `components/Toast.tsx` now depends on the notification store and accepts an `action`. Version 0.3.29.\n> - **Verification**: `cargo fmt`, Clippy with warnings as errors, 71 Rust tests, `tsc -b`, ESLint and 123 frontend tests pass. The new loop test fails (10 attempts) when handled links are forgotten on each restart.\n> - **Not covered by a test**: that `notify` stays the same between renders, because the project has no React rendering test setup.\n\n> [!info] **Now:** Checks pass — in Review, waiting on a real sign-in on an Android phone.",
+      "created_at": "2026-12-28T12:30:55Z",
+      "updated_at": "2026-12-28T12:30:55Z",
+      "reasoning_effort": "medium"
+    }
+  ],
+  "effort": "s",
+  "template": "bug",
+  "subproject": "mobile-app",
+  "review_since": "2026-12-28T12:30:55Z",
+  "changelog_entry": "**Google Sign-In on Android** - Signing in no longer triggers an endless stream of \"Sign-In Failed\" notifications, and an interrupted sign-in now offers Try Again.",
+  "created_at": "2026-12-28T07:00:39Z",
+  "updated_at": "2026-12-28T12:30:55Z",
+  "closed_at": null
+}

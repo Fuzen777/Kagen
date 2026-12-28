@@ -3,6 +3,7 @@ import {
   ToastProvider as FuiToastProvider,
   useToast as useFuiToast,
 } from "@fuzen/ui/react";
+import type { NotificationAction } from "@fuzen/ui";
 
 export type ToastTone = "info" | "success" | "warning" | "error";
 
@@ -12,6 +13,7 @@ export interface ToastOptions {
   message?: string;
   detail?: string;
   ttlMs?: number | null;
+  action?: NotificationAction;
 }
 
 function readIsMobileViewport(): boolean {
@@ -31,17 +33,21 @@ function readPrefersReducedMotion(): boolean {
 // eslint-disable-next-line react-refresh/only-export-components
 export function useToast() {
   const fui = useFuiToast();
+  // The context value changes with every notification; its store never does. Depending on the
+  // store keeps `notify` stable, so effects that use it don't restart whenever a toast shows.
+  const { store } = fui;
   const notify = useCallback(
     (opts: ToastOptions) => {
-      fui.show({
+      store.push({
         tone: opts.tone ?? "info",
         title: opts.title,
         message: opts.message,
         detail: opts.detail,
         ttlMs: opts.ttlMs === undefined ? 4500 : opts.ttlMs,
+        action: opts.action,
       });
     },
-    [fui],
+    [store],
   );
   return {
     notify,

@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "id": "one-notification-after-google-sign-in-on-android",
+  "title": "One Notification After Google Sign-In on Android",
+  "sections": {
+    "main": [
+      {
+        "items": [
+          {
+            "id": "m-1",
+            "text": "In Kagen Dev, open Settings, sign out of Google Drive if needed, then sign in, picking Kagen Dev if Android asks which app to use",
+            "expected": "One Signed In With Google notification appears, with no failure notification."
+          },
+          {
+            "id": "m-2",
+            "text": "Without relaunching, dismiss the notification and use the app for a minute",
+            "expected": "No sign-in notification comes back, and Drive syncs."
+          }
+        ]
+      }
+    ],
+    "sub": [
+      {
+        "items": [
+          {
+            "id": "s-1",
+            "text": "Close Kagen Dev from Recents and open it again",
+            "expected": "You're still signed in, and no sign-in notification appears."
+          },
+          {
+            "id": "s-2",
+            "text": "Sign out, start a sign-in, then cancel it on Google's page",
+            "expected": "At most one failure notification appears, and signing in again works."
+          },
+          {
+            "id": "s-3",
+            "text": "Start a sign-in, close Kagen Dev from Recents while the browser is open, then finish signing in",
+            "expected": "One Sign-In Interrupted notification appears, and Try Again starts a new sign-in."
+          }
+        ]
+      }
+    ]
+  },
+  "steps": "",
+  "expected": "",
+  "tasks": [
+    "KAGE-078"
+  ],
+  "runs": [
+    {
+      "id": "ad1d47cb-5932-4500-86d6-3ff0ef9836da",
+      "result": "partial",
+      "evidence": "Automated tests only, not run on a phone. They simulate Android handing back the same link while each notification restarts the listener: one attempt and one notification per link. The same test fails with 10 attempts when handled links are forgotten on each restart, as before the fix.",
+      "author": "Claude Opus 5.6",
+      "author_type": "agent",
+      "ran_at": "2026-12-28T12:30:54Z",
+      "item_results": [
+        {
+          "item_id": "m-1",
+          "tier": "main",
+          "text": "In Kagen Dev, open Settings, sign out of Google Drive if needed, then sign in, picking Kagen Dev if Android asks which app to use",
+          "expected": "One Signed In With Google notification appears, with no failure notification.",
+          "status": "untested"
+        },
+        {
+          "item_id": "m-2",
+          "tier": "main",
+          "text": "Without relaunching, dismiss the notification and use the app for a minute",
+          "expected": "No sign-in notification comes back, and Drive syncs.",
+          "status": "untested"
+        },
+        {
+          "item_id": "s-1",
+          "tier": "sub",
+          "text": "Close Kagen Dev from Recents and open it again",
+          "expected": "You're still signed in, and no sign-in notification appears.",
+          "status": "untested"
+        },
+        {
+          "item_id": "s-2",
+          "tier": "sub",
+          "text": "Sign out, start a sign-in, then cancel it on Google's page",
+          "expected": "At most one failure notification appears, and signing in again works.",
+          "status": "untested"
+        },
+        {
+          "item_id": "s-3",
+          "tier": "sub",
+          "text": "Start a sign-in, close Kagen Dev from Recents while the browser is open, then finish signing in",
+          "expected": "One Sign-In Interrupted notification appears, and Try Again starts a new sign-in.",
+          "status": "untested"
+        }
+      ]
+    }
+  ],
+  "created_at": "2026-12-28T12:30:01Z",
+  "updated_at": "2026-12-28T12:30:54Z"
+}
