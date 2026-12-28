@@ -20,7 +20,7 @@ serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-deep-link = "2"
-tauri-plugin-fuzen-dev = { git = "https://github.com/Fuzen777/Fuzen-Kit", rev = "70052c48be3fda9bf33e688a7d93862f3023c209" }
+tauri-plugin-fuzen-dev = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.19" }
 tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
@@ -29,9 +29,9 @@ tokio = { version = "1", features = ["sync", "time", "net", "io-util"] }
 uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-fuzen-launch = { git = "https://github.com/Fuzen777/Fuzen-Kit", rev = "70052c48be3fda9bf33e688a7d93862f3023c209" }
-tauri-plugin-fuzen-title-bar = { git = "https://github.com/Fuzen777/Fuzen-Kit", rev = "70052c48be3fda9bf33e688a7d93862f3023c209" }
-tauri-plugin-fuzen-updater = { git = "https://github.com/Fuzen777/Fuzen-Kit", rev = "70052c48be3fda9bf33e688a7d93862f3023c209" }
+fuzen-launch = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.19" }
+tauri-plugin-fuzen-title-bar = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.19" }
+tauri-plugin-fuzen-updater = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.10.19" }
 
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.7"

@@ -1199,8 +1199,8 @@ dependencies = [
 
 [[package]]
 name = "fuzen-launch"
-version = "0.10.17"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?rev=70052c48be3fda9bf33e688a7d93862f3023c209#70052c48be3fda9bf33e688a7d93862f3023c209"
+version = "0.10.19"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.19#aaaa16c4eb86e824527f0b4175b39f208a8fbe6a"
 dependencies = [
  "serde",
  "serde_json",
@@ -1991,7 +1991,7 @@ dependencies = [
 
 [[package]]
 name = "kagen"
-version = "0.3.32"
+version = "0.3.33"
 dependencies = [
  "chrono",
  "fuzen-launch",
@@ -2016,7 +2016,7 @@ dependencies = [
 
 [[package]]
 name = "kagen-core"
-version = "0.3.32"
+version = "0.3.33"
 dependencies = [
  "serde",
  "serde_json",
@@ -3924,16 +3924,16 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-dev"
-version = "0.10.17"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?rev=70052c48be3fda9bf33e688a7d93862f3023c209#70052c48be3fda9bf33e688a7d93862f3023c209"
+version = "0.10.19"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.19#aaaa16c4eb86e824527f0b4175b39f208a8fbe6a"
 dependencies = [
  "tauri",
 ]
 
 [[package]]
 name = "tauri-plugin-fuzen-title-bar"
-version = "0.10.17"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?rev=70052c48be3fda9bf33e688a7d93862f3023c209#70052c48be3fda9bf33e688a7d93862f3023c209"
+version = "0.10.19"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.19#aaaa16c4eb86e824527f0b4175b39f208a8fbe6a"
 dependencies = [
  "serde",
  "tauri",
@@ -3943,8 +3943,8 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-updater"
-version = "0.10.17"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?rev=70052c48be3fda9bf33e688a7d93862f3023c209#70052c48be3fda9bf33e688a7d93862f3023c209"
+version = "0.10.19"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.19#aaaa16c4eb86e824527f0b4175b39f208a8fbe6a"
 dependencies = [
  "fuzen-launch",
  "serde",
