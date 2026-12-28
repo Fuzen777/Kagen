@@ -1,6 +1,6 @@
 # Builds Kagen for Windows and Android (ARM64) on GitHub Actions and publishes a signed release.
 # - Trigger via /release --publish (`gh workflow run release.yml --ref main -f tag=vX.Y.Z`) to check, build, sign, and publish:
-#   - Windows: NSIS + portable ZIP with a single combined latest.json
+#   - Windows: setup program + portable ZIP with a single combined latest.json
 #   - Android: signed ARM64 APK + android-latest.json
 # - Run manually without a tag for a dry-run check and artifact build without signing or publishing.
 name: Release
@@ -92,27 +92,22 @@ jobs:
           $delimiter = "CHANGES_$([guid]::NewGuid().ToString('N'))"
           Add-Content -Path $env:GITHUB_OUTPUT -Encoding utf8 -Value "notes<<$delimiter", $notes, $delimiter
 
-      # Non-prerelease even for 0.x because the updater reads releases/latest.
-      - name: Build and publish NSIS release
-        if: ${{ inputs.tag != '' }}
-        uses: tauri-apps/tauri-action@v0
+      - name: Build Kagen
+        working-directory: kagen
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           KAGEN_OAUTH_CLIENT_ID: ${{ secrets.KAGEN_OAUTH_CLIENT_ID }}
           KAGEN_OAUTH_CLIENT_SECRET: ${{ secrets.KAGEN_OAUTH_CLIENT_SECRET }}
-        with:
-          projectPath: kagen
-          tagName: ${{ inputs.tag }}
-          releaseName: Kagen ${{ steps.version.outputs.version }}
-          releaseBody: ${{ steps.changes.outputs.notes }}
-          releaseDraft: false
-          prerelease: false
-          includeUpdaterJson: true
-          args: --config src-tauri/tauri.release.conf.json
+        run: npm run tauri build -- --no-bundle
 
-      - name: Package, sign, and publish dual-target latest.json
+      - name: Pack the setup program
+        id: setup
+        shell: pwsh
+        run: |
+          $setup = & Scripts/Build-Installer.ps1 | Select-Object -Last 1
+          "path=$setup" >> $env:GITHUB_OUTPUT
+
+      # Non-prerelease even for 0.x because the updater reads releases/latest.
+      - name: Package, sign, and publish the release
         if: ${{ inputs.tag != '' }}
         shell: pwsh
         env:
@@ -121,6 +116,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           RELEASE_NOTES: ${{ steps.changes.outputs.notes }}
           INPUT_TAG: ${{ inputs.tag }}
+          SETUP_PATH: ${{ steps.setup.outputs.path }}
         run: |
           $version = '${{ steps.version.outputs.version }}'
           $exePath = "kagen/target/release/Kagen.exe"
@@ -128,16 +124,17 @@ jobs:
             throw "Release binary not found at $exePath"
           }
 
-          $nsisDir = "kagen/target/release/bundle/nsis"
-          $nsisFile = Get-ChildItem -LiteralPath $nsisDir -Filter '*-setup.exe' | Select-Object -First 1
-          if (-not $nsisFile) {
-            throw "Signed NSIS installer not found in $nsisDir"
+          function Get-Signature([string] $path) {
+            Push-Location kagen
+            npx --no-install tauri signer sign --app-version $version $path | Out-Host
+            $signExit = $LASTEXITCODE
+            Pop-Location
+            if ($signExit -ne 0) { throw "Failed to sign $path ($signExit)" }
+            if (-not (Test-Path -LiteralPath "$path.sig")) { throw "Signature missing at $path.sig" }
+            (Get-Content -LiteralPath "$path.sig" -Raw).Trim()
           }
-          $nsisSigPath = "$($nsisFile.FullName).sig"
-          if (-not (Test-Path -LiteralPath $nsisSigPath)) {
-            throw "NSIS signature missing at $nsisSigPath"
-          }
-          $nsisSig = (Get-Content -LiteralPath $nsisSigPath -Raw).Trim()
+          $setupFile = Get-Item -LiteralPath $env:SETUP_PATH
+          $setupSig = Get-Signature $setupFile.FullName
 
           $stage = Join-Path $env:RUNNER_TEMP "portable-stage"
           if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
@@ -159,14 +156,7 @@ jobs:
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zipPath)
 
-          Push-Location kagen
-          npx --no-install tauri signer sign --app-version $version $zipPath
-          $signExit = $LASTEXITCODE
-          Pop-Location
-          if ($signExit -ne 0) { throw "Failed to sign portable ZIP ($signExit)" }
-          $zipSigPath = "$zipPath.sig"
-          if (-not (Test-Path -LiteralPath $zipSigPath)) { throw "Portable signature missing at $zipSigPath" }
-          $portableSig = (Get-Content -LiteralPath $zipSigPath -Raw).Trim()
+          $portableSig = Get-Signature $zipPath
 
           $baseUrl = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$($env:INPUT_TAG)"
           $manifest = [ordered]@{
@@ -175,8 +165,8 @@ jobs:
             pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
             platforms = [ordered]@{
               "windows-x86_64" = [ordered]@{
-                signature = $nsisSig
-                url       = "$baseUrl/$($nsisFile.Name)"
+                signature = $setupSig
+                url       = "$baseUrl/$($setupFile.Name)"
               }
               "windows-x86_64-portable" = [ordered]@{
                 signature = $portableSig
@@ -191,16 +181,16 @@ jobs:
             [System.Text.UTF8Encoding]::new($false)
           )
 
-          gh release upload $env:INPUT_TAG $zipPath $latestPath --repo $env:GITHUB_REPOSITORY --clobber
-          if ($LASTEXITCODE -ne 0) { throw "Failed to upload dual-target release assets" }
-
-      - name: Build without publishing
-        if: ${{ inputs.tag == '' }}
-        working-directory: kagen
-        env:
-          KAGEN_OAUTH_CLIENT_ID: ${{ secrets.KAGEN_OAUTH_CLIENT_ID }}
-          KAGEN_OAUTH_CLIENT_SECRET: ${{ secrets.KAGEN_OAUTH_CLIENT_SECRET }}
-        run: npm run tauri build
+          $notesPath = Join-Path $env:RUNNER_TEMP "notes.md"
+          [System.IO.File]::WriteAllText($notesPath, "$env:RELEASE_NOTES", [System.Text.UTF8Encoding]::new($false))
+          # A second run for the same tag replaces the files of the first.
+          gh release view $env:INPUT_TAG --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $env:INPUT_TAG --repo $env:GITHUB_REPOSITORY --verify-tag --title "Kagen $version" --notes-file $notesPath
+            if ($LASTEXITCODE -ne 0) { throw "Failed to create the release" }
+          }
+          gh release upload $env:INPUT_TAG $setupFile.FullName $zipPath $latestPath --repo $env:GITHUB_REPOSITORY --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Failed to upload the release files" }
 
       - name: Package portable build artifact
         if: ${{ inputs.tag == '' }}
@@ -232,7 +222,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: Kagen-${{ steps.version.outputs.version }}-setup
-          path: kagen/target/release/bundle/nsis/*-setup.exe
+          path: ${{ steps.setup.outputs.path }}
           if-no-files-found: error
 
       - name: Keep portable ZIP with run

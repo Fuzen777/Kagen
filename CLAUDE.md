@@ -28,7 +28,7 @@ npx tauri android build --apk --debug --target aarch64
 
 ## Versioning and Releases
 
-- Hybrid dev/release workflow via `.release.json` and the shared `/release` skill (`publish: "github-workflow"` via `.github/workflows/release.yml`, publishing signed dual-target `windows-x86_64` NSIS + `windows-x86_64-portable` ZIP with one combined `latest.json`).
+- Hybrid dev/release workflow via `.release.json` and the shared `/release` skill (`publish: "github-workflow"` via `.github/workflows/release.yml`, publishing signed dual-target `windows-x86_64` setup program (Fuzen-Kit's `fuzen-installer`, described by `installer.json` and packed by `Scripts\Build-Installer.ps1`) + `windows-x86_64-portable` ZIP with one combined `latest.json`).
 - Normal dev commits bump the patch version in `kagen/package.json`, `kagen/package-lock.json`, `kagen/Cargo.toml`, and `kagen/Cargo.lock` without editing `CHANGELOG.md` or tagging.
 - `Scripts\Check.cmd` runs `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run check`, and prunes old workspace build artifacts.
 - `Scripts\Kagen - Build-Portable.cmd` builds the release Windows app and updates/launches `D:\Apps\Fuzen\Kagen\Kagen.exe` via `..\Publish-Portable.ps1`.

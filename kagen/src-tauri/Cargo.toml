@@ -28,9 +28,9 @@ tokio = { version = "1", features = ["sync", "time", "net", "io-util"] }
 uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-fuzen-launch = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.9.2" }
-tauri-plugin-fuzen-title-bar = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.9.2" }
-tauri-plugin-fuzen-updater = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.9.2" }
+fuzen-launch = { git = "https://github.com/Fuzen777/Fuzen-Kit", rev = "f52295678043fd5b06ccea09378eebf80349804b" }
+tauri-plugin-fuzen-title-bar = { git = "https://github.com/Fuzen777/Fuzen-Kit", rev = "f52295678043fd5b06ccea09378eebf80349804b" }
+tauri-plugin-fuzen-updater = { git = "https://github.com/Fuzen777/Fuzen-Kit", rev = "f52295678043fd5b06ccea09378eebf80349804b" }
 
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.7"

@@ -48,7 +48,7 @@ Your data lives locally in `kagen-data.json`. Signing in with Google turns on tw
 
 ### Platforms and Status
 
-- **Windows 11** - Tested and daily-driven, published on GitHub Releases as a signed NSIS installer and portable ZIP with in-app updates. Windows 10 should work, though I haven’t tested it.
+- **Windows 11** - Tested and daily-driven, published on GitHub Releases as a signed installer and portable ZIP with in-app updates. Windows 10 should work, though I haven’t tested it.
 - **Android** - Published on GitHub Releases as a signed ARM64 APK (`Kagen-<version>-arm64.apk`) with Google OAuth deep-link sign-in, Drive sync, native cancel reminders, in-app update checking, and **What's New**.
 - **Linux** - Supported by Tauri 2, untested so far.
 - **Browser / iOS** - Not built yet. The core Rust crate (`kagen-core`) has no OS dependencies so a WebAssembly build is possible later ; iOS isn’t planned.

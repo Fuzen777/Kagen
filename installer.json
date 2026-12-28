@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "com.fuzen.kagen",
+  "name": "Kagen",
+  "publisher": "Fuzen777",
+  "homepage": "https://github.com/Fuzen777/Kagen",
+  "mainExe": "Kagen.exe",
+  "signature": { "fill": "#8f6b14", "fillHover": "#a87e18", "text": "#e0bf62" },
+  "dataFolders": ["%APPDATA%\\com.fuzen.kagen", "%LOCALAPPDATA%\\com.fuzen.kagen"],
+  "dataDescription": "budget, settings and Google sign-in",
+  "hooks": { "preUninstall": [["--before-uninstall"]] },
+  "icon": "kagen/src-tauri/icons/icon.ico",
+  "image": "kagen/src-tauri/icons/128x128@2x.png",
+  "files": [{ "from": "Kagen.exe", "to": "Kagen.exe" }]
+}

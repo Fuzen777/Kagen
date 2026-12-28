@@ -447,6 +447,84 @@ pub fn maybe_run_headless_check() -> Option<i32> {
     None
 }
 
+/// Undoes what Kagen registered in Windows when its uninstaller runs it with `--before-uninstall`, returning
+/// `Some(exit_code)` so `main.rs` exits without opening a window. Another copy's reminders are left alone.
+#[cfg(target_os = "windows")]
+pub fn maybe_clean_up_before_uninstall() -> Option<i32> {
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+
+    if !std::env::args().any(|arg| arg == "--before-uninstall") {
+        return None;
+    }
+    let schtasks = |arguments: &[&str]| {
+        Command::new("schtasks.exe")
+            .args(arguments)
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+    };
+    let Ok(exe_path) = std::env::current_exe() else {
+        return Some(1);
+    };
+    let task = match schtasks(&["/Query", "/TN", WINDOWS_TASK_NAME, "/XML"]) {
+        Ok(output) if output.status.success() => decode_task_xml(&output.stdout),
+        _ => return Some(0),
+    };
+    if !task_runs(&task, &exe_path.to_string_lossy()) {
+        return Some(0);
+    }
+    let deleted = schtasks(&["/Delete", "/TN", WINDOWS_TASK_NAME, "/F"])
+        .is_ok_and(|output| output.status.success());
+    Some(i32::from(!deleted))
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn maybe_clean_up_before_uninstall() -> Option<i32> {
+    None
+}
+
+/// `schtasks` writes its XML as UTF-16 or in the console's code page, depending on where the output goes.
+#[cfg(target_os = "windows")]
+fn decode_task_xml(bytes: &[u8]) -> String {
+    match bytes.strip_prefix(&[0xFF, 0xFE]) {
+        Some(utf16) => {
+            let units: Vec<u16> = utf16
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| u16::from_le_bytes(*pair))
+                .collect();
+            String::from_utf16_lossy(&units)
+        }
+        None => String::from_utf8_lossy(bytes).into_owned(),
+    }
+}
+
+/// Whether a scheduled task's XML starts the program at `exe_path`. Letters outside ASCII may have been lost to the
+/// console's code page, so they match anything.
+#[cfg(target_os = "windows")]
+fn task_runs(task_xml: &str, exe_path: &str) -> bool {
+    let Some(command) = task_xml
+        .split_once("<Command>")
+        .and_then(|(_, rest)| rest.split_once("</Command>"))
+        .map(|(command, _)| command.trim().trim_matches('"').replace("&amp;", "&"))
+    else {
+        return false;
+    };
+    let plain = |path: &str| -> String {
+        path.chars()
+            .filter(char::is_ascii)
+            .map(|letter| letter.to_ascii_lowercase())
+            .collect()
+    };
+    // What a lost letter became ("?" or a stray ASCII letter) isn't in the real path.
+    if exe_path.is_ascii() {
+        plain(&command) == plain(exe_path)
+    } else {
+        plain(&command).replace('?', "") == plain(exe_path)
+    }
+}
+
 #[cfg(target_os = "windows")]
 fn resolve_app_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
@@ -687,5 +765,20 @@ mod tests {
             body_thin_before,
             "Renews in 3 days (2027-03-18) · €\u{202F}1\u{202F}234,56 — Downgrade to Pro"
         );
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn uninstalling_only_removes_this_copys_reminder_task() {
+        let own = r"C:\Users\Someone\AppData\Local\Kagen\Kagen.exe";
+        let xml = decode_task_xml(&encode_utf16le_with_bom(&build_windows_task_xml(own)));
+        assert!(task_runs(&xml, &own.to_uppercase()));
+        assert!(!task_runs(&xml, r"D:\Apps\Kagen\Kagen.exe"));
+        assert!(!task_runs("<Task></Task>", own));
+
+        let accented = r"C:\Users\Zoé & Co\Kagen.exe";
+        let xml = build_windows_task_xml(accented);
+        assert!(task_runs(&decode_task_xml(xml.as_bytes()), accented));
+        assert!(task_runs(&xml.replace('é', "?"), accented));
     }
 }

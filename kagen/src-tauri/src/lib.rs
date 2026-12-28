@@ -5,7 +5,7 @@ mod oauth;
 mod reminders_os;
 mod store;
 
-pub use reminders_os::maybe_run_headless_check;
+pub use reminders_os::{maybe_clean_up_before_uninstall, maybe_run_headless_check};
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn prepare_desktop_startup() -> bool {
