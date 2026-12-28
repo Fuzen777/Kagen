@@ -1199,8 +1199,8 @@ dependencies = [
 
 [[package]]
 name = "fuzen-launch"
-version = "0.10.15"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?rev=8c42fa233d831db12fadd0a14d635ddc1f6b076a#8c42fa233d831db12fadd0a14d635ddc1f6b076a"
+version = "0.10.17"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?rev=70052c48be3fda9bf33e688a7d93862f3023c209#70052c48be3fda9bf33e688a7d93862f3023c209"
 dependencies = [
  "serde",
  "serde_json",
@@ -1991,7 +1991,7 @@ dependencies = [
 
 [[package]]
 name = "kagen"
-version = "0.3.31"
+version = "0.3.32"
 dependencies = [
  "chrono",
  "fuzen-launch",
@@ -2016,7 +2016,7 @@ dependencies = [
 
 [[package]]
 name = "kagen-core"
-version = "0.3.31"
+version = "0.3.32"
 dependencies = [
  "serde",
  "serde_json",
@@ -3924,16 +3924,16 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-dev"
-version = "0.10.15"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?rev=8c42fa233d831db12fadd0a14d635ddc1f6b076a#8c42fa233d831db12fadd0a14d635ddc1f6b076a"
+version = "0.10.17"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?rev=70052c48be3fda9bf33e688a7d93862f3023c209#70052c48be3fda9bf33e688a7d93862f3023c209"
 dependencies = [
  "tauri",
 ]
 
 [[package]]
 name = "tauri-plugin-fuzen-title-bar"
-version = "0.10.15"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?rev=8c42fa233d831db12fadd0a14d635ddc1f6b076a#8c42fa233d831db12fadd0a14d635ddc1f6b076a"
+version = "0.10.17"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?rev=70052c48be3fda9bf33e688a7d93862f3023c209#70052c48be3fda9bf33e688a7d93862f3023c209"
 dependencies = [
  "serde",
  "tauri",
@@ -3943,8 +3943,8 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-updater"
-version = "0.10.15"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?rev=8c42fa233d831db12fadd0a14d635ddc1f6b076a#8c42fa233d831db12fadd0a14d635ddc1f6b076a"
+version = "0.10.17"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?rev=70052c48be3fda9bf33e688a7d93862f3023c209#70052c48be3fda9bf33e688a7d93862f3023c209"
 dependencies = [
  "fuzen-launch",
  "serde",

@@ -1340,6 +1340,7 @@ function KagenAppInner() {
   ];
 
   const identity = appIdentity(runtime?.is_dev_build);
+  const devPill = identity.pill && <span className="fui-dev-pill">{identity.pill}</span>;
   const isDesktop = runtime?.platform === "desktop";
   const isAndroid = runtime?.platform === "android";
   const offersAndroidUpdates = isAndroid && !runtime?.is_dev_build;
@@ -2089,9 +2090,8 @@ function KagenAppInner() {
     >
       {!effectiveSidebarCollapsed && (
         <div className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate text-[15px] font-semibold tracking-tight text-[var(--kg-text-1)]">
-            {identity.name}
-          </span>
+          <span className="truncate text-[15px] font-semibold tracking-tight text-[var(--kg-text-1)]">Kagen</span>
+          {devPill}
           <span className="shrink-0 text-xs text-[var(--kg-text-3)]" lang="ja">
             加減
           </span>
@@ -2126,7 +2126,7 @@ function KagenAppInner() {
         {isDesktop ? (
           <TitleBar height={44} windowControls={false} left={brandBarContent} />
         ) : (
-          <div className="fui-dev-stripes flex h-11 shrink-0 items-center">{brandBarContent}</div>
+          <div className="flex h-11 shrink-0 items-center">{brandBarContent}</div>
         )}
 
         <div className="shrink-0 px-2 pb-2.5">
@@ -2244,13 +2244,14 @@ function KagenAppInner() {
             left={
               <div className="flex h-full min-w-0 items-center">
                 <div className="flex shrink-0 items-baseline gap-1.5 pl-3 pr-1 md:hidden">
-                  <span className="text-sm font-semibold tracking-tight text-[var(--kg-text-1)]">
-                    {identity.name}
-                  </span>
+                  <span className="text-sm font-semibold tracking-tight text-[var(--kg-text-1)]">Kagen</span>
+                  {devPill}
                   <span className="text-[11px] text-[var(--kg-text-3)]" lang="ja">
                     加減
                   </span>
                 </div>
+                {/* The collapsed sidebar has no room for the name, so the pill moves here. */}
+                {devPill && effectiveSidebarCollapsed && <span className="hidden shrink-0 pl-3 md:flex">{devPill}</span>}
                 <ViewTabs
                   current={view}
                   entryCount={dashboard?.summary.entries.length}
@@ -2284,10 +2285,11 @@ function KagenAppInner() {
         {/* Mobile Compact Header */}
         {!isDesktop && (
           <>
-            <header className="fui-dev-stripes kg-safe-top flex shrink-0 items-center justify-between border-b border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 pb-2.5 md:hidden">
+            <header className="kg-safe-top flex shrink-0 items-center justify-between border-b border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 pb-2.5 md:hidden">
               <div className="flex items-center gap-2">
                 <img src={identity.icon} alt="" className="h-6 w-6 rounded-md" />
-                <span className="text-sm font-semibold">{identity.name}</span>
+                <span className="text-sm font-semibold">Kagen</span>
+                {devPill}
               </div>
               <div className="flex items-center gap-1">
                 {isAndroid &&
