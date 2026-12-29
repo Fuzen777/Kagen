@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.4.0 - 2026-12-29
+
+### Features
+
+- **Paused Entries** - Pause one-time, recurring, and instalment entries, or create them with **Start Paused**. Instalment payments shift when you resume, and overdue paused items wait under **Needs Attention** with a **Resume Today** button. <!-- icon: clock -->
+- **All History** - Entries → **All History** searches and filters across every past period, with a summary for each one and an **Include Future** toggle. <!-- icon: search -->
+- **Recurring Rules** - Entries → **Recurring Rules** lists your active recurring and instalment entries with their next due dates, and **Show Ended** brings back the finished ones. <!-- icon: refresh-cw -->
+- **Entries Summary Strip** - The top of **Entries** shows the period's totals as you make changes, with a **Balance Curve** you can open or collapse. <!-- icon: trending-up -->
+- **Budget Used** - **Overview** shows how much of your available money is already committed on a color-coded bar. <!-- icon: trending-up -->
+- **Income & Recurring Commitments** - Two new collapsible cards on **Overview** break down your income, recurring entries, and instalments. <!-- icon: database -->
+- **Expandable Category Breakdown** - Click a category on **Overview** to see and edit its expenses, or open them in **Entries**. <!-- icon: layout-grid -->
+- **Insights Range & Filters** - **Insights** can cover 6, 12, 24, or all periods, begin at a **Starting Period**, and leave out periods with **Ignore No-Income** and **Ignore No-Expenses**. <!-- icon: sliders-horizontal -->
+- **Window Transparency** - On Windows, Settings → Appearance can show Mica, Mica Alt, or Acrylic through the window, with a **Transparency Strength** slider. Dark and Light each keep their own choice, and it is off by default. <!-- icon: app-window -->
+- **Draft Recovery** - An entry, template, or savings adjustment you were still filling in comes back after Kagen restarts or updates. <!-- icon: file-text -->
+- **New Windows Setup** - Kagen has a new setup program for installing, upgrading, and uninstalling on Windows. <!-- icon: download -->
+
+### Improved
+
+- **Type & Schedule Filters** - **Entries** now has separate **Type** and **Schedule** filters that you can combine freely. <!-- icon: funnel -->
+- **Collapsible Category Groups** - Category groups in **Entries** collapse one by one or all at once, and each device remembers your choice. <!-- icon: list-ordered -->
+- **Days Left** - The period bar shows how many days are left in the current period. <!-- icon: clock -->
+- **Radar Instalments** - Instalments are grouped by whether they end this period, next period, or later, with the monthly amount you get back. <!-- icon: bell -->
+- **Round Displayed Amounts** - This setting replaces **Whole Units Only**, and you can now type and calculate exact decimals while displayed amounts stay rounded. <!-- icon: sliders-horizontal -->
+- **Currency Formats** - Currency symbols and thousands can be separated with a narrow space, as in 1 234,56 €. <!-- icon: sliders-horizontal -->
+- **Category Colors** - A new set of 16 colors reads well in both Dark and Light, and custom colors adapt to each theme. <!-- icon: palette -->
+- **Budget Period Wording** - Labels now say "Budget Period" instead of "paycheck", whatever your income looks like. <!-- icon: file-text -->
+- **Pinned Save Buttons** - Long forms keep their title and their Save, Delete, and Cancel buttons in view while you scroll. <!-- icon: app-window -->
+- **Chart Tooltips** - With a mouse or pen, chart tooltips now follow the point you are hovering. <!-- icon: trending-up -->
+- **Long-Press Menu** - Hold an entry on a touchscreen to open its menu, without selecting text or opening the entry by accident. <!-- icon: smartphone -->
+
+### Fixed
+
+- **Google Sign-In on Android** - Signing in no longer triggers endless "Sign-In Failed" notifications, and an interrupted sign-in offers **Try Again**. <!-- icon: smartphone -->
+- **Android Landscape Sidebar** - The sidebar keeps its proper width beside the camera cutout, and its bottom buttons stay in place while the sections scroll. <!-- icon: panel-left -->
+- **Amount Field Tooltip** - The shortcut tooltip no longer covers the calculation preview while you type. <!-- icon: bug -->
+- **Auto Theme Animation** - Going back to the **Auto** theme now plays its animation. <!-- icon: palette -->
+
 ## 0.3.0 - 2026-12-27
 
 ### Features
