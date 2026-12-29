@@ -3,10 +3,12 @@ import {
   clampBackdropStrength,
   isTransparencyReduced,
   type Backdrop,
+  type BackdropChoice,
 } from "@fuzen/ui/core";
 
-export const BACKDROP_STORAGE_KEY = "kagen-window-backdrop";
-export const BACKDROP_STRENGTH_STORAGE_KEY = "kagen-window-backdrop-strength";
+/** Where Kagen saved one choice for both themes, before Fuzen-Kit kept one for each. */
+const OLD_BACKDROP_KEY = "kagen-window-backdrop";
+const OLD_STRENGTH_KEY = "kagen-window-backdrop-strength";
 
 function read(key: string): string | null {
   try {
@@ -16,31 +18,14 @@ function read(key: string): string | null {
   }
 }
 
-function save(key: string, value: string): void {
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // Ignore storage access errors.
-  }
-}
-
-/** The saved effect. "off", from before the shared effects, reads as solid. */
-export function readBackdrop(): Backdrop {
-  const raw = read(BACKDROP_STORAGE_KEY);
-  return raw === "mica" || raw === "micaAlt" || raw === "acrylic" ? raw : "solid";
-}
-
-export function saveBackdrop(backdrop: Backdrop): void {
-  save(BACKDROP_STORAGE_KEY, backdrop);
-}
-
-export function readBackdropStrength(): number {
-  const raw = read(BACKDROP_STRENGTH_STORAGE_KEY);
-  return raw ? clampBackdropStrength(Number(raw)) : DEFAULT_BACKDROP_STRENGTH;
-}
-
-export function saveBackdropStrength(strength: number): void {
-  save(BACKDROP_STRENGTH_STORAGE_KEY, String(clampBackdropStrength(strength)));
+/** The choice saved for both themes. "off", from before the shared effects, reads as solid. */
+export function readOldBackdropChoice(): BackdropChoice {
+  const backdrop = read(OLD_BACKDROP_KEY);
+  const strength = read(OLD_STRENGTH_KEY);
+  return {
+    backdrop: backdrop === "mica" || backdrop === "micaAlt" || backdrop === "acrylic" ? backdrop : "solid",
+    strength: strength ? clampBackdropStrength(Number(strength)) : DEFAULT_BACKDROP_STRENGTH,
+  };
 }
 
 interface BackdropHost {
@@ -58,12 +43,17 @@ let applying: Promise<unknown> = Promise.resolve();
  * Shows an effect behind the window, or fills it with the page color when there is none. Resolves to false only when
  * Windows refused the effect, not when its own Transparency Effects setting keeps the window solid.
  */
-export function applyBackdrop(backdrop: Backdrop, dark: boolean, host: BackdropHost): Promise<boolean> {
+export function applyBackdrop(
+  { backdrop, strength }: BackdropChoice,
+  dark: boolean,
+  host: BackdropHost,
+): Promise<boolean> {
   const next = applying.then(async () => {
     used ||= backdrop !== "solid";
-    const shown = used ? await host.setBackdrop(backdrop, readBackdropStrength()) : "solid";
+    const shown = used ? await host.setBackdrop(backdrop, strength) : "solid";
     await host.paintWindow(shown === "solid", dark).catch(() => {});
-    return shown === backdrop || isTransparencyReduced();
+    // Mica in place of a missing Mica Alt is no refusal.
+    return backdrop === "solid" || shown !== "solid" || isTransparencyReduced();
   });
   applying = next;
   return next;

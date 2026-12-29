@@ -26,7 +26,7 @@ import {
   type AboutUpdaterProps,
   SegmentedControl,
 } from "@fuzen/ui/react";
-import type { Backdrop, BackdropSupport } from "@fuzen/ui/tauri/react";
+import type { BackdropChoice, BackdropSupport } from "@fuzen/ui/tauri/react";
 import {
   AlertTriangle,
   Archive,
@@ -98,9 +98,9 @@ interface Props {
   onChangeTheme: (pref: ThemePreference) => void;
   /** Present only on Windows, where the window can show an effect. */
   backdrop?: {
-    value: Backdrop;
+    choice: BackdropChoice;
     support: BackdropSupport;
-    onChange: (next: Backdrop) => void;
+    onChange: (next: BackdropChoice) => void;
   };
   syncing: boolean;
   connectingDrive: boolean;

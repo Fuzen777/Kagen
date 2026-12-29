@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { attachTooltipHost, watchTransparencyReduced } from "@fuzen/ui/core";
 import {
   ContextMenuProvider,
@@ -13,8 +13,9 @@ import {
   TitleBar,
   getBackdropSupport,
   setBackdrop,
+  setBackdropStrength,
+  useBackdropChoice,
   useFuzenUpdater,
-  type Backdrop,
   type BackdropSupport,
 } from "@fuzen/ui/tauri/react";
 import {
@@ -113,7 +114,7 @@ import { TemplatesView } from "./components/TemplatesView.tsx";
 import { TemplateEditorModal } from "./components/TemplateEditorModal.tsx";
 import { ViewTabs } from "./components/ViewTabs.tsx";
 import { ChapterSidebar, type ChapterItem } from "./components/ChapterSidebar.tsx";
-import { applyBackdrop, readBackdrop, saveBackdrop } from "./backdrop.ts";
+import { applyBackdrop } from "./backdrop.ts";
 import { isCompactMobileLandscapeViewport } from "./mobileLayout.ts";
 import { resolveDefaultSavingsEntryKind } from "./savingsHelpers.ts";
 import {
@@ -246,7 +247,9 @@ function KagenAppInner() {
   const [themePref, setThemePref] = useState<ThemePreference>(readThemePreference);
   const [systemDark, setSystemDark] = useState<boolean>(getSystemDark);
   const resolvedTheme = resolveTheme(themePref, systemDark);
-  const [backdropPref, setBackdropPref] = useState<Backdrop>(readBackdrop);
+  const [backdropChoice, setBackdropChoice] = useBackdropChoice(resolvedTheme);
+  const { backdrop, strength: backdropStrength } = backdropChoice;
+  const readBackdropStrength = useEffectEvent(() => backdropStrength);
   const [backdropSupport, setBackdropSupport] = useState<BackdropSupport | null>(null);
   const currencyFormat = data?.settings.currencyFormat ?? "symbol_before";
   const numberFormat = data?.settings.numberFormat ?? "comma_dot";
@@ -269,16 +272,18 @@ function KagenAppInner() {
     void getBackdropSupport().then(setBackdropSupport);
   }, [runtime?.platform]);
 
+  // The slider moves only the page's layers, so the window isn't asked again at each step.
+  useEffect(() => setBackdropStrength(backdropStrength), [backdropStrength]);
+
   useEffect(() => {
     let active = true;
     const apply = () =>
-      applyBackdrop(backdropPref, resolvedTheme === "dark", {
+      applyBackdrop({ backdrop, strength: readBackdropStrength() }, resolvedTheme === "dark", {
         setBackdrop,
         paintWindow: kagenAdapter.paintWindow,
       }).then((ok) => {
         if (!active || ok) return;
-        saveBackdrop("solid");
-        setBackdropPref("solid");
+        setBackdropChoice({ backdrop: "solid", strength: readBackdropStrength() });
         notify({
           tone: "error",
           title: "Transparency Unavailable",
@@ -292,7 +297,7 @@ function KagenAppInner() {
       active = false;
       stopWatching();
     };
-  }, [backdropPref, resolvedTheme, notify]);
+  }, [backdrop, resolvedTheme, setBackdropChoice, notify]);
 
   const isIdleRef = useRef(false);
   const idleTimerRef = useRef<number | null>(null);
@@ -1775,12 +1780,9 @@ function KagenAppInner() {
         backdrop={
           backdropSupport?.mica || backdropSupport?.acrylic
             ? {
-                value: backdropPref,
+                choice: backdropChoice,
                 support: backdropSupport,
-                onChange: (next) => {
-                  saveBackdrop(next);
-                  setBackdropPref(next);
-                },
+                onChange: setBackdropChoice,
               }
             : undefined
         }

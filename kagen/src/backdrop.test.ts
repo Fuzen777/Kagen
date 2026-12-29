@@ -1,14 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Backdrop } from "@fuzen/ui/core";
-import {
-  BACKDROP_STORAGE_KEY,
-  BACKDROP_STRENGTH_STORAGE_KEY,
-  applyBackdrop,
-  readBackdrop,
-  readBackdropStrength,
-  saveBackdrop,
-  saveBackdropStrength,
-} from "./backdrop.ts";
+import { applyBackdrop, readOldBackdropChoice } from "./backdrop.ts";
 
 const stored = new Map<string, string>();
 let reduced = false;
@@ -29,6 +21,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const choice = (backdrop: Backdrop) => ({ backdrop, strength: 35 });
+
 function fakeHost(show: (backdrop: Backdrop) => Backdrop | Promise<Backdrop> = (backdrop) => backdrop) {
   return {
     setBackdrop: vi.fn(async (backdrop: Backdrop, _strength: number) => show(backdrop)),
@@ -36,30 +30,21 @@ function fakeHost(show: (backdrop: Backdrop) => Backdrop | Promise<Backdrop> = (
   };
 }
 
-describe("saved transparency", () => {
+describe("the choice saved before each theme had its own", () => {
   it("is solid by default, for unknown values, and for the older Off", () => {
-    expect(readBackdrop()).toBe("solid");
+    expect(readOldBackdropChoice()).toEqual({ backdrop: "solid", strength: 80 });
     for (const value of ["glass", "off"]) {
-      stored.set(BACKDROP_STORAGE_KEY, value);
-      expect(readBackdrop()).toBe("solid");
+      stored.set("kagen-window-backdrop", value);
+      expect(readOldBackdropChoice().backdrop).toBe("solid");
     }
   });
 
-  it("keeps the choices saved before the shared effects", () => {
+  it("is read back with its strength", () => {
     stored.set("kagen-window-backdrop", "mica");
-    expect(readBackdrop()).toBe("mica");
-    saveBackdrop("micaAlt");
-    expect(readBackdrop()).toBe("micaAlt");
-  });
-
-  it("starts the strength at 80 and keeps it between 0 and 100", () => {
-    expect(readBackdropStrength()).toBe(80);
-    saveBackdropStrength(0);
-    expect(readBackdropStrength()).toBe(0);
-    saveBackdropStrength(140);
-    expect(readBackdropStrength()).toBe(100);
-    stored.set(BACKDROP_STRENGTH_STORAGE_KEY, "clear");
-    expect(readBackdropStrength()).toBe(80);
+    stored.set("kagen-window-backdrop-strength", "0");
+    expect(readOldBackdropChoice()).toEqual({ backdrop: "mica", strength: 0 });
+    stored.set("kagen-window-backdrop-strength", "clear");
+    expect(readOldBackdropChoice().strength).toBe(80);
   });
 });
 
@@ -67,33 +52,38 @@ describe("applyBackdrop", () => {
   // First, since the module remembers once an effect was used.
   it("never calls the plugin while no effect was used, as on Android", async () => {
     const host = fakeHost();
-    await expect(applyBackdrop("solid", true, host)).resolves.toBe(true);
+    await expect(applyBackdrop(choice("solid"), true, host)).resolves.toBe(true);
     expect(host.setBackdrop).not.toHaveBeenCalled();
     expect(host.paintWindow).toHaveBeenLastCalledWith(true, true);
   });
 
   it("clears the window's fill under an effect, and fills it again when off", async () => {
     const host = fakeHost();
-    saveBackdropStrength(35);
-    await expect(applyBackdrop("mica", true, host)).resolves.toBe(true);
+    await expect(applyBackdrop(choice("mica"), true, host)).resolves.toBe(true);
     expect(host.setBackdrop).toHaveBeenLastCalledWith("mica", 35);
     expect(host.paintWindow).toHaveBeenLastCalledWith(false, true);
 
-    await expect(applyBackdrop("solid", false, host)).resolves.toBe(true);
+    await expect(applyBackdrop(choice("solid"), false, host)).resolves.toBe(true);
     expect(host.setBackdrop).toHaveBeenLastCalledWith("solid", 35);
     expect(host.paintWindow).toHaveBeenLastCalledWith(true, false);
   });
 
   it("reports an effect Windows refused", async () => {
     const host = fakeHost(() => "solid");
-    await expect(applyBackdrop("acrylic", true, host)).resolves.toBe(false);
+    await expect(applyBackdrop(choice("acrylic"), true, host)).resolves.toBe(false);
     expect(host.paintWindow).toHaveBeenLastCalledWith(true, true);
+  });
+
+  it("accepts Mica in place of a missing Mica Alt", async () => {
+    const host = fakeHost(() => "mica");
+    await expect(applyBackdrop(choice("micaAlt"), false, host)).resolves.toBe(true);
+    expect(host.paintWindow).toHaveBeenLastCalledWith(false, false);
   });
 
   it("isn't a failure when Transparency Effects are off in Windows", async () => {
     reduced = true;
     const host = fakeHost(() => "solid");
-    await expect(applyBackdrop("mica", true, host)).resolves.toBe(true);
+    await expect(applyBackdrop(choice("mica"), true, host)).resolves.toBe(true);
     expect(host.paintWindow).toHaveBeenLastCalledWith(true, true);
   });
 
@@ -102,7 +92,7 @@ describe("applyBackdrop", () => {
       if (backdrop === "mica") await new Promise((resolve) => setTimeout(resolve, 20));
       return backdrop;
     });
-    await Promise.all([applyBackdrop("mica", true, host), applyBackdrop("solid", true, host)]);
+    await Promise.all([applyBackdrop(choice("mica"), true, host), applyBackdrop(choice("solid"), true, host)]);
     expect(host.paintWindow.mock.calls.map(([solid]) => solid)).toEqual([false, true]);
   });
 });

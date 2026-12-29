@@ -41,7 +41,7 @@ Matches `@fuzen/ui`'s zero-chroma light neutral ladder via CSS `light-dark(...)`
 
 ### Window Transparency (Windows)
 
-Follows the shared [Window Transparency](../../DESIGN.md#window-transparency) through Fuzen-Kit (`setBackdrop` and `BackdropPicker`): **Off** (default), **Mica**, **Mica Alt** or **Acrylic**, with **Transparency Strength**, both chosen in Settings and stored per device.
+Follows the shared [Window Transparency](../../DESIGN.md#window-transparency) through Fuzen-Kit (`setBackdrop` and `BackdropPicker`): **Off** (default), **Mica**, **Mica Alt** or **Acrylic**, with **Transparency Strength**, both chosen in Settings and stored per device, separately for the dark and light themes.
 
 - The sidebar and main column carry `.kg-backdrop-scope`, which maps the `--kg-*` neutrals to Fuzen-Kit's translucent `--fui-*` ones while `html[data-fui-backdrop]` is set. Everything outside it (dialogs, drawers, toasts) keeps the solid tokens.
 - The title bar and sidebar show only the window's tint. The main column adds `--fui-content`, so it sits below them.
