@@ -48,6 +48,12 @@ Follows the shared [Window Transparency](../../DESIGN.md#window-transparency) th
 - Inside the scope, floating surfaces use `--kg-popover` and chart dots use `--kg-chart-knockout`, which stay solid.
 - The window itself is filled with Page while no effect shows, so the desktop never shows through at startup or while resizing.
 
+## Motion
+
+Follows the workspace's shared [Motion](../../DESIGN.md#motion) rules and tokens (`Selective Spring`, honoring `prefers-reduced-motion`).
+
+- **Month switcher**: Stepping to the previous or next month swaps the month heading and pool summary immediately in place (no horizontal container slide), while changed currency digits in totals roll vertically via **3D Drum Roll Digits** (`230 ms` `--ease-micro`, tabular figures, zero width jitter).
+
 ## App Icon
 
 - **Balance Beam (`加減`)**: Monochrome Gold (`#e0bf62`) equilibrium beam on a central fulcrum with `+` and `−` marks on the shared `1024 × 1024` tile (`rx = 200`, `#111111` fill, `#404040` border).
