@@ -11,3 +11,6 @@ gen/
 # OS & editor
 .DS_Store
 Thumbs.db
+
+# Koma tasks are kept in a private repository.
+/.tasks/
