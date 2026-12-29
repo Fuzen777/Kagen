@@ -1200,6 +1200,7 @@ dependencies = [
 [[package]]
 name = "fuzen-launch"
 version = "0.10.23"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.23#0f031dcfc3f2d0721a15dccde1ad9f913c65318a"
 dependencies = [
  "serde",
  "serde_json",
@@ -3923,6 +3924,7 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-fuzen-backdrop"
 version = "0.10.23"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.23#0f031dcfc3f2d0721a15dccde1ad9f913c65318a"
 dependencies = [
  "serde",
  "tauri",
@@ -3935,6 +3937,7 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-fuzen-dev"
 version = "0.10.23"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.23#0f031dcfc3f2d0721a15dccde1ad9f913c65318a"
 dependencies = [
  "tauri",
 ]
@@ -3942,6 +3945,7 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-fuzen-title-bar"
 version = "0.10.23"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.23#0f031dcfc3f2d0721a15dccde1ad9f913c65318a"
 dependencies = [
  "serde",
  "tauri",
@@ -3952,6 +3956,7 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-fuzen-updater"
 version = "0.10.23"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.23#0f031dcfc3f2d0721a15dccde1ad9f913c65318a"
 dependencies = [
  "fuzen-launch",
  "serde",
