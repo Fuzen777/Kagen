@@ -39,14 +39,14 @@ Matches `@fuzen/ui`'s zero-chroma light neutral ladder via CSS `light-dark(...)`
 - Status: Success `#0f7b0f`, Warning `#9a5b00`, Error `#b3261e`.
 - Windows title bar caption border syncs dynamically with the resolved theme via `@fuzen/ui/tauri/react`.
 
-### Window Backdrop (Windows)
+### Window Transparency (Windows)
 
-Follows the shared Mica Variant, with **Mica**, **Acrylic**, or **Off** (default) chosen in Settings and stored per device.
+Follows the shared [Window Transparency](../../DESIGN.md#window-transparency) through Fuzen-Kit (`setBackdrop` and `BackdropPicker`): **Off** (default), **Mica**, **Mica Alt** or **Acrylic**, with **Transparency Strength**, both chosen in Settings and stored per device.
 
-- The sidebar and main column carry `.kg-backdrop-scope`, which swaps the neutral tokens for translucent ones while `html[data-backdrop]` is set. Everything outside it (dialogs, drawers, toasts) keeps the solid tokens.
-- `--kg-title-bar`, `--kg-sidebar`, and `--kg-content` are the window layers. Acrylic makes all three firmer, since bright windows can sit behind it.
+- The sidebar and main column carry `.kg-backdrop-scope`, which maps the `--kg-*` neutrals to Fuzen-Kit's translucent `--fui-*` ones while `html[data-fui-backdrop]` is set. Everything outside it (dialogs, drawers, toasts) keeps the solid tokens.
+- The title bar and sidebar show only the window's tint. The main column adds `--fui-content`, so it sits below them.
 - Inside the scope, floating surfaces use `--kg-popover` and chart dots use `--kg-chart-knockout`, which stay solid.
-- Text Muted is stronger over a material: `#949494` dark, `#636363` light.
+- The window itself is filled with Page while no effect shows, so the desktop never shows through at startup or while resizing.
 
 ## App Icon
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { attachTooltipHost } from "@fuzen/ui/core";
+import { attachTooltipHost, watchTransparencyReduced } from "@fuzen/ui/core";
 import {
   ContextMenuProvider,
   NotificationBell,
@@ -8,7 +8,15 @@ import {
   WhatsNewModal,
   type AboutUpdaterProps,
 } from "@fuzen/ui/react";
-import { ThemeButton, TitleBar, useFuzenUpdater } from "@fuzen/ui/tauri/react";
+import {
+  ThemeButton,
+  TitleBar,
+  getBackdropSupport,
+  setBackdrop,
+  useFuzenUpdater,
+  type Backdrop,
+  type BackdropSupport,
+} from "@fuzen/ui/tauri/react";
 import {
   AlertTriangle,
   Cloud,
@@ -105,13 +113,7 @@ import { TemplatesView } from "./components/TemplatesView.tsx";
 import { TemplateEditorModal } from "./components/TemplateEditorModal.tsx";
 import { ViewTabs } from "./components/ViewTabs.tsx";
 import { ChapterSidebar, type ChapterItem } from "./components/ChapterSidebar.tsx";
-import {
-  applyWindowBackdrop,
-  readWindowBackdrop,
-  saveWindowBackdrop,
-  type WindowBackdrop,
-  type WindowBackdropSupport,
-} from "./backdrop.ts";
+import { applyBackdrop, readBackdrop, saveBackdrop } from "./backdrop.ts";
 import { isCompactMobileLandscapeViewport } from "./mobileLayout.ts";
 import { resolveDefaultSavingsEntryKind } from "./savingsHelpers.ts";
 import {
@@ -244,8 +246,8 @@ function KagenAppInner() {
   const [themePref, setThemePref] = useState<ThemePreference>(readThemePreference);
   const [systemDark, setSystemDark] = useState<boolean>(getSystemDark);
   const resolvedTheme = resolveTheme(themePref, systemDark);
-  const [backdropPref, setBackdropPref] = useState<WindowBackdrop>(readWindowBackdrop);
-  const [backdropSupport, setBackdropSupport] = useState<WindowBackdropSupport | null>(null);
+  const [backdropPref, setBackdropPref] = useState<Backdrop>(readBackdrop);
+  const [backdropSupport, setBackdropSupport] = useState<BackdropSupport | null>(null);
   const currencyFormat = data?.settings.currencyFormat ?? "symbol_before";
   const numberFormat = data?.settings.numberFormat ?? "comma_dot";
   // Keep global formatters synchronized before children render with updated settings.
@@ -264,30 +266,31 @@ function KagenAppInner() {
 
   useEffect(() => {
     if (runtime?.platform !== "desktop") return;
-    kagenAdapter
-      .getWindowBackdropSupport()
-      .then(setBackdropSupport)
-      .catch(() => setBackdropSupport(null));
+    void getBackdropSupport().then(setBackdropSupport);
   }, [runtime?.platform]);
 
   useEffect(() => {
     let active = true;
-    void applyWindowBackdrop(
-      backdropPref,
-      resolvedTheme === "dark",
-      kagenAdapter.setWindowBackdrop,
-    ).then((shown) => {
-      if (!active || shown === backdropPref) return;
-      saveWindowBackdrop("off");
-      setBackdropPref("off");
-      notify({
-        tone: "error",
-        title: "Backdrop Unavailable",
-        message: "Windows couldn't show this backdrop, so Kagen went back to a solid window.",
+    const apply = () =>
+      applyBackdrop(backdropPref, resolvedTheme === "dark", {
+        setBackdrop,
+        paintWindow: kagenAdapter.paintWindow,
+      }).then((ok) => {
+        if (!active || ok) return;
+        saveBackdrop("solid");
+        setBackdropPref("solid");
+        notify({
+          tone: "error",
+          title: "Transparency Unavailable",
+          message: "Windows couldn't show this effect, so Kagen went back to a solid window.",
+        });
       });
-    });
+    void apply();
+    // Windows' Transparency Effects setting turns the effect off and on again, so the window's fill has to follow.
+    const stopWatching = watchTransparencyReduced(() => void apply());
     return () => {
       active = false;
+      stopWatching();
     };
   }, [backdropPref, resolvedTheme, notify]);
 
@@ -1775,7 +1778,7 @@ function KagenAppInner() {
                 value: backdropPref,
                 support: backdropSupport,
                 onChange: (next) => {
-                  saveWindowBackdrop(next);
+                  saveBackdrop(next);
                   setBackdropPref(next);
                 },
               }

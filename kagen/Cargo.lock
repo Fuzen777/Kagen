@@ -1666,7 +1666,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.62.2",
+ "windows-core 0.61.2",
 ]
 
 [[package]]
@@ -1991,7 +1991,7 @@ dependencies = [
 
 [[package]]
 name = "kagen"
-version = "0.3.33"
+version = "0.3.34"
 dependencies = [
  "chrono",
  "fuzen-launch",
@@ -2002,6 +2002,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-deep-link",
+ "tauri-plugin-fuzen-backdrop",
  "tauri-plugin-fuzen-dev",
  "tauri-plugin-fuzen-title-bar",
  "tauri-plugin-fuzen-updater",
@@ -2010,13 +2011,11 @@ dependencies = [
  "tauri-winrt-notification 0.7.3",
  "tokio",
  "uuid",
- "window-vibrancy",
- "windows-version",
 ]
 
 [[package]]
 name = "kagen-core"
-version = "0.3.33"
+version = "0.3.34"
 dependencies = [
  "serde",
  "serde_json",
@@ -3165,7 +3164,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3920,6 +3919,19 @@ dependencies = [
  "url",
  "windows-registry",
  "windows-result 0.4.1",
+]
+
+[[package]]
+name = "tauri-plugin-fuzen-backdrop"
+version = "0.10.19"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.19#aaaa16c4eb86e824527f0b4175b39f208a8fbe6a"
+dependencies = [
+ "serde",
+ "tauri",
+ "tauri-plugin",
+ "window-vibrancy",
+ "windows 0.62.2",
+ "windows-version",
 ]
 
 [[package]]
@@ -5608,7 +5620,7 @@ dependencies = [
  "memchr",
  "nix",
  "typed-path",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "zeroize",
 ]
 

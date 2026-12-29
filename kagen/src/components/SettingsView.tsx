@@ -24,7 +24,9 @@ import {
   IconPickerPopover,
   WhatsNewAboutCard,
   type AboutUpdaterProps,
+  SegmentedControl,
 } from "@fuzen/ui/react";
+import type { Backdrop, BackdropSupport } from "@fuzen/ui/tauri/react";
 import {
   AlertTriangle,
   Archive,
@@ -38,13 +40,10 @@ import {
   CloudUpload,
   Download,
   GripVertical,
-  Monitor,
-  Moon,
   Pencil,
   Plus,
   RefreshCw,
   Sparkles,
-  Sun,
   Trash2,
   Upload,
   X,
@@ -64,7 +63,6 @@ import type {
   StartDayScope,
 } from "../types.ts";
 import type { ResolvedTheme, ThemePreference } from "../theme.ts";
-import type { WindowBackdrop, WindowBackdropSupport } from "../backdrop.ts";
 import type { AndroidUpdateState } from "../androidUpdate.ts";
 import { appIdentity } from "../identity.ts";
 import { evaluateAmountExpression } from "../amountMath.ts";
@@ -90,7 +88,7 @@ import {
 } from "../icons.tsx";
 import { describeDriveSyncState, type DriveSyncState } from "../syncState.ts";
 import { AmountInput } from "./AmountInput.tsx";
-import { ChoiceSegments } from "./ChoiceSegments.tsx";
+import { WindowTransparencyRow } from "./WindowTransparencyRow.tsx";
 
 interface Props {
   data: KagenData;
@@ -98,11 +96,11 @@ interface Props {
   themePref: ThemePreference;
   resolvedTheme: ResolvedTheme;
   onChangeTheme: (pref: ThemePreference) => void;
-  /** Present only on Windows, where the window can show a material. */
+  /** Present only on Windows, where the window can show an effect. */
   backdrop?: {
-    value: WindowBackdrop;
-    support: WindowBackdropSupport;
-    onChange: (next: WindowBackdrop) => void;
+    value: Backdrop;
+    support: BackdropSupport;
+    onChange: (next: Backdrop) => void;
   };
   syncing: boolean;
   connectingDrive: boolean;
@@ -536,47 +534,19 @@ export function SettingsView({
                 : `Always use ${themePref === "dark" ? "Dark" : "Light"} theme on this device.`}
             </p>
           </div>
-          <ChoiceSegments
-            label="Theme"
+          <SegmentedControl
+            className="kg-touch-segments"
+            ariaLabel="Theme"
             value={themePref}
             onChange={onChangeTheme}
             options={[
-              { id: "auto", label: "Auto", icon: Monitor },
-              { id: "dark", label: "Dark", icon: Moon },
-              { id: "light", label: "Light", icon: Sun },
+              { value: "auto", label: "Auto" },
+              { value: "dark", label: "Dark" },
+              { value: "light", label: "Light" },
             ]}
           />
         </div>
-        {backdrop && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--kg-border-soft)] pt-3">
-            <div>
-              <h3 className="text-xs font-medium text-[var(--kg-text-1)]">Window Backdrop</h3>
-              <p className="text-xs text-[var(--kg-text-3)]">
-                Mica tints the window with your wallpaper. Acrylic blurs what is behind it.
-              </p>
-            </div>
-            <ChoiceSegments
-              label="Window Backdrop"
-              value={backdrop.value}
-              onChange={backdrop.onChange}
-              options={[
-                {
-                  id: "mica",
-                  label: "Mica",
-                  unavailable: backdrop.support.mica ? undefined : "Needs Windows 11",
-                },
-                {
-                  id: "acrylic",
-                  label: "Acrylic",
-                  unavailable: backdrop.support.acrylic
-                    ? undefined
-                    : "Needs a Newer Windows Version",
-                },
-                { id: "off", label: "Off" },
-              ]}
-            />
-          </div>
-        )}
+        {backdrop && <WindowTransparencyRow {...backdrop} />}
       </section>
 
       {/* Budget Periods */}

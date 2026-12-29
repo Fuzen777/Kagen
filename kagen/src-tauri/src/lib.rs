@@ -88,7 +88,6 @@ pub fn run() {
     let mut builder = tauri::Builder::default()
         .manage(oauth::SpikeState::default())
         .manage(store_state)
-        .manage(backdrop::BackdropState::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init());
@@ -104,7 +103,11 @@ pub fn run() {
             .on_before_exit(move || {
                 let _guard = local_lock.lock();
             })
-            .register(builder.plugin(tauri_plugin_fuzen_title_bar::init()))
+            .register(
+                builder
+                    .plugin(tauri_plugin_fuzen_title_bar::init())
+                    .plugin(tauri_plugin_fuzen_backdrop::init()),
+            )
             .setup(|app| {
                 use tauri::Manager;
                 let main_window = app.get_webview_window("main");
@@ -176,8 +179,7 @@ pub fn run() {
         data_location::open_data_folder,
         data_location::move_data_location,
         android_update::check_android_update,
-        backdrop::get_window_backdrop_support,
-        backdrop::set_window_backdrop,
+        backdrop::paint_window,
     ]);
 
     let mut context = tauri::generate_context!();

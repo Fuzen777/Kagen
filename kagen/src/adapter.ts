@@ -1,7 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import type { WindowBackdrop, WindowBackdropSupport } from "./backdrop.ts";
 import { createOAuthLinkClaimer, subscribeToOAuthLinks } from "./oauthCallbacks.ts";
 import type {
   AndroidUpdateCheckResult,
@@ -53,12 +52,8 @@ export const kagenAdapter = {
     return invoke<SpikeInfo>("get_spike_info");
   },
 
-  getWindowBackdropSupport(): Promise<WindowBackdropSupport> {
-    return invoke<WindowBackdropSupport>("get_window_backdrop_support");
-  },
-
-  setWindowBackdrop(mode: WindowBackdrop, dark: boolean): Promise<WindowBackdrop> {
-    return invoke<WindowBackdrop>("set_window_backdrop", { mode, dark });
+  paintWindow(solid: boolean, dark: boolean): Promise<void> {
+    return invoke<void>("paint_window", { solid, dark });
   },
 
   async signIn(platform: SpikeInfo["platform"]): Promise<SpikeInfo | "pending_android"> {
