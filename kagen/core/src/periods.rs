@@ -935,63 +935,72 @@ pub fn delete_category_and_reassign(
     Ok(summary)
 }
 
-/// Pauses a one-time entry (`paused = true`) or opens an immutable pause window on a
-/// recurring/instalment rule starting at `from_period_or_date`.
+/// Pauses a one-time entry (`paused = true`), or a rule from the start of `from_period_or_date`: until the day before
+/// `resume_on`, or with no end when that is absent.
 pub fn pause_entry(
     data: &mut KagenData,
     entry_id: &str,
     from_period_or_date: &str,
+    resume_on: Option<&str>,
     now_ms: u64,
 ) -> Result<Entry, String> {
-    let idx = data
-        .entries
-        .iter()
-        .position(|e| e.id == entry_id)
-        .ok_or_else(|| format!("Entry '{entry_id}' not found"))?;
-
+    let idx = entry_index(data, entry_id)?;
     if data.entries[idx].schedule == EntrySchedule::OneTime {
         data.entries[idx].paused = true;
         data.entries[idx].updated_at = now_ms;
         return Ok(data.entries[idx].clone());
     }
-
-    if data.entries[idx]
-        .pause_ranges
-        .iter()
-        .any(|r| r.to.is_none())
-    {
+    if data.entries[idx].is_open_paused() && resume_on.is_none() {
         return Ok(data.entries[idx].clone());
     }
 
-    let from_iso = period_by_id(from_period_or_date, data)
+    let from = period_by_id(from_period_or_date, data)
         .map(|b| b.start)
         .or_else(|_| LocalDate::parse(from_period_or_date).map(LocalDate::format_iso))?;
+    let to = match resume_on {
+        Some(date) => {
+            let resume = LocalDate::parse(date)?;
+            if resume.format_iso() <= from {
+                return Err("Pick a resume date after the pause starts.".to_string());
+            }
+            Some(resume.prev_day().format_iso())
+        }
+        None => None,
+    };
 
     let entry = &mut data.entries[idx];
-    entry.pause_ranges.push(PauseRange {
-        from: from_iso,
-        to: None,
-    });
-    entry.pause_ranges.sort_by(|a, b| a.from.cmp(&b.from));
+    let mut ranges: Vec<PauseRange> = Vec::new();
+    for mut range in std::mem::take(&mut entry.pause_ranges) {
+        let is_before = range.to.as_deref().is_some_and(|end| end < from.as_str());
+        let is_after = to.as_deref().is_some_and(|end| range.from.as_str() > end);
+        if !is_before && !is_after {
+            // The new pause replaces what it overlaps, so payments count again from the date just chosen.
+            if range.from >= from {
+                continue;
+            }
+            range.to = Some(LocalDate::parse(&from)?.prev_day().format_iso());
+        }
+        ranges.push(range);
+    }
+    ranges.push(PauseRange { from, to });
+    ranges.sort_by(|a, b| a.from.cmp(&b.from));
+    entry.pause_ranges = ranges;
     entry.updated_at = now_ms;
     Ok(entry.clone())
 }
 
-/// Resumes a paused one-time entry (optionally moving its date) or closes any open pause window
-/// on a recurring/instalment rule on the day before `resume_period_or_date`'s period start.
+/// Resumes a paused one-time entry (optionally moving its date), or ends a rule's pause on the day before
+/// `resume_period_or_date`'s period starts. A pause that starts later than that is cancelled. `paused_in` names a period
+/// of the pause to end. Without it, that is the one with no end, or else the one running now or coming next.
 pub fn resume_entry(
     data: &mut KagenData,
     entry_id: &str,
     resume_period_or_date: &str,
     move_one_time_to_date: Option<&str>,
+    paused_in: Option<&str>,
     now_ms: u64,
 ) -> Result<Entry, String> {
-    let idx = data
-        .entries
-        .iter()
-        .position(|e| e.id == entry_id)
-        .ok_or_else(|| format!("Entry '{entry_id}' not found"))?;
-
+    let idx = entry_index(data, entry_id)?;
     if data.entries[idx].schedule == EntrySchedule::OneTime {
         if let Some(new_date) = move_one_time_to_date {
             let parsed = LocalDate::parse(new_date)?;
@@ -1003,25 +1012,55 @@ pub fn resume_entry(
     }
 
     let resume_period = period_by_id(resume_period_or_date, data)?;
+    let named = paused_in.and_then(|id| period_by_id(id, data).ok());
     let close_before = LocalDate::parse(&resume_period.start)?
         .prev_day()
         .format_iso();
 
     let entry = &mut data.entries[idx];
-    let mut next_ranges = Vec::with_capacity(entry.pause_ranges.len());
-    for mut range in std::mem::take(&mut entry.pause_ranges) {
-        if range.to.is_none() {
-            if close_before.as_str() < range.from.as_str() {
-                // Resumed inside the same period it was paused (or earlier): cancel this open window.
-                continue;
-            }
-            range.to = Some(close_before.clone());
+    let ends_later = |r: &PauseRange| r.to.as_deref().is_none_or(|to| to > close_before.as_str());
+    let target = named
+        .and_then(|period| {
+            entry.pause_ranges.iter().position(|r| {
+                ends_later(r)
+                    && r.from <= period.end
+                    && r.to.as_deref().is_none_or(|to| to >= period.start.as_str())
+            })
+        })
+        .or_else(|| entry.pause_ranges.iter().position(|r| r.to.is_none()))
+        .or_else(|| entry.pause_ranges.iter().position(ends_later));
+    if let Some(target) = target {
+        if close_before < entry.pause_ranges[target].from {
+            // Resumed inside the period it was paused in, or before it started.
+            entry.pause_ranges.remove(target);
+        } else {
+            entry.pause_ranges[target].to = Some(close_before);
         }
-        next_ranges.push(range);
+        entry.updated_at = now_ms;
     }
-    entry.pause_ranges = next_ranges;
-    entry.updated_at = now_ms;
     Ok(entry.clone())
+}
+
+fn entry_index(data: &KagenData, entry_id: &str) -> Result<usize, String> {
+    data.entries
+        .iter()
+        .position(|e| e.id == entry_id)
+        .ok_or_else(|| format!("Entry '{entry_id}' not found"))
+}
+
+/// When this period starts, and the `following` ones after it.
+pub fn period_starts(
+    data: &KagenData,
+    period_id: &str,
+    following: usize,
+) -> Result<Vec<String>, String> {
+    let mut period = period_by_id(period_id, data)?;
+    let mut starts = vec![period.start.clone()];
+    for _ in 0..following {
+        period = shift_period(&period.id, 1, data)?;
+        starts.push(period.start.clone());
+    }
+    Ok(starts)
 }
 
 /// Raw occurrence generated from a single `Entry` rule (before period overrides).
@@ -1032,6 +1071,8 @@ pub struct RawOccurrence<'a> {
     pub period_id: String,
     pub instalment_index: Option<u32>,
     pub paused: bool,
+    /// The first day that counts again, when the pause it falls in has an end.
+    pub resumes_on: Option<String>,
 }
 
 /// Expands all occurrences of `entry` through `up_to_date` (inclusive).
@@ -1064,6 +1105,7 @@ pub fn expand_entry_occurrences<'a>(
                     period_id: p.id,
                     instalment_index: None,
                     paused: entry.paused,
+                    resumes_on: None,
                 });
             }
         }
@@ -1080,7 +1122,18 @@ pub fn expand_entry_occurrences<'a>(
                 let ds = d.format_iso();
                 if let Ok(p) = period_for_date(&ds, data) {
                     if let Some(range) = entry.matching_pause_range(&ds) {
-                        if range.to.is_none() {
+                        if range.to.is_some() {
+                            out.push(RawOccurrence {
+                                entry,
+                                date: ds,
+                                period_id: p.id,
+                                instalment_index: Some(
+                                    entry.instalment_offset + emitted_active + 1,
+                                ),
+                                paused: true,
+                                resumes_on: range.resumes_on(),
+                            });
+                        } else {
                             let pause_start_period = period_for_date(&range.from, data).ok();
                             if pause_start_period
                                 .as_ref()
@@ -1094,6 +1147,7 @@ pub fn expand_entry_occurrences<'a>(
                                         entry.instalment_offset + emitted_active + 1,
                                     ),
                                     paused: true,
+                                    resumes_on: range.resumes_on(),
                                 });
                             } else if pause_start_period
                                 .as_ref()
@@ -1110,6 +1164,7 @@ pub fn expand_entry_occurrences<'a>(
                             period_id: p.id,
                             instalment_index: Some(entry.instalment_offset + emitted_active),
                             paused: false,
+                            resumes_on: None,
                         });
                     }
                 }
@@ -1127,8 +1182,9 @@ pub fn expand_entry_occurrences<'a>(
                 let ds = d.format_iso();
                 if let Ok(p) = period_for_date(&ds, data) {
                     if let Some(range) = entry.matching_pause_range(&ds) {
-                        if range.to.is_none()
-                            && period_for_date(&range.from, data)
+                        // With no end, it would fill every period to come, so only the first one shows it.
+                        if range.to.is_some()
+                            || period_for_date(&range.from, data)
                                 .ok()
                                 .is_some_and(|psp| psp.id == p.id)
                         {
@@ -1138,6 +1194,7 @@ pub fn expand_entry_occurrences<'a>(
                                 period_id: p.id,
                                 instalment_index: None,
                                 paused: true,
+                                resumes_on: range.resumes_on(),
                             });
                         }
                     } else {
@@ -1147,6 +1204,7 @@ pub fn expand_entry_occurrences<'a>(
                             period_id: p.id,
                             instalment_index: None,
                             paused: false,
+                            resumes_on: None,
                         });
                     }
                 }
@@ -1158,4 +1216,179 @@ pub fn expand_entry_occurrences<'a>(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod pause_tests {
+    use super::*;
+    use crate::model::EntryKind;
+    use crate::projections::{compute_period_summary, compute_recurring_rules};
+
+    const TODAY: &str = "2027-01-20";
+
+    fn budget(schedule: EntrySchedule) -> KagenData {
+        let mut data = KagenData::empty();
+        data.entries.push(Entry {
+            id: "rule-1".into(),
+            series_id: "rule".into(),
+            previous_entry_id: None,
+            series_version: 1,
+            instalment_offset: 0,
+            kind: EntryKind::Expense,
+            schedule,
+            name: "Rule".into(),
+            subtitle: None,
+            category_id: "other".into(),
+            amount_minor: 10_000,
+            date: "2026-12-10".into(),
+            frequency_months: (schedule == EntrySchedule::Recurring).then_some(1),
+            end_date: None,
+            total_months: (schedule == EntrySchedule::Instalment).then_some(4),
+            cancel_reminder: None,
+            paused: false,
+            pause_ranges: Vec::new(),
+            bulk_change: None,
+            updated_at: 1,
+        });
+        data
+    }
+
+    fn pause(data: &mut KagenData, from: &str, until: Option<&str>) {
+        pause_entry(data, "rule-1", from, until, 10).unwrap();
+    }
+
+    fn resume(data: &mut KagenData, paused_in: Option<&str>) {
+        resume_entry(data, "rule-1", TODAY, None, paused_in, 20).unwrap();
+    }
+
+    /// Month and instalment of each payment, with brackets around the paused ones.
+    fn months(data: &KagenData) -> String {
+        let end = LocalDate::parse("2027-08-31").unwrap();
+        expand_entry_occurrences(&data.entries[0], data, end)
+            .iter()
+            .map(|o| {
+                let step = o
+                    .instalment_index
+                    .map(|i| format!("#{i}"))
+                    .unwrap_or_default();
+                let month = &o.date[2..7];
+                if o.paused {
+                    format!("[{month}{step}]")
+                } else {
+                    format!("{month}{step}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn pausing_one_period_moves_the_remaining_instalments_back() {
+        let mut data = budget(EntrySchedule::Instalment);
+        pause(&mut data, "2027-01-01", Some("2027-02-01"));
+        assert_eq!(months(&data), "26-12#1 [27-01#2] 27-02#2 27-03#3 27-04#4");
+
+        let january = compute_period_summary(&data, "2027-01-01", TODAY).unwrap();
+        assert_eq!(january.total_planned_expenses_minor, 0);
+        assert_eq!(january.entries[0].resumes_on.as_deref(), Some("2027-02-01"));
+
+        // The next one as well: both stay visible.
+        pause(&mut data, "2027-02-01", Some("2027-03-01"));
+        assert_eq!(
+            months(&data),
+            "26-12#1 [27-01#2] [27-02#2] 27-03#2 27-04#3 27-05#4"
+        );
+    }
+
+    #[test]
+    fn payments_count_again_from_the_chosen_date() {
+        let mut data = budget(EntrySchedule::Recurring);
+        pause(&mut data, "2027-01-01", Some("2027-04-10"));
+        assert_eq!(
+            months(&data),
+            "26-12 [27-01] [27-02] [27-03] 27-04 27-05 27-06 27-07 27-08"
+        );
+        pause(&mut data, "2027-01-01", Some("2027-04-11"));
+        assert_eq!(
+            months(&data),
+            "26-12 [27-01] [27-02] [27-03] [27-04] 27-05 27-06 27-07 27-08"
+        );
+        assert!(pause_entry(&mut data, "rule-1", "2027-02-01", Some("2027-02-01"), 11).is_err());
+
+        let rule = &compute_recurring_rules(&data, TODAY).unwrap()[0];
+        assert!(rule.paused && !rule.ended);
+        assert_eq!(rule.paused_since.as_deref(), Some("2027-01-01"));
+        assert_eq!(rule.resumes_on.as_deref(), Some("2027-04-11"));
+        assert_eq!(rule.next_due_date.as_deref(), Some("2027-05-10"));
+    }
+
+    #[test]
+    fn a_new_pause_replaces_what_it_overlaps() {
+        let mut data = budget(EntrySchedule::Recurring);
+        pause(&mut data, "2027-01-01", Some("2027-05-01"));
+        pause(&mut data, "2027-03-01", Some("2027-04-01"));
+        assert_eq!(
+            months(&data),
+            "26-12 [27-01] [27-02] [27-03] 27-04 27-05 27-06 27-07 27-08"
+        );
+        // With no end, it also covers the dated ones after it.
+        pause(&mut data, "2027-07-01", Some("2027-08-01"));
+        pause(&mut data, "2027-06-01", None);
+        assert_eq!(
+            months(&data),
+            "26-12 [27-01] [27-02] [27-03] 27-04 27-05 [27-06]"
+        );
+    }
+
+    #[test]
+    fn a_dated_pause_can_end_early() {
+        // Started this period: cancelled.
+        let mut data = budget(EntrySchedule::Recurring);
+        pause(&mut data, "2027-01-01", Some("2027-04-01"));
+        resume(&mut data, Some("2027-03-01"));
+        assert!(data.entries[0].pause_ranges.is_empty());
+
+        // Started earlier: this period counts again, the earlier ones stay paused.
+        pause(&mut data, "2026-12-01", Some("2027-04-01"));
+        resume(&mut data, None);
+        assert_eq!(
+            months(&data),
+            "[26-12] 27-01 27-02 27-03 27-04 27-05 27-06 27-07 27-08"
+        );
+
+        // Over already: nothing to end.
+        let before = data.entries[0].clone();
+        resume(&mut data, Some("2026-12-01"));
+        assert_eq!(data.entries[0], before);
+
+        // Of two to come, only the one that was picked.
+        pause(&mut data, "2027-03-01", Some("2027-04-01"));
+        pause(&mut data, "2027-06-01", Some("2027-07-01"));
+        let rule = &compute_recurring_rules(&data, TODAY).unwrap()[0];
+        assert!(!rule.paused);
+        assert_eq!(rule.paused_since.as_deref(), Some("2027-03-01"));
+        resume(&mut data, Some("2027-06-01"));
+        assert_eq!(
+            months(&data),
+            "[26-12] 27-01 27-02 [27-03] 27-04 27-05 27-06 27-07 27-08"
+        );
+    }
+
+    #[test]
+    fn periods_start_where_they_were_moved_to() {
+        let mut data = KagenData::empty();
+        ensure_period_record(&mut data, "2027-02-01", 5).unwrap();
+        nudge_period_start_with_mode(
+            &mut data,
+            "2027-02-01",
+            "2027-02-03",
+            NudgePeriodMode::OneOffStartOnly,
+            5,
+        )
+        .unwrap();
+        assert_eq!(
+            period_starts(&data, "2027-01-01", 3).unwrap(),
+            ["2027-01-01", "2027-02-03", "2027-03-01", "2027-04-01"]
+        );
+    }
 }

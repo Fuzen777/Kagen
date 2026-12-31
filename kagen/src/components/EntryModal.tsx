@@ -47,6 +47,7 @@ import {
 } from "../entrySuggestions.ts";
 import { exactMoneyTooltip, fmtMoney, minorToInput, readAmountField, todayIso } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
+import { canResume, isRulePaused } from "../pauseHelpers.ts";
 import { determineTemplateFocusTarget, templateDisplayLabel } from "../templateHelpers.ts";
 import {
   applyLeadingSignShortcut,
@@ -95,6 +96,7 @@ interface Props {
   ) => Promise<void>;
   onToggleSkip: (occurrence: OccurrenceView, skipped: boolean) => Promise<void>;
   onPauseRule?: (occurrence: OccurrenceView) => Promise<void>;
+  onPausePeriod?: (occurrence: OccurrenceView) => Promise<void>;
   onResumeRule?: (occurrence: OccurrenceView) => Promise<void>;
   onClearOverride: (occurrence: OccurrenceView) => Promise<void>;
   onDelete: (entryId: string) => Promise<void>;
@@ -132,6 +134,7 @@ export function EntryModal({
   onApplyScopeEdit,
   onToggleSkip,
   onPauseRule,
+  onPausePeriod,
   onResumeRule,
   onClearOverride,
   onDelete,
@@ -299,11 +302,11 @@ export function EntryModal({
     recoveredDraft?.paused ??
       (isEditing ? Boolean(editingBaseEntry?.paused) : Boolean(initialTemplate?.startPaused)),
   );
-  const isRuleOpenPaused =
+  const canResumeRule =
     isRecurring &&
     Boolean(
-      editingOccurrence?.paused ||
-        editingBaseEntry?.pauseRanges?.some((r) => !r.to),
+      (editingOccurrence && canResume(editingOccurrence, todayIso())) ||
+        isRulePaused(editingBaseEntry?.pauseRanges, todayIso()),
     );
   const [historyOpen, setHistoryOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(initialConfirmDelete);
@@ -882,7 +885,7 @@ export function EntryModal({
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={async () => {
@@ -893,7 +896,23 @@ export function EntryModal({
                   >
                     {editingOccurrence.skipped ? "Unskip This Period" : "Skip This Period"}
                   </button>
-                  {isRuleOpenPaused && onResumeRule ? (
+                  {editingOccurrence.schedule === "instalment" &&
+                    !editingOccurrence.paused &&
+                    !canResumeRule &&
+                    onPausePeriod && (
+                      <button
+                        type="button"
+                        data-tooltip="Leaves this payment out and moves the remaining ones back a month"
+                        onClick={async () => {
+                          await onPausePeriod(editingOccurrence);
+                          onClose();
+                        }}
+                        className="kg-focus h-7 cursor-pointer rounded border border-[var(--kg-border)] bg-[var(--kg-control)] px-2 text-xs text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
+                      >
+                        Pause This Period
+                      </button>
+                    )}
+                  {canResumeRule && onResumeRule ? (
                     <button
                       type="button"
                       onClick={async () => {
@@ -903,9 +922,9 @@ export function EntryModal({
                       className="kg-focus inline-flex h-7 cursor-pointer items-center gap-1 rounded border border-[var(--kg-amber-border)] bg-[var(--kg-amber-soft)] px-2 text-xs font-medium text-[var(--kg-amber)] hover:opacity-90"
                     >
                       <PlayCircle size={12} />
-                      <span>Resume Rule</span>
+                      <span>Resume Now</span>
                     </button>
-                  ) : !isRuleOpenPaused && onPauseRule ? (
+                  ) : !canResumeRule && onPauseRule ? (
                     <button
                       type="button"
                       onClick={async () => {
@@ -915,7 +934,7 @@ export function EntryModal({
                       className="kg-focus inline-flex h-7 cursor-pointer items-center gap-1 rounded border border-[var(--kg-border)] bg-[var(--kg-control)] px-2 text-xs text-[var(--kg-text-2)] hover:border-[var(--kg-amber-border)] hover:text-[var(--kg-amber)]"
                     >
                       <PauseCircle size={12} />
-                      <span>Pause Rule</span>
+                      <span>Pause Rule…</span>
                     </button>
                   ) : null}
                   {editingOccurrence.overridden && (

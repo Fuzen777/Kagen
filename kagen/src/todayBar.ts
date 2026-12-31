@@ -1,11 +1,9 @@
+import { shortDate } from "./periodHelpers.ts";
 import type { OccurrenceView } from "./types.ts";
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "Today · Jan 24", in the same style as the period's own dates. */
 export function formatTodayBarDate(todayIso: string): string {
-  const [, month, day] = todayIso.split("-").map(Number);
-  return `Today · ${MONTHS[month - 1]} ${day}`;
+  return `Today · ${shortDate(todayIso)}`;
 }
 
 /** What the expenses dated after today add up to. Today's own already count in As of Today. */

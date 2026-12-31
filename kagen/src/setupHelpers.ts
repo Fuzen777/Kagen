@@ -1,7 +1,6 @@
 import { iconDefaults } from "./iconDefaults.ts";
+import { shortDate } from "./periodHelpers.ts";
 import type { Category, SetupCategory } from "./types.ts";
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** Every category the wizard offers, in the order it shows them. Income, Savings and Other are always there. */
 export const SETUP_CATEGORIES: readonly SetupCategory[] = [
@@ -50,11 +49,6 @@ function toIso(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-function toShort(iso: string): string {
-  const [, month, day] = iso.split("-").map(Number);
-  return `${MONTHS[month - 1]} ${day}`;
-}
-
 /** The period today falls in when periods start on `startDay` (1 to 28), for the wizard's preview. */
 export function previewPeriod(
   todayIso: string,
@@ -64,5 +58,5 @@ export function previewPeriod(
   const startMonth = day >= startDay ? month - 1 : month - 2;
   const start = toIso(new Date(Date.UTC(year, startMonth, startDay)));
   const end = toIso(new Date(Date.UTC(year, startMonth + 1, startDay - 1)));
-  return { start, startLabel: toShort(start), label: `${toShort(start)} – ${toShort(end)}` };
+  return { start, startLabel: shortDate(start), label: `${shortDate(start)} – ${shortDate(end)}` };
 }

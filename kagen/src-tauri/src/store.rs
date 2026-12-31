@@ -17,7 +17,7 @@ use kagen_core::periods::{
     EntryPatch, NudgePeriodMode, OverridePatch, StartDayScope, clear_entry_override,
     delete_category_and_reassign, edit_entry_forward, edit_series_details, ensure_period_record,
     next_series_version, nudge_period_start_with_mode, pause_entry, period_by_id, period_for_date,
-    resume_entry, set_entry_override, shift_period, short_series_id,
+    period_starts, resume_entry, set_entry_override, shift_period, short_series_id,
     update_default_start_day_with_scope,
 };
 use kagen_core::projections::{
@@ -710,12 +710,28 @@ pub fn pause_entry_cmd(
     store: State<'_, StoreState>,
     entry_id: String,
     from_period_or_date: String,
+    resume_on: Option<String>,
 ) -> Result<KagenData, String> {
     let (data, _, ()) = store.mutate_local(&app, |data, ts| {
-        pause_entry(data, &entry_id, &from_period_or_date, ts)?;
+        pause_entry(
+            data,
+            &entry_id,
+            &from_period_or_date,
+            resume_on.as_deref(),
+            ts,
+        )?;
         Ok((true, ()))
     })?;
     Ok(data)
+}
+
+#[tauri::command]
+pub fn list_period_starts(
+    data: KagenData,
+    period_id: String,
+    following: usize,
+) -> Result<Vec<String>, String> {
+    period_starts(&data, &period_id, following)
 }
 
 #[tauri::command]
@@ -725,6 +741,7 @@ pub fn resume_entry_cmd(
     entry_id: String,
     resume_period_or_date: String,
     move_one_time_to_date: Option<String>,
+    paused_in: Option<String>,
 ) -> Result<KagenData, String> {
     let (data, _, ()) = store.mutate_local(&app, |data, ts| {
         resume_entry(
@@ -732,6 +749,7 @@ pub fn resume_entry_cmd(
             &entry_id,
             &resume_period_or_date,
             move_one_time_to_date.as_deref(),
+            paused_in.as_deref(),
             ts,
         )?;
         Ok((true, ()))

@@ -1,6 +1,7 @@
 use crate::date::LocalDate;
 use crate::model::{
-    Category, EntryKind, EntrySchedule, KagenData, PeriodOverride, normalize_optional_text,
+    Category, EntryKind, EntrySchedule, KagenData, PauseRange, PeriodOverride,
+    normalize_optional_text,
 };
 use crate::periods::{
     PeriodBounds, RawOccurrence, expand_entry_occurrences, period_by_id, period_for_date,
@@ -53,6 +54,8 @@ pub struct OccurrenceView {
     pub savings_pool_negative: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub final_period_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resumes_on: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -212,6 +215,7 @@ pub(crate) fn occurrence_view(
         cancel_reminder_due: reminder.unwrap_or(false),
         savings_pool_negative: false,
         final_period_id: None,
+        resumes_on: raw.resumes_on.clone(),
     }
 }
 
@@ -625,6 +629,7 @@ pub fn compute_radar(
                     cancel_reminder_due: false,
                     savings_pool_negative: false,
                     final_period_id: Some(last.period_id.clone()),
+                    resumes_on: None,
                 });
             }
         }
@@ -798,8 +803,11 @@ pub struct RecurringRuleView {
     pub ended: bool,
     #[serde(default)]
     pub paused: bool,
+    /// When the pause started, or will start if the rule isn't paused yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused_since: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resumes_on: Option<String>,
     pub has_successor: bool,
     pub has_cancel_reminder: bool,
     pub cancel_reminder_due: bool,
@@ -831,8 +839,10 @@ pub fn compute_recurring_rules(
             continue;
         }
         let has_successor = superseded_ids.contains(entry.id.as_str());
-        let is_paused = entry.is_open_paused();
-        let paused_since = entry.open_pause_from().map(str::to_string);
+        let pause = entry.current_pause(today_str);
+        let is_paused = pause.is_some_and(|p| p.to.is_none() || p.from.as_str() <= today_str);
+        let paused_since = pause.map(|p| p.from.clone());
+        let resumes_on = pause.and_then(PauseRange::resumes_on);
         let horizon = match entry.schedule {
             EntrySchedule::Instalment => {
                 let total = entry.total_months.unwrap_or(1).max(1);
@@ -896,6 +906,7 @@ pub fn compute_recurring_rules(
             OccurrenceView {
                 total_months: series_total_months,
                 paused: is_paused,
+                resumes_on: resumes_on.clone().filter(|_| is_paused),
                 final_period_id: if entry.schedule == EntrySchedule::Instalment {
                     latest_raw.map(|l| l.period_id.clone())
                 } else {
@@ -937,6 +948,7 @@ pub fn compute_recurring_rules(
                 cancel_reminder_due,
                 savings_pool_negative: false,
                 final_period_id: None,
+                resumes_on: None,
             }
         };
 
@@ -955,7 +967,7 @@ pub fn compute_recurring_rules(
             end_date: entry.end_date.clone(),
             total_months: series_total_months,
             paid_instalments,
-            next_due_date: if ended || is_paused {
+            next_due_date: if ended || (is_paused && resumes_on.is_none()) {
                 None
             } else {
                 next_raw.map(|o| o.date.clone())
@@ -964,6 +976,7 @@ pub fn compute_recurring_rules(
             ended,
             paused: is_paused,
             paused_since,
+            resumes_on,
             has_successor,
             has_cancel_reminder,
             cancel_reminder_due,
@@ -1038,6 +1051,7 @@ pub fn compute_overdue_paused(
             cancel_reminder_due: false,
             savings_pool_negative: false,
             final_period_id: None,
+            resumes_on: None,
         });
     }
     rows.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.name.cmp(&b.name)));

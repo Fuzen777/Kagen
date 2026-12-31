@@ -4,7 +4,7 @@ use crate::model::{
     normalize_optional_text,
 };
 use crate::periods::{expand_entry_occurrences, period_for_date};
-use crate::projections::OccurrenceView;
+use crate::projections::{OccurrenceView, occurrence_view, override_map};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -144,11 +144,7 @@ pub(crate) fn build_savings_timeline(
         }
     }
 
-    let overrides: HashMap<&str, &PeriodOverride> = data
-        .period_overrides
-        .iter()
-        .map(|o| (o.id.as_str(), o))
-        .collect();
+    let overrides = override_map(data);
 
     let mut buckets: BTreeMap<String, DayBucket> = BTreeMap::new();
 
@@ -168,50 +164,8 @@ pub(crate) fn build_savings_timeline(
             if ov.is_some_and(|o| o.skipped) {
                 continue;
             }
-            let date = ov
-                .and_then(|o| o.date.clone())
-                .unwrap_or_else(|| raw.date.clone());
-            let occ = OccurrenceView {
-                entry_id: entry.id.clone(),
-                series_id: entry.series_id.clone(),
-                series_version: entry.series_version,
-                period_id: raw.period_id,
-                kind: entry.kind,
-                schedule: entry.schedule,
-                name: ov
-                    .and_then(|o| o.name.clone())
-                    .unwrap_or_else(|| entry.name.clone()),
-                subtitle: match ov.and_then(|o| o.subtitle.as_deref()) {
-                    Some(sub) => normalize_optional_text(Some(sub.to_string())),
-                    None => normalize_optional_text(entry.subtitle.clone()),
-                },
-                category_id: ov
-                    .and_then(|o| o.category_id.clone())
-                    .unwrap_or_else(|| entry.category_id.clone()),
-                amount_minor: ov
-                    .and_then(|o| o.amount_minor)
-                    .unwrap_or(entry.amount_minor),
-                projected: date.as_str() > today_str,
-                date: date.clone(),
-                base_date: entry.date.clone(),
-                frequency_months: entry.frequency_months,
-                instalment_index: raw.instalment_index,
-                total_months: if entry.schedule == EntrySchedule::Instalment {
-                    entry.total_months.map(|t| entry.instalment_offset + t)
-                } else {
-                    entry.total_months
-                },
-                skipped: false,
-                paused: false,
-                overridden: ov.is_some(),
-                has_end_date: entry.end_date.is_some(),
-                has_cancel_reminder: false,
-                cancel_reminder_due: false,
-                savings_pool_negative: false,
-                final_period_id: None,
-            };
-
-            let bucket = buckets.entry(date).or_default();
+            let occ = occurrence_view(&raw, ov, None, today_str);
+            let bucket = buckets.entry(occ.date.clone()).or_default();
             match entry.kind {
                 EntryKind::SavingsDeposit => bucket.deposits.push(occ),
                 EntryKind::SavingsWithdrawal => bucket.withdrawals.push(occ),

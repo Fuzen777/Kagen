@@ -12,6 +12,8 @@ import {
   RotateCcw,
   Trash2,
 } from "lucide-react";
+import { todayIso } from "./format.ts";
+import { canResume } from "./pauseHelpers.ts";
 import { isSavingsKind } from "./savingsHelpers.ts";
 import type { OccurrenceView } from "./types.ts";
 
@@ -24,6 +26,8 @@ export interface EntryContextMenuHandlers {
   onSaveAsTemplate: (occ: OccurrenceView) => void;
   onToggleSkip: (occ: OccurrenceView, skipped: boolean) => void;
   onPause: (occ: OccurrenceView) => void;
+  /** Leaves this payment out and moves the remaining instalments back. */
+  onPausePeriod: (occ: OccurrenceView) => void;
   onResume: (occ: OccurrenceView) => void;
   onResetOverride: (occ: OccurrenceView) => void;
   onDelete: (occ: OccurrenceView) => void;
@@ -37,6 +41,7 @@ export function buildEntryContextMenu(
   handlers: EntryContextMenuHandlers,
 ): ReactContextMenuEntry[] {
   const isRecurring = occ.schedule === "recurring" || occ.schedule === "instalment";
+  const resumable = canResume(occ, todayIso());
 
   if (!isRecurring) {
     return [
@@ -83,6 +88,16 @@ export function buildEntryContextMenu(
       icon: occ.skipped ? <RotateCcw size={15} /> : <Ban size={15} />,
       onSelect: () => handlers.onToggleSkip(occ, !occ.skipped),
     },
+    ...(occ.schedule === "instalment" && !occ.paused
+      ? [
+          {
+            id: "pause-period",
+            label: "Pause This Period",
+            icon: <PauseCircle size={15} />,
+            onSelect: () => handlers.onPausePeriod(occ),
+          } satisfies ReactContextMenuEntry,
+        ]
+      : []),
     {
       id: "edit-period",
       label: "Edit This Period Only…",
@@ -111,9 +126,9 @@ export function buildEntryContextMenu(
     },
     {
       id: "pause-rule",
-      label: occ.paused ? "Resume Rule" : "Pause Rule",
-      icon: occ.paused ? <PlayCircle size={15} /> : <PauseCircle size={15} />,
-      onSelect: () => (occ.paused ? handlers.onResume(occ) : handlers.onPause(occ)),
+      label: resumable ? "Resume Now" : "Pause Rule…",
+      icon: resumable ? <PlayCircle size={15} /> : <PauseCircle size={15} />,
+      onSelect: () => (resumable ? handlers.onResume(occ) : handlers.onPause(occ)),
     },
     ...(occ.schedule === "recurring" && !isSavingsKind(occ.kind)
       ? [

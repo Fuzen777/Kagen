@@ -275,6 +275,8 @@ export interface OccurrenceView {
   totalMonths: number | null;
   skipped: boolean;
   paused?: boolean;
+  /** The first day that counts again, when its pause has an end. */
+  resumesOn?: string;
   overridden: boolean;
   projected: boolean;
   hasEndDate: boolean;
@@ -387,7 +389,9 @@ export interface RecurringRuleView {
   latestDate: string | null;
   ended: boolean;
   paused?: boolean;
+  /** When the pause started, or will start if the rule isn't paused yet. */
   pausedSince?: string | null;
+  resumesOn?: string;
   hasSuccessor: boolean;
   hasCancelReminder: boolean;
   cancelReminderDue: boolean;

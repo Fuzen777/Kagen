@@ -150,6 +150,7 @@ pub fn run() {
         store::upsert_entry,
         store::delete_entry,
         store::delete_series,
+        store::list_period_starts,
         store::pause_entry_cmd,
         store::resume_entry_cmd,
         store::apply_entry_override,

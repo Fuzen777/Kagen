@@ -159,19 +159,32 @@ export const kagenAdapter = {
     return invoke<KagenData>("delete_series", { seriesId });
   },
 
-  pauseEntry(entryId: string, fromPeriodOrDate: string): Promise<KagenData> {
-    return invoke<KagenData>("pause_entry_cmd", { entryId, fromPeriodOrDate });
+  /** When this period starts, and the `following` ones after it. */
+  listPeriodStarts(data: KagenData, periodId: string, following: number): Promise<string[]> {
+    return invoke<string[]>("list_period_starts", { data, periodId, following });
+  },
+
+  /** A rule counts again from `resumeOn`, or only once it is resumed when that is left out. */
+  pauseEntry(
+    entryId: string,
+    fromPeriodOrDate: string,
+    resumeOn: string | null = null,
+  ): Promise<KagenData> {
+    return invoke<KagenData>("pause_entry_cmd", { entryId, fromPeriodOrDate, resumeOn });
   },
 
   resumeEntry(
     entryId: string,
     resumePeriodOrDate: string,
     moveOneTimeToDate?: string | null,
+    /** A period of the pause to end, when the rule may have several. */
+    pausedIn: string | null = null,
   ): Promise<KagenData> {
     return invoke<KagenData>("resume_entry_cmd", {
       entryId,
       resumePeriodOrDate,
       moveOneTimeToDate: moveOneTimeToDate ?? null,
+      pausedIn,
     });
   },
 

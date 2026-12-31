@@ -8,7 +8,6 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   List,
-  PauseCircle,
   Plus,
   SlidersHorizontal,
   TrendingUp,
@@ -49,6 +48,7 @@ import {
 import { BalanceCurve } from "./BalanceCurve.tsx";
 import { EntriesHistoryPanel } from "./EntriesHistoryPanel.tsx";
 import { EntryFilterBar } from "./EntryFilterBar.tsx";
+import { PausedBadge } from "./PausedBadge.tsx";
 import { RecurringRulesPanel } from "./RecurringRulesPanel.tsx";
 import { RollingMoney } from "./RollingMoney.tsx";
 import { StartingBalanceEditor } from "./StartingBalanceEditor.tsx";
@@ -279,18 +279,7 @@ export function EntriesView({
                   Skipped
                 </span>
               )}
-              {e.paused && (
-                <span
-                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium"
-                  style={{
-                    backgroundColor: "var(--kg-amber-soft)",
-                    color: "var(--kg-amber)",
-                  }}
-                >
-                  <PauseCircle size={10} />
-                  <span>Paused</span>
-                </span>
-              )}
+              {e.paused && <PausedBadge resumesOn={e.resumesOn} />}
               {!e.skipped && e.overridden && (
                 <span
                   className="rounded px-1.5 py-0.5 text-[11px]"

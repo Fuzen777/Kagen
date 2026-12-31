@@ -18,6 +18,7 @@ import {
   categoryFilterOptions,
 } from "../filterBarHelpers.ts";
 import { EntryFilterBar } from "./EntryFilterBar.tsx";
+import { PausedBadge } from "./PausedBadge.tsx";
 import { TodayBar } from "./TodayBar.tsx";
 
 interface Props {
@@ -142,17 +143,7 @@ export function EntriesHistoryPanel({
                   Skipped
                 </span>
               )}
-              {e.paused && (
-                <span
-                  className="rounded px-1.5 py-0.5 text-[10px] font-medium"
-                  style={{
-                    backgroundColor: "var(--kg-amber-soft)",
-                    color: "var(--kg-amber)",
-                  }}
-                >
-                  Paused
-                </span>
-              )}
+              {e.paused && <PausedBadge resumesOn={e.resumesOn} />}
               {!e.skipped && e.overridden && (
                 <span
                   className="rounded px-1.5 py-0.5 text-[10px]"

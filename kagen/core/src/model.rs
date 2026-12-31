@@ -1,3 +1,4 @@
+use crate::date::LocalDate;
 use crate::families::default_families;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -217,6 +218,14 @@ pub struct PauseRange {
     pub to: Option<String>,
 }
 
+impl PauseRange {
+    /// The first day that counts again, unless the pause has no end.
+    pub fn resumes_on(&self) -> Option<String> {
+        let to = LocalDate::parse(self.to.as_deref()?).ok()?;
+        Some(to.next_day().format_iso())
+    }
+}
+
 /// Importing a backup or deleting a category gives entries a new `updated_at`, which sync needs, though nobody edited
 /// them. This keeps the time of the last real edit. It only counts while `updated_at` still equals `at`, so any later edit
 /// takes over by itself.
@@ -297,6 +306,19 @@ impl Entry {
             .max()
     }
 
+    /// The pause with no end, or else the dated one that is running on that day or comes next.
+    pub fn current_pause(&self, today_str: &str) -> Option<&PauseRange> {
+        self.pause_ranges
+            .iter()
+            .find(|r| r.to.is_none())
+            .or_else(|| {
+                self.pause_ranges
+                    .iter()
+                    .filter(|r| r.to.as_deref().is_some_and(|to| to >= today_str))
+                    .min_by(|a, b| a.from.cmp(&b.from))
+            })
+    }
+
     pub fn matching_pause_range(&self, date_str: &str) -> Option<&PauseRange> {
         self.pause_ranges.iter().find(|r| {
             date_str >= r.from.as_str() && r.to.as_deref().is_none_or(|to| date_str <= to)
@@ -312,10 +334,7 @@ impl Entry {
         let mut extra = 0i32;
         for r in &self.pause_ranges {
             if let Some(ref to_str) = r.to
-                && let (Ok(from), Ok(to)) = (
-                    crate::date::LocalDate::parse(&r.from),
-                    crate::date::LocalDate::parse(to_str),
-                )
+                && let (Ok(from), Ok(to)) = (LocalDate::parse(&r.from), LocalDate::parse(to_str))
             {
                 let days = from.days_until(to).max(0) as i32;
                 extra = extra.saturating_add(days / 28 + 2);

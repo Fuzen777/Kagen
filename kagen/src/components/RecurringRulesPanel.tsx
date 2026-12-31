@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useTouchContextMenu } from "../touchContextMenu.ts";
-import { Bell, PauseCircle, PlayCircle, Plus, Repeat } from "lucide-react";
+import { Bell, PlayCircle, Plus, Repeat } from "lucide-react";
 import {
   filterRecurringRules,
   type RecurringRuleFilter,
@@ -12,6 +12,7 @@ import { isCheckingInflow, isSavingsKind } from "../savingsHelpers.ts";
 import type { Category, OccurrenceView, RecurringRuleView } from "../types.ts";
 import { RULE_FILTER_OPTIONS, categoryFilterOptions } from "../filterBarHelpers.ts";
 import { EntryFilterBar } from "./EntryFilterBar.tsx";
+import { PausedBadge } from "./PausedBadge.tsx";
 
 interface Props {
   rules: RecurringRuleView[];
@@ -116,6 +117,8 @@ export function RecurringRulesPanel({
             const isSavings = isSavingsKind(rule.kind);
             const instalmentStep =
               rule.anchorOccurrence.instalmentIndex ?? rule.paidInstalments;
+            // Paused now, or later on.
+            const hasPause = !rule.ended && Boolean(rule.paused || rule.pausedSince);
             const rowContent = (
               <button
                 type="button"
@@ -125,7 +128,7 @@ export function RecurringRulesPanel({
                   getItems: () => buildEntryContextMenu(rule.anchorOccurrence, menuHandlers),
                 })}
                 className={`kg-focus kg-long-press-target flex min-h-12 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-left text-xs transition hover:bg-[var(--kg-control)] ${
-                  rule.paused && !rule.ended
+                  hasPause
                     ? "rounded-lg sm:rounded-r-none"
                     : "w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] hover:border-[var(--kg-accent)]"
                 } ${rule.ended ? "opacity-65" : rule.paused ? "opacity-80" : ""}`}
@@ -176,17 +179,11 @@ export function RecurringRulesPanel({
                           {instalmentStep ?? 0}/{rule.totalMonths}
                         </span>
                       )}
-                      {rule.paused && !rule.ended && (
-                        <span
-                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium"
-                          style={{
-                            backgroundColor: "var(--kg-amber-soft)",
-                            color: "var(--kg-amber)",
-                          }}
-                        >
-                          <PauseCircle size={10} />
-                          <span>Paused</span>
-                        </span>
+                      {hasPause && (
+                        <PausedBadge
+                          resumesOn={rule.resumesOn}
+                          label={rule.paused ? undefined : `Pauses ${rule.pausedSince}`}
+                        />
                       )}
                       {rule.endDate && (
                         <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-3)]">
@@ -225,7 +222,7 @@ export function RecurringRulesPanel({
                           ? rule.latestDate
                             ? `Last ${rule.latestDate}`
                             : `Started ${rule.baseDate}`
-                          : rule.paused
+                          : rule.paused && !rule.nextDueDate
                             ? rule.pausedSince
                               ? `Paused since ${rule.pausedSince}`
                               : "Paused"
@@ -254,7 +251,7 @@ export function RecurringRulesPanel({
               </button>
             );
 
-            if (!rule.paused || rule.ended) {
+            if (!hasPause) {
               return <div key={rule.entryId}>{rowContent}</div>;
             }
 
@@ -276,7 +273,7 @@ export function RecurringRulesPanel({
                     }}
                   >
                     <PlayCircle size={13} />
-                    <span>Resume</span>
+                    <span>{rule.paused ? "Resume Now" : "Cancel Pause"}</span>
                   </button>
                 </div>
               </div>

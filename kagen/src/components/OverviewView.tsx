@@ -32,6 +32,7 @@ import {
 } from "../icons.tsx";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 import { BalanceCurve } from "./BalanceCurve.tsx";
+import { PausedBadge } from "./PausedBadge.tsx";
 import { RollingMoney } from "./RollingMoney.tsx";
 import { StartingBalanceEditor } from "./StartingBalanceEditor.tsx";
 
@@ -211,9 +212,10 @@ export function OverviewView({
                     · {item.subtitle}
                   </span>
                 )}
-                {changedAt !== undefined && (item.skipped || item.paused) && (
+                {changedAt !== undefined && item.paused && <PausedBadge resumesOn={item.resumesOn} />}
+                {changedAt !== undefined && item.skipped && (
                   <span className="shrink-0 rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--kg-text-2)]">
-                    {item.paused ? "Paused" : "Skipped"}
+                    Skipped
                   </span>
                 )}
               </div>

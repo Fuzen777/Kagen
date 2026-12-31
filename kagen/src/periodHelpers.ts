@@ -21,6 +21,14 @@ function parseIsoUtcDay(iso: string): number | null {
   return Math.floor(utcMs / MS_PER_DAY);
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** `2027-01-05` as `Jan 5`. */
+export function shortDate(iso: string): string {
+  const [, month, day] = iso.split("-").map(Number);
+  return `${MONTHS[month - 1]} ${day}`;
+}
+
 /** Inclusive count of calendar days left from `todayIso` through `periodEndIso` (inclusive). */
 export function computeInclusiveDaysLeft(
   todayIso: string,

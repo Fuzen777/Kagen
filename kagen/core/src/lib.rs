@@ -2867,6 +2867,7 @@ mod integration_tests {
             "ot-overdue",
             "2026-03-01",
             Some("2026-03-15"),
+            None,
             20,
         )
         .unwrap();
@@ -2892,7 +2893,7 @@ mod integration_tests {
             note: None,
         });
         data.entries.push(sub);
-        crate::periods::pause_entry(&mut data, "sub-1", "2026-03-01", 30).unwrap();
+        crate::periods::pause_entry(&mut data, "sub-1", "2026-03-01", None, 30).unwrap();
 
         let mar_sub = compute_period_summary(&data, "2026-03-01", "2026-03-15").unwrap();
         let mar_row = mar_sub
@@ -2916,9 +2917,16 @@ mod integration_tests {
         assert!(!rule_row.ended);
 
         // Resume in May: March & April stay excluded, May+ and reminder resume cleanly.
-        crate::periods::resume_entry(&mut data, "sub-1", "2026-05-01", None, 40).unwrap();
-        let mar_resumed = compute_period_summary(&data, "2026-03-01", "2026-05-05").unwrap();
-        assert!(!mar_resumed.entries.iter().any(|e| e.entry_id == "sub-1"));
+        crate::periods::resume_entry(&mut data, "sub-1", "2026-05-01", None, None, 40).unwrap();
+        for period in ["2026-03-01", "2026-04-01"] {
+            let paused = compute_period_summary(&data, period, "2026-05-05").unwrap();
+            let row = paused.entries.iter().find(|e| e.entry_id == "sub-1");
+            assert!(row.is_some_and(|e| e.paused && e.resumes_on.as_deref() == Some("2026-05-01")));
+            assert_eq!(
+                paused.total_planned_expenses_minor,
+                15_000 * i64::from(period == "2026-03-01")
+            );
+        }
         let may_resumed = compute_period_summary(&data, "2026-05-01", "2026-05-05").unwrap();
         assert!(
             may_resumed
@@ -2951,13 +2959,15 @@ mod integration_tests {
             updated_at: 10,
         });
         // Paid Jan (1/4) & Feb (2/4), paused Mar & Apr, resumed May → May (3/4) & Jun (4/4).
-        crate::periods::pause_entry(&mut data, "inst-shift", "2026-03-01", 50).unwrap();
-        crate::periods::resume_entry(&mut data, "inst-shift", "2026-05-01", None, 60).unwrap();
+        crate::periods::pause_entry(&mut data, "inst-shift", "2026-03-01", None, 50).unwrap();
+        crate::periods::resume_entry(&mut data, "inst-shift", "2026-05-01", None, None, 60)
+            .unwrap();
 
         let inst = data.entries.iter().find(|e| e.id == "inst-shift").unwrap();
         let occs = expand_entry_occurrences(inst, &data, LocalDate::parse("2026-12-31").unwrap());
         let dates_and_idx: Vec<(&str, Option<u32>)> = occs
             .iter()
+            .filter(|o| !o.paused)
             .map(|o| (o.date.as_str(), o.instalment_index))
             .collect();
         assert_eq!(

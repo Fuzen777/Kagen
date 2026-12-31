@@ -107,6 +107,7 @@ import {
 import { PeriodBar } from "./components/PeriodBar.tsx";
 import { OverviewView } from "./components/OverviewView.tsx";
 import { EntriesView } from "./components/EntriesView.tsx";
+import { PauseDialog, type PauseTarget } from "./components/PauseDialog.tsx";
 import { SavingsView } from "./components/SavingsView.tsx";
 import { SavingsAdjustmentModal } from "./components/SavingsAdjustmentModal.tsx";
 import { InsightsView } from "./components/InsightsView.tsx";
@@ -260,6 +261,7 @@ function KagenAppInner() {
   const [modalInitialDraft, setModalInitialDraft] = useState<EntryDraft | null>(null);
   const [modalDraftNonce, setModalDraftNonce] = useState(0);
   const [tplModalOpen, setTplModalOpen] = useState(false);
+  const [pauseTarget, setPauseTarget] = useState<PauseTarget | null>(null);
   const [tplModalMode, setTplModalMode] = useState<"create" | "edit">("create");
   const [tplModalDraft, setTplModalDraft] = useState<Partial<Template> | null>(null);
   const [tplDraftNonce, setTplDraftNonce] = useState(0);
@@ -378,9 +380,10 @@ function KagenAppInner() {
   }, [tplModalDraft]);
 
   useEffect(() => {
-    modalOpenRef.current = modalOpen || adjModalOpen || tplModalOpen || setup !== null;
+    modalOpenRef.current =
+      modalOpen || adjModalOpen || tplModalOpen || setup !== null || pauseTarget !== null;
     firstLaunchRef.current = setup?.firstLaunch ?? false;
-  }, [modalOpen, adjModalOpen, tplModalOpen, setup]);
+  }, [modalOpen, adjModalOpen, tplModalOpen, setup, pauseTarget]);
 
   useEffect(() => {
     if (!data || view !== "entries" || entriesMode !== "all_history") return;
@@ -1088,17 +1091,19 @@ function KagenAppInner() {
     [commitData, notifyUnlessShown],
   );
 
-  const handlePauseEntry = useCallback(
-    async (occ: OccurrenceView) => {
+  const pauseEntry = useCallback(
+    async (occ: OccurrenceView, resumeOn: string | null) => {
       const fromAnchor =
         occ.schedule === "one_time" ? occ.date : occ.periodId;
-      const next = await kagenAdapter.pauseEntry(occ.entryId, fromAnchor);
+      const next = await kagenAdapter.pauseEntry(occ.entryId, fromAnchor, resumeOn);
       await commitData(next);
       await notifyUnlessShown(
         {
           tone: "info",
           title: `${entryLabel(occ)} Paused`,
-          message: "It doesn't count in balances or Insights until you resume it.",
+          message: resumeOn
+            ? `Payments count again from ${resumeOn}.`
+            : "It doesn't count in balances or Insights until you resume it.",
           opens: { kind: "entry", entryId: occ.entryId, period: occ.periodId },
         },
         () => isEntryOnScreen(occ.entryId, "rule"),
@@ -1107,11 +1112,35 @@ function KagenAppInner() {
     [commitData, notifyUnlessShown],
   );
 
+  const handlePauseEntry = useCallback(
+    async (occ: OccurrenceView) => {
+      if (occ.schedule === "one_time") return pauseEntry(occ, null);
+      if (!data) return;
+      const [from, ...nextStarts] = await kagenAdapter.listPeriodStarts(data, occ.periodId, 3);
+      setPauseTarget({ occ, from, nextStarts });
+    },
+    [data, pauseEntry],
+  );
+
+  const handlePausePeriod = useCallback(
+    async (occ: OccurrenceView) => {
+      if (!data) return;
+      const [, nextStart] = await kagenAdapter.listPeriodStarts(data, occ.periodId, 1);
+      await pauseEntry(occ, nextStart);
+    },
+    [data, pauseEntry],
+  );
+
   const handleResumeEntry = useCallback(
     async (occ: OccurrenceView) => {
       const resumeAnchor =
         occ.schedule === "one_time" ? occ.periodId : todayIso();
-      const next = await kagenAdapter.resumeEntry(occ.entryId, resumeAnchor, null);
+      const next = await kagenAdapter.resumeEntry(
+        occ.entryId,
+        resumeAnchor,
+        null,
+        occ.paused ? occ.periodId : null,
+      );
       await commitData(next);
       await notifyUnlessShown(
         {
@@ -1350,6 +1379,7 @@ function KagenAppInner() {
       onSaveAsTemplate: (occ) => openSaveEntryAsTemplate(occ),
       onToggleSkip: (occ, skipped) => void handleToggleSkip(occ, skipped),
       onPause: (occ) => void handlePauseEntry(occ),
+      onPausePeriod: (occ) => void handlePausePeriod(occ),
       onResume: (occ) => void handleResumeEntry(occ),
       onResetOverride: (occ) => void handleResetOverride(occ),
       onDelete: (occ) => openEdit(occ, { confirmDelete: true }),
@@ -1360,6 +1390,7 @@ function KagenAppInner() {
       openSaveEntryAsTemplate,
       handleToggleSkip,
       handlePauseEntry,
+      handlePausePeriod,
       handleResumeEntry,
       handleResetOverride,
     ],
@@ -2940,6 +2971,7 @@ function KagenAppInner() {
           }}
           onToggleSkip={handleToggleSkip}
           onPauseRule={handlePauseEntry}
+          onPausePeriod={handlePausePeriod}
           onResumeRule={handleResumeEntry}
           onClearOverride={handleResetOverride}
           onDelete={async (entryId) => {
@@ -3083,6 +3115,17 @@ function KagenAppInner() {
             )
           }
           onOpenExternal={(url) => void kagenAdapter.openExternal(url)}
+        />
+      )}
+
+      {pauseTarget && (
+        <PauseDialog
+          target={pauseTarget}
+          onPause={async (resumeOn) => {
+            await pauseEntry(pauseTarget.occ, resumeOn);
+            setPauseTarget(null);
+          }}
+          onClose={() => setPauseTarget(null)}
         />
       )}
 

@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn pausing_counts() {
         let mut data = budget();
-        pause_entry(&mut data, "coat-1", "2027-02-10", 600).unwrap();
+        pause_entry(&mut data, "coat-1", "2027-02-10", None, 600).unwrap();
         let recent = compute_recent(&data, TODAY).unwrap();
         assert_eq!(recent[0].occurrence.entry_id, "coat-1");
         assert!(recent[0].occurrence.paused);
@@ -196,7 +196,7 @@ mod tests {
         assert_eq!(rows(&data), before);
 
         // A later edit counts again.
-        pause_entry(&mut data, "coat-1", "2027-02-10", 900).unwrap();
+        pause_entry(&mut data, "coat-1", "2027-02-10", None, 900).unwrap();
         assert_eq!(rows(&data)[0], row("coat", "2027-02-01", 900));
     }
 }
