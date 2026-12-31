@@ -61,8 +61,10 @@ pub fn xml_escape(input: &str) -> String {
 }
 
 #[allow(dead_code)]
-pub fn build_windows_task_xml(exe_path: &str) -> String {
+/// The task belongs to one user: without administrator rights, Windows refuses one that starts when anyone signs in.
+pub fn build_windows_task_xml(exe_path: &str, user_sid: &str) -> String {
     let escaped_exe = xml_escape(exe_path);
+    let escaped_sid = xml_escape(user_sid);
     format!(
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -79,11 +81,13 @@ pub fn build_windows_task_xml(exe_path: &str) -> String {
     </CalendarTrigger>
     <LogonTrigger>
       <Enabled>true</Enabled>
+      <UserId>{escaped_sid}</UserId>
       <Delay>PT1M</Delay>
     </LogonTrigger>
   </Triggers>
   <Principals>
     <Principal id="Author">
+      <UserId>{escaped_sid}</UserId>
       <LogonType>InteractiveToken</LogonType>
       <RunLevel>LeastPrivilege</RunLevel>
     </Principal>
@@ -338,6 +342,31 @@ fn is_windows_task_registered() -> bool {
         .unwrap_or(false)
 }
 
+/// Finds the security identifier in the output of `whoami /user /fo csv /nh`, such as `"pc\name","S-1-5-21-1-2-3-1001"`.
+#[cfg(target_os = "windows")]
+fn parse_user_sid(whoami_csv: &str) -> Option<String> {
+    let (_, sid) = whoami_csv.trim().rsplit_once(",\"")?;
+    let sid = sid.trim_end_matches('"');
+    let digits_and_dashes = sid.strip_prefix("S-1-")?;
+    digits_and_dashes
+        .chars()
+        .all(|letter| letter.is_ascii_digit() || letter == '-')
+        .then(|| sid.to_owned())
+}
+
+#[cfg(target_os = "windows")]
+fn current_user_sid() -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+
+    let output = std::process::Command::new("whoami.exe")
+        .args(["/user", "/fo", "csv", "/nh"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|err| format!("Failed to run whoami.exe: {err}"))?;
+    parse_user_sid(&String::from_utf8_lossy(&output.stdout))
+        .ok_or_else(|| "Failed to identify the current Windows user".to_owned())
+}
+
 #[cfg(target_os = "windows")]
 fn sync_windows_task(enabled: bool, active_count: usize) -> Result<bool, String> {
     use std::os::windows::process::CommandExt;
@@ -357,7 +386,7 @@ fn sync_windows_task(enabled: bool, active_count: usize) -> Result<bool, String>
     let exe_path = std::env::current_exe()
         .map_err(|err| format!("Failed to locate Kagen executable: {err}"))?;
     let exe_str = exe_path.to_string_lossy().to_string();
-    let xml = build_windows_task_xml(&exe_str);
+    let xml = build_windows_task_xml(&exe_str, &current_user_sid()?);
     let xml_bytes = encode_utf16le_with_bom(&xml);
     let tmp_path = std::env::temp_dir().join(format!(
         "kagen-reminders-{}.xml",
@@ -698,6 +727,8 @@ mod tests {
     use super::*;
     use kagen_core::model::EntryKind;
 
+    const TEST_SID: &str = "S-1-5-21-1-2-3-1001";
+
     #[test]
     fn xml_escape_escapes_special_chars() {
         assert_eq!(
@@ -708,12 +739,35 @@ mod tests {
 
     #[test]
     fn build_windows_task_xml_escapes_exe_and_sets_check_arg() {
-        let xml = build_windows_task_xml(r#"D:\Apps\R&D\Kagen.exe"#);
+        let xml = build_windows_task_xml(r#"D:\Apps\R&D\Kagen.exe"#, TEST_SID);
         assert!(xml.contains("encoding=\"UTF-16\""));
         assert!(xml.contains("<Command>D:\\Apps\\R&amp;D\\Kagen.exe</Command>"));
         assert!(xml.contains("<Arguments>--check-reminders</Arguments>"));
         assert!(xml.contains("<StartWhenAvailable>true</StartWhenAvailable>"));
         assert!(xml.contains("<Hidden>true</Hidden>"));
+    }
+
+    #[test]
+    fn windows_task_is_limited_to_one_user() {
+        let xml = build_windows_task_xml(r"D:\Apps\Kagen.exe", TEST_SID);
+        let user = format!("<UserId>{TEST_SID}</UserId>");
+        let within = |tag: &str| {
+            let (before_end, _) = xml.split_once(&format!("</{tag}>")).unwrap();
+            before_end.rsplit_once(&format!("<{tag}")).unwrap().1
+        };
+        // Either one alone still gets "Access is denied" from Task Scheduler.
+        assert!(within("LogonTrigger").contains(&user));
+        assert!(within("Principal").contains(&user));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn reads_the_user_sid_from_whoami() {
+        let csv = format!("\"some-pc\\zo\u{FFFD}, jr\",\"{TEST_SID}\"\r\n");
+        assert_eq!(parse_user_sid(&csv).as_deref(), Some(TEST_SID));
+        assert_eq!(parse_user_sid("ERROR: Access is denied."), None);
+        assert_eq!(parse_user_sid("\"pc\\user\",\"S-1-5-21-<x/>\""), None);
+        assert!(current_user_sid().unwrap().starts_with("S-1-"));
     }
 
     #[test]
@@ -791,13 +845,15 @@ mod tests {
     #[test]
     fn uninstalling_only_removes_this_copys_reminder_task() {
         let own = r"C:\Users\Someone\AppData\Local\Kagen\Kagen.exe";
-        let xml = decode_task_xml(&encode_utf16le_with_bom(&build_windows_task_xml(own)));
+        let xml = decode_task_xml(&encode_utf16le_with_bom(&build_windows_task_xml(
+            own, TEST_SID,
+        )));
         assert!(task_runs(&xml, &own.to_uppercase()));
         assert!(!task_runs(&xml, r"D:\Apps\Kagen\Kagen.exe"));
         assert!(!task_runs("<Task></Task>", own));
 
         let accented = r"C:\Users\Zoé & Co\Kagen.exe";
-        let xml = build_windows_task_xml(accented);
+        let xml = build_windows_task_xml(accented, TEST_SID);
         assert!(task_runs(&decode_task_xml(xml.as_bytes()), accented));
         assert!(task_runs(&xml.replace('é', "?"), accented));
     }
