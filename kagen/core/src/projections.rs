@@ -3,10 +3,8 @@ use crate::model::{
     Category, EntryKind, EntrySchedule, KagenData, PauseRange, PeriodOverride,
     normalize_optional_text,
 };
-use crate::periods::{
-    PeriodBounds, RawOccurrence, expand_entry_occurrences, period_by_id, period_for_date,
-    shift_period,
-};
+use crate::payments::{Overrides, earliest_payment_date, payments_through};
+use crate::periods::{PeriodBounds, RawOccurrence, period_by_id, period_for_date, shift_period};
 use crate::recent::{RecentChange, compute_recent};
 use crate::reminders::{CancelReminderView, compute_reminders};
 use crate::savings::build_savings_timeline;
@@ -56,6 +54,9 @@ pub struct OccurrenceView {
     pub final_period_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resumes_on: Option<String>,
+    /// When it was due, for a payment that was given another date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_date: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -177,6 +178,7 @@ pub(crate) fn occurrence_view(
     let date = ov
         .and_then(|o| o.date.clone())
         .unwrap_or_else(|| raw.date.clone());
+    let is_moved = date != raw.date;
     OccurrenceView {
         entry_id: entry.id.clone(),
         series_id: entry.series_id.clone(),
@@ -216,6 +218,7 @@ pub(crate) fn occurrence_view(
         savings_pool_negative: false,
         final_period_id: None,
         resumes_on: raw.resumes_on.clone(),
+        due_date: is_moved.then(|| raw.date.clone()),
     }
 }
 
@@ -228,7 +231,7 @@ pub fn resolve_period_occurrences(
     let Ok(end_date) = LocalDate::parse(&bounds.end) else {
         return Vec::new();
     };
-    let overrides = override_map(data);
+    let overrides = Overrides::new(data);
     let reminder_map: HashMap<String, bool> = compute_reminders(data, today_str)
         .unwrap_or_default()
         .into_iter()
@@ -237,17 +240,15 @@ pub fn resolve_period_occurrences(
     let mut rows = Vec::new();
 
     for entry in &data.entries {
-        for raw in expand_entry_occurrences(entry, data, end_date) {
-            if raw.period_id != bounds.id {
-                continue;
+        for payment in payments_through(entry, data, &overrides, end_date) {
+            if payment.counts_in(bounds) {
+                rows.push(occurrence_view(
+                    &payment.raw,
+                    payment.ov,
+                    reminder_map.get(&entry.id).copied(),
+                    today_str,
+                ));
             }
-            let ov_id = PeriodOverride::make_id(&entry.id, &bounds.id);
-            rows.push(occurrence_view(
-                &raw,
-                overrides.get(ov_id.as_str()).copied(),
-                reminder_map.get(&entry.id).copied(),
-                today_str,
-            ));
         }
     }
 
@@ -302,13 +303,7 @@ pub fn suggested_starting_balance(
     period_id: &str,
     today_str: &str,
 ) -> Result<i64, String> {
-    let Ok(earliest_entry) = data
-        .entries
-        .iter()
-        .filter_map(|e| LocalDate::parse(&e.date).ok())
-        .min()
-        .ok_or(())
-    else {
+    let Some(earliest_entry) = earliest_payment_date(data) else {
         return Ok(0);
     };
 
@@ -543,7 +538,7 @@ pub fn compute_radar(
 
     let today = LocalDate::parse(today_str)?;
     let horizon = today.add_months_clamped(13);
-    let overrides = override_map(data);
+    let overrides = Overrides::new(data);
     let reminders = compute_reminders(data, today_str)?;
     let reminder_map: HashMap<String, bool> = reminders
         .iter()
@@ -560,22 +555,21 @@ pub fn compute_radar(
         if entry.schedule == EntrySchedule::Recurring
             && entry.frequency_months.unwrap_or(1) >= min_freq
         {
-            for raw in expand_entry_occurrences(entry, data, horizon) {
-                if raw.paused || raw.date.as_str() < today_str {
-                    continue;
-                }
-                let ov_id = PeriodOverride::make_id(&entry.id, &raw.period_id);
-                let ov = overrides.get(ov_id.as_str()).copied();
-                if ov.is_some_and(|o| o.skipped) {
-                    continue;
-                }
+            let next = payments_through(entry, data, &overrides, horizon)
+                .into_iter()
+                .filter(|p| p.date >= today && !p.raw.paused && !p.ov.is_some_and(|o| o.skipped))
+                .min_by_key(|p| p.date);
+            if let Some(next) = next {
                 renewals.push(OccurrenceView {
-                    date: raw.date.clone(),
                     projected: true,
                     total_months: None,
-                    ..occurrence_view(&raw, ov, reminder_map.get(&entry.id).copied(), today_str)
+                    ..occurrence_view(
+                        &next.raw,
+                        next.ov,
+                        reminder_map.get(&entry.id).copied(),
+                        today_str,
+                    )
                 });
-                break;
             }
         }
 
@@ -593,43 +587,21 @@ pub fn compute_radar(
                 .map(|a| a.add_months_clamped(span_months))
                 .unwrap_or(horizon)
                 .max(horizon);
-            let occs: Vec<_> = expand_entry_occurrences(entry, data, instalment_horizon)
-                .into_iter()
-                .filter(|o| !o.paused)
-                .collect();
-            if let Some(last) = occs.last()
-                && last.date.as_str() >= bounds.start.as_str()
+            let mut payments = payments_through(entry, data, &overrides, instalment_horizon);
+            payments.retain(|p| !p.raw.paused);
+            payments.sort_by_key(|p| p.date);
+            if let Some(last) = payments.last()
+                && last.date >= LocalDate::parse(&bounds.start)?
             {
-                let next_occ = occs
-                    .iter()
-                    .find(|o| o.date.as_str() >= today_str)
-                    .unwrap_or(last);
+                let next = payments.iter().find(|p| p.date >= today).unwrap_or(last);
                 ending_instalments.push(OccurrenceView {
-                    entry_id: entry.id.clone(),
-                    series_id: entry.series_id.clone(),
-                    series_version: entry.series_version,
-                    period_id: next_occ.period_id.clone(),
-                    kind: entry.kind,
-                    schedule: entry.schedule,
-                    name: entry.name.clone(),
-                    subtitle: normalize_optional_text(entry.subtitle.clone()),
-                    category_id: entry.category_id.clone(),
-                    amount_minor: entry.amount_minor,
-                    date: next_occ.date.clone(),
-                    base_date: entry.date.clone(),
-                    frequency_months: None,
-                    instalment_index: next_occ.instalment_index,
+                    date: next.date.format_iso(),
+                    projected: next.date > today,
                     total_months: Some(entry.instalment_offset + total),
-                    skipped: false,
-                    paused: false,
-                    overridden: false,
-                    projected: next_occ.date.as_str() > today_str,
+                    frequency_months: None,
                     has_end_date: true,
-                    has_cancel_reminder: false,
-                    cancel_reminder_due: false,
-                    savings_pool_negative: false,
-                    final_period_id: Some(last.period_id.clone()),
-                    resumes_on: None,
+                    final_period_id: Some(last.period_id(data)?),
+                    ..occurrence_view(&next.raw, None, None, today_str)
                 });
             }
         }
@@ -821,7 +793,7 @@ pub fn compute_recurring_rules(
     today_str: &str,
 ) -> Result<Vec<RecurringRuleView>, String> {
     let today = LocalDate::parse(today_str)?;
-    let overrides = override_map(data);
+    let overrides = Overrides::new(data);
     let reminder_map: HashMap<String, bool> = compute_reminders(data, today_str)?
         .into_iter()
         .map(|r| (r.entry_id, r.is_due))
@@ -862,25 +834,17 @@ pub fn compute_recurring_rules(
             EntrySchedule::OneTime => continue,
         };
 
-        let raw_occs = expand_entry_occurrences(entry, data, horizon);
-        let active_raws: Vec<_> = raw_occs.iter().filter(|o| !o.paused).collect();
-        let next_raw = active_raws
+        let mut payments = payments_through(entry, data, &overrides, horizon);
+        payments.sort_by_key(|p| p.date);
+        let to_come = || payments.iter().filter(|p| !p.raw.paused && p.date >= today);
+        let next = to_come()
+            .find(|p| !p.ov.is_some_and(|ov| ov.skipped))
+            .or_else(|| to_come().next());
+        let latest = payments
             .iter()
-            .copied()
-            .find(|o| {
-                o.date.as_str() >= today_str
-                    && !overrides
-                        .get(PeriodOverride::make_id(&entry.id, &o.period_id).as_str())
-                        .is_some_and(|ov| ov.skipped)
-            })
-            .or_else(|| {
-                active_raws
-                    .iter()
-                    .copied()
-                    .find(|o| o.date.as_str() >= today_str)
-            });
-        let latest_raw = active_raws.last().copied().or_else(|| raw_occs.last());
-        let ended = has_successor || (!is_paused && next_raw.is_none());
+            .rfind(|p| !p.raw.paused)
+            .or_else(|| payments.last());
+        let ended = has_successor || (!is_paused && next.is_none());
         let series_total_months = if entry.schedule == EntrySchedule::Instalment {
             entry.total_months.map(|t| entry.instalment_offset + t)
         } else {
@@ -889,9 +853,9 @@ pub fn compute_recurring_rules(
         let paid_instalments = if entry.schedule == EntrySchedule::Instalment {
             Some(
                 entry.instalment_offset
-                    + active_raws
+                    + payments
                         .iter()
-                        .filter(|o| o.date.as_str() <= today_str)
+                        .filter(|p| !p.raw.paused && p.date <= today)
                         .count() as u32,
             )
         } else {
@@ -901,20 +865,19 @@ pub fn compute_recurring_rules(
         let has_cancel_reminder = reminder_map.contains_key(&entry.id);
         let cancel_reminder_due = reminder_map.get(&entry.id).copied().unwrap_or(false);
 
-        let anchor_occurrence = if let Some(raw) = next_raw.or(latest_raw) {
-            let ov_id = PeriodOverride::make_id(&entry.id, &raw.period_id);
+        let anchor_occurrence = if let Some(shown) = next.or(latest) {
             OccurrenceView {
                 total_months: series_total_months,
                 paused: is_paused,
                 resumes_on: resumes_on.clone().filter(|_| is_paused),
                 final_period_id: if entry.schedule == EntrySchedule::Instalment {
-                    latest_raw.map(|l| l.period_id.clone())
+                    latest.map(|p| p.period_id(data)).transpose()?
                 } else {
                     None
                 },
                 ..occurrence_view(
-                    raw,
-                    overrides.get(ov_id.as_str()).copied(),
+                    &shown.raw,
+                    shown.ov,
                     reminder_map.get(&entry.id).copied(),
                     today_str,
                 )
@@ -949,6 +912,7 @@ pub fn compute_recurring_rules(
                 savings_pool_negative: false,
                 final_period_id: None,
                 resumes_on: None,
+                due_date: None,
             }
         };
 
@@ -970,9 +934,9 @@ pub fn compute_recurring_rules(
             next_due_date: if ended || (is_paused && resumes_on.is_none()) {
                 None
             } else {
-                next_raw.map(|o| o.date.clone())
+                next.map(|p| p.date.format_iso())
             },
-            latest_date: latest_raw.map(|o| o.date.clone()),
+            latest_date: latest.map(|p| p.date.format_iso()),
             ended,
             paused: is_paused,
             paused_since,
@@ -1052,6 +1016,7 @@ pub fn compute_overdue_paused(
             savings_pool_negative: false,
             final_period_id: None,
             resumes_on: None,
+            due_date: None,
         });
     }
     rows.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.name.cmp(&b.name)));
@@ -1090,10 +1055,8 @@ pub fn compute_entries_history(
     include_future: bool,
 ) -> Result<EntriesHistoryView, String> {
     let cur = period_for_date(today_str, data)?;
-    let earliest_iso = data
-        .entries
-        .iter()
-        .filter_map(|e| LocalDate::parse(&e.date).ok())
+    let earliest_iso = earliest_payment_date(data)
+        .into_iter()
         .chain(
             data.periods
                 .iter()

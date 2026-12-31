@@ -48,6 +48,7 @@ import {
 import { exactMoneyTooltip, fmtMoney, minorToInput, readAmountField, todayIso } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { canResume, isRulePaused } from "../pauseHelpers.ts";
+import { canPayEarly, earlyLabel } from "../paymentHelpers.ts";
 import { determineTemplateFocusTarget, templateDisplayLabel } from "../templateHelpers.ts";
 import {
   applyLeadingSignShortcut,
@@ -95,6 +96,7 @@ interface Props {
     detailsOnly: { name: string; categoryId: string },
   ) => Promise<void>;
   onToggleSkip: (occurrence: OccurrenceView, skipped: boolean) => Promise<void>;
+  onPayEarly?: (occurrence: OccurrenceView) => void;
   onPauseRule?: (occurrence: OccurrenceView) => Promise<void>;
   onPausePeriod?: (occurrence: OccurrenceView) => Promise<void>;
   onResumeRule?: (occurrence: OccurrenceView) => Promise<void>;
@@ -133,6 +135,7 @@ export function EntryModal({
   onUpdateOneTime,
   onApplyScopeEdit,
   onToggleSkip,
+  onPayEarly,
   onPauseRule,
   onPausePeriod,
   onResumeRule,
@@ -222,10 +225,21 @@ export function EntryModal({
   );
   const [date, setDate] = useState(
     recoveredDraft?.date ??
+      (scope === "forward" ? editingOccurrence?.dueDate : undefined) ??
       editingOccurrence?.date ??
       initialDraft?.date ??
       todayIso(),
   );
+  // A payment given another date keeps it to itself: the rule goes by when it is due.
+  const changeScope = (next: EditScope) => {
+    if (editingOccurrence?.dueDate) {
+      const own = editingOccurrence.date;
+      const due = editingOccurrence.dueDate;
+      if (next === "forward" && date === own) setDate(due);
+      if (next !== "forward" && date === due) setDate(own);
+    }
+    setScope(next);
+  };
   const recoveredCategoryId =
     recoveredDraft !== null
       ? recoveredDraft.isSavings
@@ -896,8 +910,21 @@ export function EntryModal({
                   >
                     {editingOccurrence.skipped ? "Unskip This Period" : "Skip This Period"}
                   </button>
+                  {onPayEarly && canPayEarly(editingOccurrence, todayIso()) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onPayEarly(editingOccurrence);
+                        onClose();
+                      }}
+                      className="kg-focus h-7 cursor-pointer rounded border border-[var(--kg-border)] bg-[var(--kg-control)] px-2 text-xs text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
+                    >
+                      {earlyLabel(editingOccurrence.kind)}…
+                    </button>
+                  )}
                   {editingOccurrence.schedule === "instalment" &&
                     !editingOccurrence.paused &&
+                    !editingOccurrence.dueDate &&
                     !canResumeRule &&
                     onPausePeriod && (
                       <button
@@ -986,7 +1013,7 @@ export function EntryModal({
                       type="radio"
                       name="edit-scope"
                       checked={scope === opt.id}
-                      onChange={() => setScope(opt.id)}
+                      onChange={() => changeScope(opt.id)}
                       className="mt-0.5"
                     />
                     <span>

@@ -1,10 +1,11 @@
 use crate::date::LocalDate;
 use crate::model::{
-    EntryKind, EntrySchedule, KagenData, PeriodOverride, SavingsAdjustment, SavingsAdjustmentMode,
+    EntryKind, EntrySchedule, KagenData, SavingsAdjustment, SavingsAdjustmentMode,
     normalize_optional_text,
 };
-use crate::periods::{expand_entry_occurrences, period_for_date};
-use crate::projections::{OccurrenceView, occurrence_view, override_map};
+use crate::payments::{Overrides, payments_through};
+use crate::periods::period_for_date;
+use crate::projections::{OccurrenceView, occurrence_view};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -144,7 +145,7 @@ pub(crate) fn build_savings_timeline(
         }
     }
 
-    let overrides = override_map(data);
+    let overrides = Overrides::new(data);
 
     let mut buckets: BTreeMap<String, DayBucket> = BTreeMap::new();
 
@@ -155,16 +156,11 @@ pub(crate) fn build_savings_timeline(
         if entry.schedule == EntrySchedule::OneTime && entry.paused {
             continue;
         }
-        for raw in expand_entry_occurrences(entry, data, horizon_end) {
-            if raw.paused {
+        for payment in payments_through(entry, data, &overrides, horizon_end) {
+            if payment.raw.paused || payment.ov.is_some_and(|o| o.skipped) {
                 continue;
             }
-            let ov_id = PeriodOverride::make_id(&entry.id, &raw.period_id);
-            let ov = overrides.get(ov_id.as_str()).copied();
-            if ov.is_some_and(|o| o.skipped) {
-                continue;
-            }
-            let occ = occurrence_view(&raw, ov, None, today_str);
+            let occ = occurrence_view(&payment.raw, payment.ov, None, today_str);
             let bucket = buckets.entry(occ.date.clone()).or_default();
             match entry.kind {
                 EntryKind::SavingsDeposit => bucket.deposits.push(occ),

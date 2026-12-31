@@ -17,6 +17,7 @@ import {
   TYPE_FILTER_OPTIONS,
   categoryFilterOptions,
 } from "../filterBarHelpers.ts";
+import { EditedBadge } from "./EditedBadge.tsx";
 import { EntryFilterBar } from "./EntryFilterBar.tsx";
 import { PausedBadge } from "./PausedBadge.tsx";
 import { TodayBar } from "./TodayBar.tsx";
@@ -144,17 +145,7 @@ export function EntriesHistoryPanel({
                 </span>
               )}
               {e.paused && <PausedBadge resumesOn={e.resumesOn} />}
-              {!e.skipped && e.overridden && (
-                <span
-                  className="rounded px-1.5 py-0.5 text-[10px]"
-                  style={{
-                    backgroundColor: "var(--kg-amber-soft)",
-                    color: "var(--kg-amber)",
-                  }}
-                >
-                  Edited This Period
-                </span>
-              )}
+              {!e.skipped && e.overridden && <EditedBadge occ={e} />}
               {e.instalmentIndex && e.totalMonths && (
                 <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[10px] tabular-nums text-[var(--kg-text-2)]">
                   {e.instalmentIndex}/{e.totalMonths}
@@ -195,6 +186,7 @@ export function EntriesHistoryPanel({
             <div className="truncate text-[11px] text-[var(--kg-text-3)]">
               {cat?.name ?? e.categoryId} ·{" "}
               <span className="tabular-nums">{e.date}</span>
+              {e.dueDate && <span className="tabular-nums"> · Due {e.dueDate}</span>}
             </div>
           </div>
         </div>

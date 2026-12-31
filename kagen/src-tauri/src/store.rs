@@ -13,6 +13,9 @@ use kagen_core::model::{
     NumberFormat, SavingsAdjustment, SavingsDirection, Template, TombstoneEntity,
     normalize_cancel_reminder, normalize_optional_text,
 };
+use kagen_core::payments::{
+    EarlyPayment, pay_early, preview_early_payment as core_preview_early_payment,
+};
 use kagen_core::periods::{
     EntryPatch, NudgePeriodMode, OverridePatch, StartDayScope, clear_entry_override,
     delete_category_and_reassign, edit_entry_forward, edit_series_details, ensure_period_record,
@@ -732,6 +735,32 @@ pub fn list_period_starts(
     following: usize,
 ) -> Result<Vec<String>, String> {
     period_starts(&data, &period_id, following)
+}
+
+#[tauri::command]
+pub fn preview_early_payment(
+    data: KagenData,
+    entry_id: String,
+    period_id: String,
+    pay_date: String,
+) -> Result<EarlyPayment, String> {
+    core_preview_early_payment(&data, &entry_id, &period_id, &pay_date)
+}
+
+#[tauri::command]
+pub fn pay_early_cmd(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    entry_id: String,
+    period_id: String,
+    pay_date: String,
+    shift_following: bool,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        pay_early(data, &entry_id, &period_id, &pay_date, shift_following, ts)?;
+        Ok((true, ()))
+    })?;
+    Ok(data)
 }
 
 #[tauri::command]

@@ -39,7 +39,7 @@ import { deriveDriveSyncState, describeDriveSyncState } from "./syncState.ts";
 import { fmtMoney, setActiveMoneyFormat, todayIso } from "./format.ts";
 import { setActiveCategoryTheme, setFamilyColorSource } from "./icons.tsx";
 import { countInFamily, familyOf } from "./families.ts";
-import { computeInclusiveDaysLeft } from "./periodHelpers.ts";
+import { computeInclusiveDaysLeft, shortDate } from "./periodHelpers.ts";
 import {
   applyTheme,
   getSystemDark,
@@ -107,6 +107,7 @@ import {
 import { PeriodBar } from "./components/PeriodBar.tsx";
 import { OverviewView } from "./components/OverviewView.tsx";
 import { EntriesView } from "./components/EntriesView.tsx";
+import { PayEarlyDialog } from "./components/PayEarlyDialog.tsx";
 import { PauseDialog, type PauseTarget } from "./components/PauseDialog.tsx";
 import { SavingsView } from "./components/SavingsView.tsx";
 import { SavingsAdjustmentModal } from "./components/SavingsAdjustmentModal.tsx";
@@ -262,6 +263,7 @@ function KagenAppInner() {
   const [modalDraftNonce, setModalDraftNonce] = useState(0);
   const [tplModalOpen, setTplModalOpen] = useState(false);
   const [pauseTarget, setPauseTarget] = useState<PauseTarget | null>(null);
+  const [payEarlyTarget, setPayEarlyTarget] = useState<OccurrenceView | null>(null);
   const [tplModalMode, setTplModalMode] = useState<"create" | "edit">("create");
   const [tplModalDraft, setTplModalDraft] = useState<Partial<Template> | null>(null);
   const [tplDraftNonce, setTplDraftNonce] = useState(0);
@@ -381,9 +383,14 @@ function KagenAppInner() {
 
   useEffect(() => {
     modalOpenRef.current =
-      modalOpen || adjModalOpen || tplModalOpen || setup !== null || pauseTarget !== null;
+      modalOpen ||
+      adjModalOpen ||
+      tplModalOpen ||
+      setup !== null ||
+      pauseTarget !== null ||
+      payEarlyTarget !== null;
     firstLaunchRef.current = setup?.firstLaunch ?? false;
-  }, [modalOpen, adjModalOpen, tplModalOpen, setup, pauseTarget]);
+  }, [modalOpen, adjModalOpen, tplModalOpen, setup, pauseTarget, payEarlyTarget]);
 
   useEffect(() => {
     if (!data || view !== "entries" || entriesMode !== "all_history") return;
@@ -1122,6 +1129,24 @@ function KagenAppInner() {
     [data, pauseEntry],
   );
 
+  const handlePayEarly = async (
+    occ: OccurrenceView,
+    payDate: string,
+    shiftFollowing: boolean,
+  ) => {
+    const next = await kagenAdapter.payEarly(occ.entryId, occ.periodId, payDate, shiftFollowing);
+    await commitData(next);
+    await notifyUnlessShown(
+      {
+        tone: "success",
+        title: `${entryLabel(occ)} Recorded on ${shortDate(payDate)}`,
+        message: "It counts in the period of that date.",
+        opens: { kind: "entry", entryId: occ.entryId, period: payDate },
+      },
+      () => isEntryOnScreen(occ.entryId, { periodId: occ.periodId }),
+    );
+  };
+
   const handlePausePeriod = useCallback(
     async (occ: OccurrenceView) => {
       if (!data) return;
@@ -1378,6 +1403,7 @@ function KagenAppInner() {
       onDuplicate: (occ) => openDuplicateEntry(occ),
       onSaveAsTemplate: (occ) => openSaveEntryAsTemplate(occ),
       onToggleSkip: (occ, skipped) => void handleToggleSkip(occ, skipped),
+      onPayEarly: setPayEarlyTarget,
       onPause: (occ) => void handlePauseEntry(occ),
       onPausePeriod: (occ) => void handlePausePeriod(occ),
       onResume: (occ) => void handleResumeEntry(occ),
@@ -2337,7 +2363,11 @@ function KagenAppInner() {
       setEntriesMode("this_period");
       navigateToView("entries");
       if (!data.entries.some((entry) => entry.id === route.entryId)) return;
-      const dash = await refreshProjections(data, route.period);
+      // A payment given another date shows in the period of that date.
+      const movedTo = data.periodOverrides.find(
+        (item) => item.entryId === route.entryId && item.periodId === route.period,
+      )?.date;
+      const dash = await refreshProjections(data, movedTo ?? route.period);
       const occ = dash?.summary.entries.find((item) => item.entryId === route.entryId);
       if (occ) openEdit(occ);
     }
@@ -2970,6 +3000,7 @@ function KagenAppInner() {
             }
           }}
           onToggleSkip={handleToggleSkip}
+          onPayEarly={setPayEarlyTarget}
           onPauseRule={handlePauseEntry}
           onPausePeriod={handlePausePeriod}
           onResumeRule={handleResumeEntry}
@@ -3126,6 +3157,18 @@ function KagenAppInner() {
             setPauseTarget(null);
           }}
           onClose={() => setPauseTarget(null)}
+        />
+      )}
+
+      {payEarlyTarget && data && (
+        <PayEarlyDialog
+          data={data}
+          occ={payEarlyTarget}
+          onPay={async (payDate, shiftFollowing) => {
+            await handlePayEarly(payEarlyTarget, payDate, shiftFollowing);
+            setPayEarlyTarget(null);
+          }}
+          onClose={() => setPayEarlyTarget(null)}
         />
       )}
 

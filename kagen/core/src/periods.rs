@@ -4,6 +4,7 @@ use crate::model::{
     CancelReminder, Entry, EntrySchedule, KagenData, PauseRange, PeriodOverride, PeriodRecord,
     TombstoneEntity, default_categories, normalize_cancel_reminder, normalize_optional_text,
 };
+use crate::payments::{hand_over_moved_payments, is_paid_before};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,7 +48,7 @@ where
     Deserialize::deserialize(deserializer).map(Some)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EntryPatch {
     pub name: Option<String>,
@@ -64,7 +65,7 @@ pub struct EntryPatch {
     pub cancel_reminder: Option<Option<CancelReminder>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OverridePatch {
     pub skipped: Option<bool>,
@@ -648,7 +649,6 @@ pub fn edit_entry_forward(
     }
 
     let old_anchor = LocalDate::parse(&old_snapshot.date)?;
-    let cutoff = from_start.prev_day();
 
     // Determine successor start date inside `from_period` (clamped to the old anchor day when not specified).
     let next_start_date = if let Some(ref custom_date) = patch.date {
@@ -697,6 +697,31 @@ pub fn edit_entry_forward(
         return Ok(target.clone());
     }
 
+    split_rule(
+        data,
+        old_idx,
+        from_start,
+        next_start_date,
+        patch,
+        new_entry_id,
+        now_ms,
+    )
+}
+
+/// Ends a rule the day before `split_on` and continues it with a linked one whose first payment is on `first_date`.
+pub(crate) fn split_rule(
+    data: &mut KagenData,
+    old_idx: usize,
+    split_on: LocalDate,
+    first_date: LocalDate,
+    patch: EntryPatch,
+    new_entry_id: String,
+    now_ms: u64,
+) -> Result<Entry, String> {
+    let old_snapshot = data.entries[old_idx].clone();
+    let cutoff = split_on.prev_day();
+    let split_iso = split_on.format_iso();
+
     // Compute remaining instalments when splitting an instalment rule forward so we don't restart from 1.
     let (next_version, auto_id) = next_series_version(data, &old_snapshot.series_id);
     let resolved_id = if new_entry_id.trim().is_empty() {
@@ -710,19 +735,10 @@ pub fn edit_entry_forward(
     {
         let old_local_total = old_snapshot.total_months.unwrap_or(1).max(1);
         let old_series_total = old_snapshot.instalment_offset + old_local_total;
-        let mut elapsed = 0u32;
-        let mut step = 0i32;
-        let max_steps = old_local_total as i32 + 240;
-        while elapsed < old_local_total && step < max_steps {
-            let d = old_anchor.add_months_clamped(step);
-            if d >= from_start {
-                break;
-            }
-            if !old_snapshot.is_date_in_pause_range(&d.format_iso()) {
-                elapsed += 1;
-            }
-            step += 1;
-        }
+        let elapsed = expand_entry_occurrences(&old_snapshot, data, cutoff)
+            .iter()
+            .filter(|raw| !raw.paused)
+            .count() as u32;
         let new_offset = old_snapshot.instalment_offset + elapsed;
         let remaining = match patch.total_months {
             Some(requested) if requested != old_series_total && requested != old_local_total => {
@@ -740,9 +756,9 @@ pub fn edit_entry_forward(
     let mut old_pause_ranges = Vec::new();
     let mut successor_pause_ranges = Vec::new();
     for range in &old_snapshot.pause_ranges {
-        if range.from.as_str() < bounds.start.as_str() {
+        if range.from.as_str() < split_iso.as_str() {
             let capped_to = match range.to.as_deref() {
-                Some(to) if to < bounds.start.as_str() => Some(to.to_string()),
+                Some(to) if to < split_iso.as_str() => Some(to.to_string()),
                 _ => Some(cutoff_iso.clone()),
             };
             old_pause_ranges.push(PauseRange {
@@ -753,10 +769,10 @@ pub fn edit_entry_forward(
         if range
             .to
             .as_deref()
-            .is_none_or(|to| to >= bounds.start.as_str())
+            .is_none_or(|to| to >= split_iso.as_str())
         {
-            let clamped_from = if range.from.as_str() < bounds.start.as_str() {
-                bounds.start.clone()
+            let clamped_from = if range.from.as_str() < split_iso.as_str() {
+                split_iso.clone()
             } else {
                 range.from.clone()
             };
@@ -777,7 +793,7 @@ pub fn edit_entry_forward(
             .target_renewal_date
             .as_deref()
             .or(rem.remind_on_date.as_deref());
-        if anchor.is_some_and(|d| d >= bounds.start.as_str()) {
+        if anchor.is_some_and(|d| d >= split_iso.as_str()) {
             (None, Some(rem))
         } else {
             (Some(rem), None)
@@ -786,7 +802,7 @@ pub fn edit_entry_forward(
         (None, None)
     };
 
-    // Cap the old rule cleanly at the day before `from_period` starts.
+    // Cap the old rule cleanly at the day before the split.
     data.entries[old_idx].end_date = Some(cutoff_iso);
     data.entries[old_idx].pause_ranges = old_pause_ranges;
     data.entries[old_idx].cancel_reminder = old_reminder;
@@ -808,7 +824,7 @@ pub fn edit_entry_forward(
         },
         category_id: patch.category_id.unwrap_or(old_snapshot.category_id),
         amount_minor: patch.amount_minor.unwrap_or(old_snapshot.amount_minor),
-        date: next_start_date.format_iso(),
+        date: first_date.format_iso(),
         frequency_months: patch
             .frequency_months
             .map(|f| f.max(1))
@@ -821,7 +837,9 @@ pub fn edit_entry_forward(
         bulk_change: None,
         updated_at: now_ms,
     };
+    let old_id = data.entries[old_idx].id.clone();
     data.entries.push(successor.clone());
+    hand_over_moved_payments(data, &old_id, &successor.id, &split_iso, now_ms);
     Ok(successor)
 }
 
@@ -1093,6 +1111,13 @@ pub fn expand_entry_occurrences<'a>(
         None => up_to_date,
     };
 
+    // A payment made before the pause started stays made.
+    let pause_for = |date: &str, period_id: &str| {
+        entry
+            .matching_pause_range(date)
+            .filter(|range| !is_paid_before(data, &entry.id, period_id, &range.from))
+    };
+
     let mut out = Vec::new();
     match entry.schedule {
         EntrySchedule::OneTime => {
@@ -1121,7 +1146,7 @@ pub fn expand_entry_occurrences<'a>(
                 }
                 let ds = d.format_iso();
                 if let Ok(p) = period_for_date(&ds, data) {
-                    if let Some(range) = entry.matching_pause_range(&ds) {
+                    if let Some(range) = pause_for(&ds, &p.id) {
                         if range.to.is_some() {
                             out.push(RawOccurrence {
                                 entry,
@@ -1181,7 +1206,7 @@ pub fn expand_entry_occurrences<'a>(
                 }
                 let ds = d.format_iso();
                 if let Ok(p) = period_for_date(&ds, data) {
-                    if let Some(range) = entry.matching_pause_range(&ds) {
+                    if let Some(range) = pause_for(&ds, &p.id) {
                         // With no end, it would fill every period to come, so only the first one shows it.
                         if range.to.is_some()
                             || period_for_date(&range.from, data)

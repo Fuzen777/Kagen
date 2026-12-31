@@ -5,6 +5,7 @@ import {
   Bell,
   BookmarkPlus,
   Calendar,
+  CalendarCheck,
   Copy,
   PauseCircle,
   Pencil,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { todayIso } from "./format.ts";
 import { canResume } from "./pauseHelpers.ts";
+import { canPayEarly, earlyLabel } from "./paymentHelpers.ts";
 import { isSavingsKind } from "./savingsHelpers.ts";
 import type { OccurrenceView } from "./types.ts";
 
@@ -25,6 +27,7 @@ export interface EntryContextMenuHandlers {
   onDuplicate: (occ: OccurrenceView) => void;
   onSaveAsTemplate: (occ: OccurrenceView) => void;
   onToggleSkip: (occ: OccurrenceView, skipped: boolean) => void;
+  onPayEarly: (occ: OccurrenceView) => void;
   onPause: (occ: OccurrenceView) => void;
   /** Leaves this payment out and moves the remaining instalments back. */
   onPausePeriod: (occ: OccurrenceView) => void;
@@ -42,6 +45,16 @@ export function buildEntryContextMenu(
 ): ReactContextMenuEntry[] {
   const isRecurring = occ.schedule === "recurring" || occ.schedule === "instalment";
   const resumable = canResume(occ, todayIso());
+  const payEarly: ReactContextMenuEntry[] = canPayEarly(occ, todayIso())
+    ? [
+        {
+          id: "pay-early",
+          label: `${earlyLabel(occ.kind)}…`,
+          icon: <CalendarCheck size={15} />,
+          onSelect: () => handlers.onPayEarly(occ),
+        },
+      ]
+    : [];
 
   if (!isRecurring) {
     return [
@@ -51,6 +64,7 @@ export function buildEntryContextMenu(
         icon: <Pencil size={15} />,
         onSelect: () => handlers.onEdit(occ),
       },
+      ...payEarly,
       {
         id: "pause-toggle",
         label: occ.paused ? "Unpause Entry" : "Pause Entry",
@@ -82,13 +96,14 @@ export function buildEntryContextMenu(
 
   const items: ReactContextMenuEntry[] = [
     { type: "heading", id: "head-period", label: "This Period" },
+    ...payEarly,
     {
       id: "skip",
       label: occ.skipped ? "Unskip This Period" : "Skip This Period",
       icon: occ.skipped ? <RotateCcw size={15} /> : <Ban size={15} />,
       onSelect: () => handlers.onToggleSkip(occ, !occ.skipped),
     },
-    ...(occ.schedule === "instalment" && !occ.paused
+    ...(occ.schedule === "instalment" && !occ.paused && !occ.dueDate
       ? [
           {
             id: "pause-period",

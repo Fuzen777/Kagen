@@ -277,6 +277,8 @@ export interface OccurrenceView {
   paused?: boolean;
   /** The first day that counts again, when its pause has an end. */
   resumesOn?: string;
+  /** When it was due, for a payment that was given another date. */
+  dueDate?: string;
   overridden: boolean;
   projected: boolean;
   hasEndDate: boolean;
@@ -336,6 +338,17 @@ export interface RadarView {
   endingInstalments: OccurrenceView[];
   reminders: CancelReminderView[];
   recent: RecentChange[];
+}
+
+/** What paying early would do, shown before it is confirmed. */
+export interface EarlyPayment {
+  dueDate: string;
+  /** The period the payment will count in. */
+  countsIn: { id: string; start: string; end: string };
+  changesPeriod: boolean;
+  /** When the next payment is due now, and when it would be if the following ones move too. */
+  nextDue: string | null;
+  nextDueIfShifted: string | null;
 }
 
 /** An entry added or edited lately, as the payment that change is about. */

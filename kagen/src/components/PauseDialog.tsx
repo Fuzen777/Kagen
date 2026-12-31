@@ -4,6 +4,7 @@ import { entryLabel } from "../notificationTargets.ts";
 import { describePause } from "../pauseHelpers.ts";
 import { shortDate } from "../periodHelpers.ts";
 import type { OccurrenceView } from "../types.ts";
+import { RadioCard } from "./RadioCard.tsx";
 
 export interface PauseTarget {
   occ: OccurrenceView;
@@ -26,13 +27,6 @@ export function PauseDialog({ target, onPause, onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const isValid = !untilDate || resumeOn > from;
-
-  const card = (isSelected: boolean) =>
-    `flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 ${
-      isSelected
-        ? "border-[var(--kg-sig-fill)] bg-[var(--kg-sig-soft)]"
-        : "border-[var(--kg-border)] hover:bg-[var(--kg-control)]"
-    }`;
 
   return (
     <Modal
@@ -68,22 +62,13 @@ export function PauseDialog({ target, onPause, onClose }: Props) {
       }
     >
       <div className="space-y-2 text-xs">
-        <div className={card(untilDate)} onClick={() => setUntilDate(true)}>
-          <input
-            type="radio"
-            name="pause-end"
-            id="pause-until"
-            checked={untilDate}
-            onChange={() => setUntilDate(true)}
-            className="mt-0.5 accent-[var(--kg-sig-fill)]"
-          />
-          <div className="min-w-0 flex-1 space-y-2">
-            <label htmlFor="pause-until" className="block cursor-pointer">
-              <span className="block font-medium text-[var(--kg-text-1)]">Until…</span>
-              <span className="block text-[var(--kg-text-2)]">
-                Payments due on this date or later count again.
-              </span>
-            </label>
+        <RadioCard
+          name="pause-end"
+          title="Until…"
+          description="Payments due on this date or later count again."
+          isSelected={untilDate}
+          onSelect={() => setUntilDate(true)}
+        >
             <div className="flex flex-wrap items-center gap-1.5">
               {nextStarts.map((start) => (
                 <button
@@ -118,21 +103,14 @@ export function PauseDialog({ target, onPause, onClose }: Props) {
                   : `Pick a date after ${shortDate(from)}.`}
               </p>
             )}
-          </div>
-        </div>
-        <label className={card(!untilDate)}>
-          <input
-            type="radio"
-            name="pause-end"
-            checked={!untilDate}
-            onChange={() => setUntilDate(false)}
-            className="mt-0.5 accent-[var(--kg-sig-fill)]"
-          />
-          <span>
-            <span className="block font-medium text-[var(--kg-text-1)]">Indefinitely</span>
-            <span className="block text-[var(--kg-text-2)]">Until you resume it yourself.</span>
-          </span>
-        </label>
+        </RadioCard>
+        <RadioCard
+          name="pause-end"
+          title="Indefinitely"
+          description="Until you resume it yourself."
+          isSelected={!untilDate}
+          onSelect={() => setUntilDate(false)}
+        />
         {error && (
           <p role="alert" className="text-[var(--kg-red)]">
             {error}

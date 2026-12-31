@@ -151,6 +151,8 @@ pub fn run() {
         store::delete_entry,
         store::delete_series,
         store::list_period_starts,
+        store::preview_early_payment,
+        store::pay_early_cmd,
         store::pause_entry_cmd,
         store::resume_entry_cmd,
         store::apply_entry_override,

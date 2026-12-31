@@ -4,6 +4,7 @@ pub mod merge;
 pub mod model;
 pub mod money;
 pub mod oauth;
+pub mod payments;
 pub mod periods;
 pub mod projections;
 pub mod recent;

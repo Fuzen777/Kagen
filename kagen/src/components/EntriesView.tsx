@@ -47,6 +47,7 @@ import {
 } from "../filterBarHelpers.ts";
 import { BalanceCurve } from "./BalanceCurve.tsx";
 import { EntriesHistoryPanel } from "./EntriesHistoryPanel.tsx";
+import { EditedBadge } from "./EditedBadge.tsx";
 import { EntryFilterBar } from "./EntryFilterBar.tsx";
 import { PausedBadge } from "./PausedBadge.tsx";
 import { RecurringRulesPanel } from "./RecurringRulesPanel.tsx";
@@ -280,14 +281,7 @@ export function EntriesView({
                 </span>
               )}
               {e.paused && <PausedBadge resumesOn={e.resumesOn} />}
-              {!e.skipped && e.overridden && (
-                <span
-                  className="rounded px-1.5 py-0.5 text-[11px]"
-                  style={{ backgroundColor: "var(--kg-amber-soft)", color: "var(--kg-amber)" }}
-                >
-                  Edited This Period
-                </span>
-              )}
+              {!e.skipped && e.overridden && <EditedBadge occ={e} />}
               {e.instalmentIndex && e.totalMonths && (
                 <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-2)]">
                   {e.instalmentIndex}/{e.totalMonths}
@@ -327,6 +321,7 @@ export function EntriesView({
             </div>
             <div className="truncate text-[var(--kg-text-3)]">
               {cat?.name ?? e.categoryId} · <span className="tabular-nums">{e.date}</span>
+              {e.dueDate && <span className="tabular-nums"> · Due {e.dueDate}</span>}
               {e.projected ? " · Projected" : ""}
             </div>
           </div>

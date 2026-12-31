@@ -9,6 +9,7 @@ import type {
   CategoryFamily,
   DashboardPayload,
   DataLocationInfo,
+  EarlyPayment,
   EntriesHistoryView,
   Entry,
   EntryPatch,
@@ -162,6 +163,25 @@ export const kagenAdapter = {
   /** When this period starts, and the `following` ones after it. */
   listPeriodStarts(data: KagenData, periodId: string, following: number): Promise<string[]> {
     return invoke<string[]>("list_period_starts", { data, periodId, following });
+  },
+
+  previewEarlyPayment(
+    data: KagenData,
+    entryId: string,
+    periodId: string,
+    payDate: string,
+  ): Promise<EarlyPayment> {
+    return invoke<EarlyPayment>("preview_early_payment", { data, entryId, periodId, payDate });
+  },
+
+  /** With `shiftFollowing`, the next payments are due on that day of the month too. */
+  payEarly(
+    entryId: string,
+    periodId: string,
+    payDate: string,
+    shiftFollowing: boolean,
+  ): Promise<KagenData> {
+    return invoke<KagenData>("pay_early_cmd", { entryId, periodId, payDate, shiftFollowing });
   },
 
   /** A rule counts again from `resumeOn`, or only once it is resumed when that is left out. */
