@@ -164,6 +164,8 @@ export interface Entry {
   cancelReminder?: CancelReminder | null;
   paused?: boolean;
   pauseRanges?: PauseRange[];
+  /** Set by Kagen when it changes many entries at once, so they don't look edited by hand. */
+  bulkChange?: { at: number; lastEdit: number };
   updatedAt: number;
 }
 
@@ -331,6 +333,12 @@ export interface RadarView {
   renewals: OccurrenceView[];
   endingInstalments: OccurrenceView[];
   reminders: CancelReminderView[];
+  recent: RecentChange[];
+}
+
+/** An entry added or edited lately, as the payment that change is about. */
+export interface RecentChange extends OccurrenceView {
+  changedAt: number;
 }
 
 export interface DashboardPayload {

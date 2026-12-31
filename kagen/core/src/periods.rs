@@ -562,6 +562,7 @@ pub fn set_entry_override(
         category_id: patch.category_id.flatten(),
         amount_minor: patch.amount_minor.flatten(),
         date: patch.date.flatten(),
+        bulk_change: None,
         updated_at: now_ms,
     };
     data.period_overrides.push(created.clone());
@@ -817,6 +818,7 @@ pub fn edit_entry_forward(
         cancel_reminder: successor_reminder,
         paused: false,
         pause_ranges: successor_pause_ranges,
+        bulk_change: None,
         updated_at: now_ms,
     };
     data.entries.push(successor.clone());
@@ -899,14 +901,14 @@ pub fn delete_category_and_reassign(
     for entry in &mut data.entries {
         if entry.category_id == category_id {
             entry.category_id = "other".to_string();
-            entry.updated_at = now_ms;
+            entry.stamp_in_bulk(now_ms);
             summary.reassigned_entries += 1;
         }
     }
     for ov in &mut data.period_overrides {
         if ov.category_id.as_deref() == Some(category_id) {
             ov.category_id = Some("other".to_string());
-            ov.updated_at = now_ms;
+            ov.stamp_in_bulk(now_ms);
             summary.reassigned_overrides += 1;
         }
     }

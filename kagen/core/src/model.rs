@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 /// Raise this with every change to what is stored: an app with a lower number then refuses the budget instead of saving
 /// it without what it doesn't know. `storage` converts older budgets.
-pub const SCHEMA_VERSION: u32 = 4;
+pub const SCHEMA_VERSION: u32 = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -217,6 +217,23 @@ pub struct PauseRange {
     pub to: Option<String>,
 }
 
+/// Importing a backup or deleting a category gives entries a new `updated_at`, which sync needs, though nobody edited
+/// them. This keeps the time of the last real edit. It only counts while `updated_at` still equals `at`, so any later edit
+/// takes over by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkChange {
+    pub at: u64,
+    pub last_edit: u64,
+}
+
+fn last_edit(updated_at: u64, bulk_change: Option<BulkChange>) -> u64 {
+    match bulk_change {
+        Some(bulk) if bulk.at == updated_at => bulk.last_edit,
+        _ => updated_at,
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
@@ -245,10 +262,25 @@ pub struct Entry {
     pub paused: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pause_ranges: Vec<PauseRange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bulk_change: Option<BulkChange>,
     pub updated_at: u64,
 }
 
 impl Entry {
+    pub fn last_edit(&self) -> u64 {
+        last_edit(self.updated_at, self.bulk_change)
+    }
+
+    /// For a change to many entries at once, which nobody made to this one in particular.
+    pub fn stamp_in_bulk(&mut self, ts: u64) {
+        self.bulk_change = Some(BulkChange {
+            at: ts,
+            last_edit: self.last_edit(),
+        });
+        self.updated_at = ts;
+    }
+
     pub fn is_open_paused(&self) -> bool {
         if self.schedule == EntrySchedule::OneTime {
             self.paused
@@ -310,10 +342,24 @@ pub struct PeriodOverride {
     pub category_id: Option<String>,
     pub amount_minor: Option<i64>,
     pub date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bulk_change: Option<BulkChange>,
     pub updated_at: u64,
 }
 
 impl PeriodOverride {
+    pub fn last_edit(&self) -> u64 {
+        last_edit(self.updated_at, self.bulk_change)
+    }
+
+    pub fn stamp_in_bulk(&mut self, ts: u64) {
+        self.bulk_change = Some(BulkChange {
+            at: ts,
+            last_edit: self.last_edit(),
+        });
+        self.updated_at = ts;
+    }
+
     pub fn make_id(entry_id: &str, period_id: &str) -> String {
         format!("{entry_id}::{period_id}")
     }

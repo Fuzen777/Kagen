@@ -6,6 +6,7 @@ pub mod money;
 pub mod oauth;
 pub mod periods;
 pub mod projections;
+pub mod recent;
 pub mod reminders;
 pub mod savings;
 pub mod setup;
@@ -68,6 +69,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 100,
         }
     }
@@ -185,6 +187,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 100,
         });
 
@@ -222,6 +225,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
         data.entries
@@ -252,6 +256,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
 
@@ -301,6 +306,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
 
@@ -324,6 +330,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
 
@@ -347,6 +354,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
 
@@ -370,6 +378,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
         data.entries.push(Entry {
@@ -391,6 +400,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 20,
         });
 
@@ -484,6 +494,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 100,
         });
 
@@ -554,6 +565,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 100,
         });
 
@@ -760,6 +772,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 100,
         };
 
@@ -876,6 +889,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 700,
         });
         summary_data.entries.push(Entry {
@@ -897,6 +911,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 700,
         });
 
@@ -941,6 +956,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 100,
         });
         data.entries.push(Entry {
@@ -962,6 +978,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 110,
         });
 
@@ -1830,6 +1847,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
         data.entries.push(Entry {
@@ -1851,6 +1869,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
         data.entries.push(Entry {
@@ -1872,6 +1891,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 20,
         });
         data.entries.push(Entry {
@@ -1893,6 +1913,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 25,
         });
 
@@ -1958,6 +1979,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 100,
         });
         data.entries.push(Entry {
@@ -1979,6 +2001,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 100,
         });
 
@@ -2052,6 +2075,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
         data.entries.push(Entry {
@@ -2073,6 +2097,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
 
@@ -2147,6 +2172,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 120,
         });
 
@@ -2258,6 +2284,7 @@ mod integration_tests {
             }),
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 100,
         });
 
@@ -2339,6 +2366,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
         // Period 2026-01: income only.
@@ -2361,6 +2389,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
         // Period 2026-02: expense only (+ savings deposit must not count as income).
@@ -2383,6 +2412,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
         data.entries.push(Entry {
@@ -2404,6 +2434,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
         // Period 2026-03: both income and expense.
@@ -2426,6 +2457,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
         data.entries.push(Entry {
@@ -2447,6 +2479,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
 
@@ -2530,6 +2563,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
         // Split series: predecessor must be marked ended/has_successor.
@@ -2552,6 +2586,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
         data.entries.push(Entry {
@@ -2573,6 +2608,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 20,
         });
         // Past ended rule.
@@ -2630,6 +2666,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
         data.entries.push(Entry {
@@ -2651,6 +2688,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
 
@@ -2755,6 +2793,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: true,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
         data.entries.push(Entry {
@@ -2776,6 +2815,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: true,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
         // Paused one-time savings deposit must be excluded from Savings pool.
@@ -2798,6 +2838,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: true,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
 
@@ -2906,6 +2947,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            bulk_change: None,
             updated_at: 10,
         });
         // Paid Jan (1/4) & Feb (2/4), paused Mar & Apr, resumed May → May (3/4) & Jun (4/4).

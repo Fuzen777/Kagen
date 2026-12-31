@@ -3,8 +3,10 @@ use crate::model::{
     Category, EntryKind, EntrySchedule, KagenData, PeriodOverride, normalize_optional_text,
 };
 use crate::periods::{
-    PeriodBounds, expand_entry_occurrences, period_by_id, period_for_date, shift_period,
+    PeriodBounds, RawOccurrence, expand_entry_occurrences, period_by_id, period_for_date,
+    shift_period,
 };
+use crate::recent::{RecentChange, compute_recent};
 use crate::reminders::{CancelReminderView, compute_reminders};
 use crate::savings::build_savings_timeline;
 use serde::{Deserialize, Serialize};
@@ -112,6 +114,8 @@ pub struct RadarView {
     pub ending_instalments: Vec<OccurrenceView>,
     #[serde(default)]
     pub reminders: Vec<CancelReminderView>,
+    #[serde(default)]
+    pub recent: Vec<RecentChange>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -147,7 +151,7 @@ pub fn format_period_label(bounds: &PeriodBounds) -> String {
     format!("{s} – {e}")
 }
 
-fn override_map(data: &KagenData) -> HashMap<&str, &PeriodOverride> {
+pub(crate) fn override_map(data: &KagenData) -> HashMap<&str, &PeriodOverride> {
     data.period_overrides
         .iter()
         .map(|o| (o.id.as_str(), o))
@@ -156,6 +160,59 @@ fn override_map(data: &KagenData) -> HashMap<&str, &PeriodOverride> {
 
 fn category_map(data: &KagenData) -> HashMap<&str, &Category> {
     data.categories.iter().map(|c| (c.id.as_str(), c)).collect()
+}
+
+/// One payment as shown in lists: the rule, with what was changed for its period only. `reminder` says whether a cancel
+/// reminder exists, and whether it is due.
+pub(crate) fn occurrence_view(
+    raw: &RawOccurrence<'_>,
+    ov: Option<&PeriodOverride>,
+    reminder: Option<bool>,
+    today_str: &str,
+) -> OccurrenceView {
+    let entry = raw.entry;
+    let date = ov
+        .and_then(|o| o.date.clone())
+        .unwrap_or_else(|| raw.date.clone());
+    OccurrenceView {
+        entry_id: entry.id.clone(),
+        series_id: entry.series_id.clone(),
+        series_version: entry.series_version,
+        period_id: raw.period_id.clone(),
+        kind: entry.kind,
+        schedule: entry.schedule,
+        name: ov
+            .and_then(|o| o.name.clone())
+            .unwrap_or_else(|| entry.name.clone()),
+        subtitle: match ov.and_then(|o| o.subtitle.as_deref()) {
+            Some(raw) => normalize_optional_text(Some(raw.to_string())),
+            None => normalize_optional_text(entry.subtitle.clone()),
+        },
+        category_id: ov
+            .and_then(|o| o.category_id.clone())
+            .unwrap_or_else(|| entry.category_id.clone()),
+        amount_minor: ov
+            .and_then(|o| o.amount_minor)
+            .unwrap_or(entry.amount_minor),
+        projected: date.as_str() > today_str,
+        date,
+        base_date: entry.date.clone(),
+        frequency_months: entry.frequency_months,
+        instalment_index: raw.instalment_index,
+        total_months: if entry.schedule == EntrySchedule::Instalment {
+            entry.total_months.map(|t| entry.instalment_offset + t)
+        } else {
+            entry.total_months
+        },
+        skipped: ov.is_some_and(|o| o.skipped),
+        paused: raw.paused,
+        overridden: ov.is_some(),
+        has_end_date: entry.end_date.is_some(),
+        has_cancel_reminder: reminder.is_some(),
+        cancel_reminder_due: reminder.unwrap_or(false),
+        savings_pool_negative: false,
+        final_period_id: None,
+    }
 }
 
 /// Resolves all occurrences belonging to `bounds` (with per-period overrides applied).
@@ -181,49 +238,12 @@ pub fn resolve_period_occurrences(
                 continue;
             }
             let ov_id = PeriodOverride::make_id(&entry.id, &bounds.id);
-            let ov = overrides.get(ov_id.as_str()).copied();
-            let date = ov
-                .and_then(|o| o.date.clone())
-                .unwrap_or_else(|| raw.date.clone());
-            rows.push(OccurrenceView {
-                entry_id: entry.id.clone(),
-                series_id: entry.series_id.clone(),
-                series_version: entry.series_version,
-                period_id: bounds.id.clone(),
-                kind: entry.kind,
-                schedule: entry.schedule,
-                name: ov
-                    .and_then(|o| o.name.clone())
-                    .unwrap_or_else(|| entry.name.clone()),
-                subtitle: match ov.and_then(|o| o.subtitle.as_deref()) {
-                    Some(raw) => normalize_optional_text(Some(raw.to_string())),
-                    None => normalize_optional_text(entry.subtitle.clone()),
-                },
-                category_id: ov
-                    .and_then(|o| o.category_id.clone())
-                    .unwrap_or_else(|| entry.category_id.clone()),
-                amount_minor: ov
-                    .and_then(|o| o.amount_minor)
-                    .unwrap_or(entry.amount_minor),
-                projected: date.as_str() > today_str,
-                date,
-                base_date: entry.date.clone(),
-                frequency_months: entry.frequency_months,
-                instalment_index: raw.instalment_index,
-                total_months: if entry.schedule == EntrySchedule::Instalment {
-                    entry.total_months.map(|t| entry.instalment_offset + t)
-                } else {
-                    entry.total_months
-                },
-                skipped: ov.is_some_and(|o| o.skipped),
-                paused: raw.paused,
-                overridden: ov.is_some(),
-                has_end_date: entry.end_date.is_some(),
-                has_cancel_reminder: reminder_map.contains_key(&entry.id),
-                cancel_reminder_due: reminder_map.get(&entry.id).copied().unwrap_or(false),
-                savings_pool_negative: false,
-                final_period_id: None,
-            });
+            rows.push(occurrence_view(
+                &raw,
+                overrides.get(ov_id.as_str()).copied(),
+                reminder_map.get(&entry.id).copied(),
+                today_str,
+            ));
         }
     }
 
@@ -546,39 +566,10 @@ pub fn compute_radar(
                     continue;
                 }
                 renewals.push(OccurrenceView {
-                    entry_id: entry.id.clone(),
-                    series_id: entry.series_id.clone(),
-                    series_version: entry.series_version,
-                    period_id: raw.period_id,
-                    kind: entry.kind,
-                    schedule: entry.schedule,
-                    name: ov
-                        .and_then(|o| o.name.clone())
-                        .unwrap_or_else(|| entry.name.clone()),
-                    subtitle: match ov.and_then(|o| o.subtitle.as_deref()) {
-                        Some(raw) => normalize_optional_text(Some(raw.to_string())),
-                        None => normalize_optional_text(entry.subtitle.clone()),
-                    },
-                    category_id: ov
-                        .and_then(|o| o.category_id.clone())
-                        .unwrap_or_else(|| entry.category_id.clone()),
-                    amount_minor: ov
-                        .and_then(|o| o.amount_minor)
-                        .unwrap_or(entry.amount_minor),
                     date: raw.date.clone(),
-                    base_date: entry.date.clone(),
-                    frequency_months: entry.frequency_months,
-                    instalment_index: None,
-                    total_months: None,
-                    skipped: false,
-                    paused: false,
-                    overridden: ov.is_some(),
                     projected: true,
-                    has_end_date: entry.end_date.is_some(),
-                    has_cancel_reminder: reminder_map.contains_key(&entry.id),
-                    cancel_reminder_due: reminder_map.get(&entry.id).copied().unwrap_or(false),
-                    savings_pool_negative: false,
-                    final_period_id: None,
+                    total_months: None,
+                    ..occurrence_view(&raw, ov, reminder_map.get(&entry.id).copied(), today_str)
                 });
                 break;
             }
@@ -648,6 +639,7 @@ pub fn compute_radar(
         renewals,
         ending_instalments,
         reminders,
+        recent: compute_recent(data, today_str)?,
     })
 }
 
@@ -901,48 +893,20 @@ pub fn compute_recurring_rules(
 
         let anchor_occurrence = if let Some(raw) = next_raw.or(latest_raw) {
             let ov_id = PeriodOverride::make_id(&entry.id, &raw.period_id);
-            let ov = overrides.get(ov_id.as_str()).copied();
-            let date = ov
-                .and_then(|o| o.date.clone())
-                .unwrap_or_else(|| raw.date.clone());
             OccurrenceView {
-                entry_id: entry.id.clone(),
-                series_id: entry.series_id.clone(),
-                series_version: entry.series_version,
-                period_id: raw.period_id.clone(),
-                kind: entry.kind,
-                schedule: entry.schedule,
-                name: ov
-                    .and_then(|o| o.name.clone())
-                    .unwrap_or_else(|| entry.name.clone()),
-                subtitle: match ov.and_then(|o| o.subtitle.as_deref()) {
-                    Some(sub) => normalize_optional_text(Some(sub.to_string())),
-                    None => normalize_optional_text(entry.subtitle.clone()),
-                },
-                category_id: ov
-                    .and_then(|o| o.category_id.clone())
-                    .unwrap_or_else(|| entry.category_id.clone()),
-                amount_minor: ov
-                    .and_then(|o| o.amount_minor)
-                    .unwrap_or(entry.amount_minor),
-                projected: date.as_str() > today_str,
-                date,
-                base_date: entry.date.clone(),
-                frequency_months: entry.frequency_months,
-                instalment_index: raw.instalment_index,
                 total_months: series_total_months,
-                skipped: ov.is_some_and(|o| o.skipped),
                 paused: is_paused,
-                overridden: ov.is_some(),
-                has_end_date: entry.end_date.is_some(),
-                has_cancel_reminder,
-                cancel_reminder_due,
-                savings_pool_negative: false,
                 final_period_id: if entry.schedule == EntrySchedule::Instalment {
                     latest_raw.map(|l| l.period_id.clone())
                 } else {
                     None
                 },
+                ..occurrence_view(
+                    raw,
+                    overrides.get(ov_id.as_str()).copied(),
+                    reminder_map.get(&entry.id).copied(),
+                    today_str,
+                )
             }
         } else {
             let fallback_period_id = period_for_date(&entry.date, data)

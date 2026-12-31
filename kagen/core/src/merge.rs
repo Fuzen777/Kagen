@@ -231,10 +231,10 @@ pub fn build_import_data(
     }
 
     for e in &mut imported.entries {
-        e.updated_at = ts;
+        e.stamp_in_bulk(ts);
     }
     for o in &mut imported.period_overrides {
-        o.updated_at = ts;
+        o.stamp_in_bulk(ts);
     }
     for t in &mut imported.templates {
         t.updated_at = ts;

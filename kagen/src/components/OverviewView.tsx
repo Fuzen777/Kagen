@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { formatRelativeCheckTime } from "@fuzen/ui";
 import { useTouchContextMenu } from "../touchContextMenu.ts";
 import {
   AlertTriangle,
@@ -56,7 +57,9 @@ interface Props {
   menuHandlers: EntryContextMenuHandlers;
 }
 
-type RadarSegment = "upcoming" | "renewals" | "instalments" | "reminders";
+type RadarSegment = "upcoming" | "renewals" | "instalments" | "recent" | "reminders";
+
+const RECENT_ROWS = 8;
 
 export function OverviewView({
   summary,
@@ -81,6 +84,7 @@ export function OverviewView({
 }: Props) {
   const { getTriggerProps } = useTouchContextMenu();
   const [radarSeg, setRadarSeg] = useState<RadarSegment>("upcoming");
+  const [recentRows, setRecentRows] = useState(RECENT_ROWS);
   const [editingStart, setEditingStart] = useState(false);
   const [editingHeroStart, setEditingHeroStart] = useState(false);
   const [expandedCats, setExpandedCats] = useState<Set<string>>(() => new Set());
@@ -95,6 +99,7 @@ export function OverviewView({
   if (shownPeriodId !== summary.periodId) {
     setShownPeriodId(summary.periodId);
     setRadarSeg("upcoming");
+    setRecentRows(RECENT_ROWS);
     setEditingStart(false);
     setEditingHeroStart(false);
     setExpandedCats(new Set());
@@ -173,9 +178,11 @@ export function OverviewView({
       ? radar.upcoming
       : effectiveRadarSeg === "renewals"
         ? radar.renewals
-        : radar.endingInstalments;
+        : effectiveRadarSeg === "recent"
+          ? radar.recent
+          : radar.endingInstalments;
 
-  const renderRadarOccurrenceRow = (item: OccurrenceView) => {
+  const renderRadarOccurrenceRow = (item: OccurrenceView, changedAt?: number) => {
     const cat = catMap[item.categoryId];
     return (
       <li key={`${item.entryId}-${item.date}`}>
@@ -204,9 +211,17 @@ export function OverviewView({
                     · {item.subtitle}
                   </span>
                 )}
+                {changedAt !== undefined && (item.skipped || item.paused) && (
+                  <span className="shrink-0 rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--kg-text-2)]">
+                    {item.paused ? "Paused" : "Skipped"}
+                  </span>
+                )}
               </div>
               <div className="text-[var(--kg-text-3)] tabular-nums">
                 {item.date}
+                {changedAt
+                  ? ` · Changed ${formatRelativeCheckTime(new Date(changedAt).toISOString())?.toLowerCase()}`
+                  : ""}
                 {effectiveRadarSeg === "renewals" && item.frequencyMonths
                   ? ` · Every ${item.frequencyMonths} mo`
                   : ""}
@@ -918,12 +933,13 @@ export function OverviewView({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">Radar</h2>
-            <div className="inline-flex gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-0.5">
+            <div className="inline-flex flex-wrap gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-0.5">
               {(
                 [
                   { id: "upcoming", label: "Upcoming" },
                   { id: "renewals", label: "Renewals" },
                   { id: "instalments", label: "Instalments" },
+                  { id: "recent", label: "Recent" },
                   ...(radar.reminders.length > 0
                     ? [{ id: "reminders" as const, label: "Reminders" }]
                     : []),
@@ -1028,7 +1044,9 @@ export function OverviewView({
                 ? "No upcoming entries left in this period."
                 : effectiveRadarSeg === "renewals"
                   ? "No multi-month renewals due in the next year."
-                  : "No active instalments in this period."}
+                  : effectiveRadarSeg === "recent"
+                    ? "Entries you add or edit show up here."
+                    : "No active instalments in this period."}
             </p>
           ) : effectiveRadarSeg === "instalments" ? (
             <div className="space-y-3">
@@ -1069,12 +1087,29 @@ export function OverviewView({
                         </span>
                       )}
                     </div>
-                    <ul className="space-y-2">{group.items.map(renderRadarOccurrenceRow)}</ul>
+                    <ul className="space-y-2">{group.items.map((item) => renderRadarOccurrenceRow(item))}</ul>
                   </div>
                 ))}
             </div>
+          ) : effectiveRadarSeg === "recent" ? (
+            <>
+              <ul className="space-y-2">
+                {radar.recent
+                  .slice(0, recentRows)
+                  .map((item) => renderRadarOccurrenceRow(item, item.changedAt))}
+              </ul>
+              {radar.recent.length > recentRows && (
+                <button
+                  type="button"
+                  onClick={() => setRecentRows(recentRows + RECENT_ROWS)}
+                  className="kg-focus h-8 w-full cursor-pointer rounded-lg text-xs font-medium text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+                >
+                  Show More
+                </button>
+              )}
+            </>
           ) : (
-            <ul className="space-y-2">{radarItems.map(renderRadarOccurrenceRow)}</ul>
+            <ul className="space-y-2">{radarItems.map((item) => renderRadarOccurrenceRow(item))}</ul>
           )}
         </section>
       </div>
