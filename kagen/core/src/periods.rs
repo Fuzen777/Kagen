@@ -4,7 +4,7 @@ use crate::model::{
     CancelReminder, Entry, EntrySchedule, KagenData, PauseRange, PeriodOverride, PeriodRecord,
     TombstoneEntity, default_categories, normalize_cancel_reminder, normalize_optional_text,
 };
-use crate::payments::{hand_over_moved_payments, is_paid_before};
+use crate::payments::{hand_over_payments, is_paid_before};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +63,8 @@ pub struct EntryPatch {
     pub total_months: Option<u32>,
     #[serde(default, deserialize_with = "deserialize_double_option")]
     pub cancel_reminder: Option<Option<CancelReminder>>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub confirm_from: Option<Option<String>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +81,8 @@ pub struct OverridePatch {
     pub amount_minor: Option<Option<i64>>,
     #[serde(default, deserialize_with = "deserialize_double_option")]
     pub date: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub confirmed: Option<Option<bool>>,
 }
 
 /// Computes the default dynamic period containing `date` using `default_start_day` (clamped).
@@ -549,6 +553,9 @@ pub fn set_entry_override(
         if let Some(date) = patch.date {
             existing.date = date;
         }
+        if let Some(confirmed) = patch.confirmed {
+            existing.confirmed = confirmed;
+        }
         existing.updated_at = now_ms;
         return Ok(existing.clone());
     }
@@ -563,6 +570,7 @@ pub fn set_entry_override(
         category_id: patch.category_id.flatten(),
         amount_minor: patch.amount_minor.flatten(),
         date: patch.date.flatten(),
+        confirmed: patch.confirmed.flatten(),
         bulk_change: None,
         updated_at: now_ms,
     };
@@ -692,6 +700,9 @@ pub fn edit_entry_forward(
         }
         if let Some(d) = patch.date {
             target.date = d;
+        }
+        if let Some(from) = patch.confirm_from {
+            target.confirm_from = from;
         }
         target.updated_at = now_ms;
         return Ok(target.clone());
@@ -834,12 +845,13 @@ pub(crate) fn split_rule(
         cancel_reminder: successor_reminder,
         paused: false,
         pause_ranges: successor_pause_ranges,
+        confirm_from: patch.confirm_from.unwrap_or(old_snapshot.confirm_from),
         bulk_change: None,
         updated_at: now_ms,
     };
     let old_id = data.entries[old_idx].id.clone();
     data.entries.push(successor.clone());
-    hand_over_moved_payments(data, &old_id, &successor.id, &split_iso, now_ms);
+    hand_over_payments(data, &old_id, &successor.id, &split_iso, now_ms);
     Ok(successor)
 }
 
@@ -1059,7 +1071,7 @@ pub fn resume_entry(
     Ok(entry.clone())
 }
 
-fn entry_index(data: &KagenData, entry_id: &str) -> Result<usize, String> {
+pub(crate) fn entry_index(data: &KagenData, entry_id: &str) -> Result<usize, String> {
     data.entries
         .iter()
         .position(|e| e.id == entry_id)
@@ -1272,6 +1284,7 @@ mod pause_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 1,
         });

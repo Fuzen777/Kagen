@@ -3,7 +3,9 @@ use crate::model::{
     Category, EntryKind, EntrySchedule, KagenData, PauseRange, PeriodOverride,
     normalize_optional_text,
 };
-use crate::payments::{Overrides, earliest_payment_date, payments_through};
+use crate::payments::{
+    Confirmation, PaymentBook, confirmation_of, earliest_payment_date, payments_through,
+};
 use crate::periods::{PeriodBounds, RawOccurrence, period_by_id, period_for_date, shift_period};
 use crate::recent::{RecentChange, compute_recent};
 use crate::reminders::{CancelReminderView, compute_reminders};
@@ -57,6 +59,21 @@ pub struct OccurrenceView {
     /// When it was due, for a payment that was given another date.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub due_date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmation: Option<Confirmation>,
+    /// Whether someone confirmed that the money moved.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirmed: bool,
+}
+
+impl OccurrenceView {
+    /// Whether it belongs in the totals. Income that didn't come on its day is left out until it does, so it never makes
+    /// more look safe to spend than there is.
+    pub fn counts(&self) -> bool {
+        let is_late_income =
+            self.kind == EntryKind::Income && self.confirmation == Some(Confirmation::Overdue);
+        !self.skipped && !self.paused && !is_late_income
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -179,6 +196,7 @@ pub(crate) fn occurrence_view(
         .and_then(|o| o.date.clone())
         .unwrap_or_else(|| raw.date.clone());
     let is_moved = date != raw.date;
+    let confirmation = confirmation_of(raw, ov, &date, today_str);
     OccurrenceView {
         entry_id: entry.id.clone(),
         series_id: entry.series_id.clone(),
@@ -219,6 +237,8 @@ pub(crate) fn occurrence_view(
         final_period_id: None,
         resumes_on: raw.resumes_on.clone(),
         due_date: is_moved.then(|| raw.date.clone()),
+        confirmation,
+        confirmed: ov.and_then(|o| o.confirmed) == Some(true),
     }
 }
 
@@ -231,7 +251,7 @@ pub fn resolve_period_occurrences(
     let Ok(end_date) = LocalDate::parse(&bounds.end) else {
         return Vec::new();
     };
-    let overrides = Overrides::new(data);
+    let book = PaymentBook::new(data, today_str);
     let reminder_map: HashMap<String, bool> = compute_reminders(data, today_str)
         .unwrap_or_default()
         .into_iter()
@@ -240,8 +260,8 @@ pub fn resolve_period_occurrences(
     let mut rows = Vec::new();
 
     for entry in &data.entries {
-        for payment in payments_through(entry, data, &overrides, end_date) {
-            if payment.counts_in(bounds) {
+        for payment in payments_through(entry, data, &book, end_date) {
+            if payment.period_id == bounds.id {
                 rows.push(occurrence_view(
                     &payment.raw,
                     payment.ov,
@@ -259,7 +279,7 @@ pub fn resolve_period_occurrences(
 fn period_checking_net(entries: &[OccurrenceView]) -> i64 {
     entries
         .iter()
-        .filter(|e| !e.skipped && !e.paused)
+        .filter(|e| e.counts())
         .map(|e| e.kind.checking_delta(e.amount_minor))
         .sum()
 }
@@ -268,7 +288,7 @@ fn period_real_income_expense(entries: &[OccurrenceView]) -> (i64, i64) {
     let mut income = 0i64;
     let mut expenses = 0i64;
     for e in entries {
-        if e.skipped || e.paused {
+        if !e.counts() {
             continue;
         }
         match e.kind {
@@ -284,7 +304,7 @@ fn period_savings_totals(entries: &[OccurrenceView]) -> (i64, i64) {
     let mut deposits = 0i64;
     let mut withdrawals = 0i64;
     for e in entries {
-        if e.skipped || e.paused {
+        if !e.counts() {
             continue;
         }
         match e.kind {
@@ -340,7 +360,7 @@ pub fn suggested_starting_balance(
 fn category_totals(entries: &[OccurrenceView]) -> BTreeMap<String, i64> {
     let mut map = BTreeMap::new();
     for e in entries {
-        if e.skipped || e.paused || e.kind != EntryKind::Expense {
+        if !e.counts() || e.kind != EntryKind::Expense {
             continue;
         }
         *map.entry(e.category_id.clone()).or_insert(0) += e.amount_minor;
@@ -374,7 +394,7 @@ pub fn compute_period_summary(
     let mut entries = resolve_period_occurrences(data, &bounds, today_str);
     let savings_timeline = build_savings_timeline(data, today_str, Some(&bounds.end))?;
     for e in &mut entries {
-        if !e.skipped && !e.paused && e.kind == EntryKind::SavingsWithdrawal {
+        if e.counts() && e.kind == EntryKind::SavingsWithdrawal {
             e.savings_pool_negative = savings_timeline.negative_withdrawals.contains(&(
                 e.entry_id.clone(),
                 e.period_id.clone(),
@@ -404,7 +424,7 @@ pub fn compute_period_summary(
     let mut as_of_today_minor = starting_balance_minor;
     if !as_of_cutoff.is_empty() {
         for e in &entries {
-            if e.skipped || e.paused || e.date.as_str() > as_of_cutoff {
+            if !e.counts() || e.confirmation.is_some() || e.date.as_str() > as_of_cutoff {
                 continue;
             }
             as_of_today_minor += e.kind.checking_delta(e.amount_minor);
@@ -415,12 +435,20 @@ pub fn compute_period_summary(
     let start_date = LocalDate::parse(&bounds.start)?;
     let end_date = LocalDate::parse(&bounds.end)?;
     let num_days = start_date.days_until(end_date).max(0) as usize + 1;
-    let mut by_day: HashMap<String, i64> = HashMap::new();
-    for e in &entries {
-        if e.skipped || e.paused {
-            continue;
+    // What still waits for confirmation hasn't left the account yet, so it comes off after today at the earliest.
+    let earliest_wait = LocalDate::parse(today_str)?.next_day().min(end_date);
+    let curve_day = |e: &OccurrenceView| {
+        let day = LocalDate::parse(&e.date).ok()?;
+        Some(match e.confirmation {
+            Some(_) => day.max(earliest_wait),
+            None => day,
+        })
+    };
+    let mut by_day: HashMap<LocalDate, i64> = HashMap::new();
+    for e in entries.iter().filter(|e| e.counts()) {
+        if let Some(day) = curve_day(e) {
+            *by_day.entry(day).or_insert(0) += e.kind.checking_delta(e.amount_minor);
         }
-        *by_day.entry(e.date.clone()).or_insert(0) += e.kind.checking_delta(e.amount_minor);
     }
 
     let mut running = starting_balance_minor;
@@ -428,7 +456,7 @@ pub fn compute_period_summary(
     for i in 0..num_days {
         let d = start_date.add_days(i as i64);
         let ds = d.format_iso();
-        if let Some(delta) = by_day.get(&ds) {
+        if let Some(delta) = by_day.get(&d) {
             running += *delta;
         }
         balance_curve.push(BalancePoint {
@@ -441,8 +469,8 @@ pub fn compute_period_summary(
 
     let first_entry_day_index = entries
         .iter()
-        .filter(|e| !e.skipped && !e.paused)
-        .filter_map(|e| LocalDate::parse(&e.date).ok())
+        .filter(|e| e.counts())
+        .filter_map(curve_day)
         .min()
         .and_then(|d| {
             let idx = start_date.days_until(d);
@@ -532,13 +560,13 @@ pub fn compute_radar(
     let current_entries = resolve_period_occurrences(data, &bounds, today_str);
     let upcoming: Vec<OccurrenceView> = current_entries
         .iter()
-        .filter(|e| !e.skipped && !e.paused && e.date.as_str() > today_str)
+        .filter(|e| e.counts() && e.date.as_str() > today_str)
         .cloned()
         .collect();
 
     let today = LocalDate::parse(today_str)?;
     let horizon = today.add_months_clamped(13);
-    let overrides = Overrides::new(data);
+    let book = PaymentBook::new(data, today_str);
     let reminders = compute_reminders(data, today_str)?;
     let reminder_map: HashMap<String, bool> = reminders
         .iter()
@@ -555,7 +583,7 @@ pub fn compute_radar(
         if entry.schedule == EntrySchedule::Recurring
             && entry.frequency_months.unwrap_or(1) >= min_freq
         {
-            let next = payments_through(entry, data, &overrides, horizon)
+            let next = payments_through(entry, data, &book, horizon)
                 .into_iter()
                 .filter(|p| p.date >= today && !p.raw.paused && !p.ov.is_some_and(|o| o.skipped))
                 .min_by_key(|p| p.date);
@@ -587,20 +615,23 @@ pub fn compute_radar(
                 .map(|a| a.add_months_clamped(span_months))
                 .unwrap_or(horizon)
                 .max(horizon);
-            let mut payments = payments_through(entry, data, &overrides, instalment_horizon);
+            let mut payments = payments_through(entry, data, &book, instalment_horizon);
             payments.retain(|p| !p.raw.paused);
             payments.sort_by_key(|p| p.date);
             if let Some(last) = payments.last()
-                && last.date >= LocalDate::parse(&bounds.start)?
+                && (last.date >= LocalDate::parse(&bounds.start)? || last.confirmation.is_some())
             {
-                let next = payments.iter().find(|p| p.date >= today).unwrap_or(last);
+                let next = payments
+                    .iter()
+                    .find(|p| p.date >= today || p.confirmation.is_some())
+                    .unwrap_or(last);
                 ending_instalments.push(OccurrenceView {
                     date: next.date.format_iso(),
                     projected: next.date > today,
                     total_months: Some(entry.instalment_offset + total),
                     frequency_months: None,
                     has_end_date: true,
-                    final_period_id: Some(last.period_id(data)?),
+                    final_period_id: Some(last.period_id.clone()),
                     ..occurrence_view(&next.raw, None, None, today_str)
                 });
             }
@@ -696,7 +727,7 @@ pub fn compute_insights(
         let entries = resolve_period_occurrences(data, &b, today_str);
         let active_count = entries
             .iter()
-            .filter(|e| !e.skipped && !e.paused && !e.kind.is_savings())
+            .filter(|e| e.counts() && !e.kind.is_savings())
             .count();
         if exclude_empty && active_count == 0 {
             continue;
@@ -793,7 +824,7 @@ pub fn compute_recurring_rules(
     today_str: &str,
 ) -> Result<Vec<RecurringRuleView>, String> {
     let today = LocalDate::parse(today_str)?;
-    let overrides = Overrides::new(data);
+    let book = PaymentBook::new(data, today_str);
     let reminder_map: HashMap<String, bool> = compute_reminders(data, today_str)?
         .into_iter()
         .map(|r| (r.entry_id, r.is_due))
@@ -834,7 +865,7 @@ pub fn compute_recurring_rules(
             EntrySchedule::OneTime => continue,
         };
 
-        let mut payments = payments_through(entry, data, &overrides, horizon);
+        let mut payments = payments_through(entry, data, &book, horizon);
         payments.sort_by_key(|p| p.date);
         let to_come = || payments.iter().filter(|p| !p.raw.paused && p.date >= today);
         let next = to_come()
@@ -855,7 +886,7 @@ pub fn compute_recurring_rules(
                 entry.instalment_offset
                     + payments
                         .iter()
-                        .filter(|p| !p.raw.paused && p.date <= today)
+                        .filter(|p| !p.raw.paused && p.confirmation.is_none() && p.date <= today)
                         .count() as u32,
             )
         } else {
@@ -871,7 +902,7 @@ pub fn compute_recurring_rules(
                 paused: is_paused,
                 resumes_on: resumes_on.clone().filter(|_| is_paused),
                 final_period_id: if entry.schedule == EntrySchedule::Instalment {
-                    latest.map(|p| p.period_id(data)).transpose()?
+                    latest.map(|p| p.period_id.clone())
                 } else {
                     None
                 },
@@ -913,6 +944,8 @@ pub fn compute_recurring_rules(
                 final_period_id: None,
                 resumes_on: None,
                 due_date: None,
+                confirmation: None,
+                confirmed: false,
             }
         };
 
@@ -1017,6 +1050,8 @@ pub fn compute_overdue_paused(
             final_period_id: None,
             resumes_on: None,
             due_date: None,
+            confirmation: None,
+            confirmed: false,
         });
     }
     rows.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.name.cmp(&b.name)));

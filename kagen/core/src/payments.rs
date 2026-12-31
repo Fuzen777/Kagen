@@ -5,20 +5,56 @@ use crate::date::LocalDate;
 use crate::merge::record_tombstone;
 use crate::model::{Entry, EntrySchedule, KagenData, PeriodOverride, TombstoneEntity};
 use crate::periods::{
-    EntryPatch, OverridePatch, PeriodBounds, RawOccurrence, expand_entry_occurrences, period_by_id,
-    period_for_date, set_entry_override, split_rule,
+    EntryPatch, OverridePatch, PeriodBounds, RawOccurrence, entry_index, expand_entry_occurrences,
+    period_by_id, period_for_date, set_entry_override, split_rule,
 };
+use crate::projections::{OccurrenceView, resolve_period_occurrences};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// The changes made to single payments, looked up by the entry and the period they are due in.
-pub(crate) struct Overrides<'a> {
-    by_id: HashMap<&'a str, &'a PeriodOverride>,
-    dated: HashMap<&'a str, Vec<&'a PeriodOverride>>,
+/// A payment nobody has confirmed yet, although it asks for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Confirmation {
+    Unconfirmed,
+    /// The day it was due on is over.
+    Overdue,
 }
 
-impl<'a> Overrides<'a> {
-    pub fn new(data: &'a KagenData) -> Self {
+/// `date` is the day the payment is due on, or was put off to.
+pub(crate) fn confirmation_of(
+    raw: &RawOccurrence<'_>,
+    ov: Option<&PeriodOverride>,
+    date: &str,
+    today_str: &str,
+) -> Option<Confirmation> {
+    let entry = raw.entry;
+    let is_waiting = match ov.and_then(|o| o.confirmed) {
+        Some(confirmed) => !confirmed,
+        None => entry.confirm_from.as_deref().is_some_and(|from| {
+            entry.schedule == EntrySchedule::OneTime || raw.date.as_str() >= from
+        }),
+    };
+    if !is_waiting || raw.paused || ov.is_some_and(|o| o.skipped) || entry.kind.is_savings() {
+        return None;
+    }
+    Some(if date < today_str {
+        Confirmation::Overdue
+    } else {
+        Confirmation::Unconfirmed
+    })
+}
+
+/// What was changed for single payments, looked up by the entry and the period they are due in, and what day it is.
+pub(crate) struct PaymentBook<'a> {
+    by_id: HashMap<&'a str, &'a PeriodOverride>,
+    dated: HashMap<&'a str, Vec<&'a PeriodOverride>>,
+    today: String,
+    current_period: Option<PeriodBounds>,
+}
+
+impl<'a> PaymentBook<'a> {
+    pub fn new(data: &'a KagenData, today_str: &str) -> Self {
         let mut dated: HashMap<&str, Vec<&PeriodOverride>> = HashMap::new();
         for ov in data
             .period_overrides
@@ -34,6 +70,8 @@ impl<'a> Overrides<'a> {
                 .map(|o| (o.id.as_str(), o))
                 .collect(),
             dated,
+            today: today_str.to_string(),
+            current_period: period_for_date(today_str, data).ok(),
         }
     }
 
@@ -53,20 +91,22 @@ fn moved_to(ov: &PeriodOverride) -> Option<LocalDate> {
 pub(crate) struct Payment<'a> {
     pub raw: RawOccurrence<'a>,
     pub ov: Option<&'a PeriodOverride>,
-    /// The day the money moves.
+    /// The day the money moves, or should have.
     pub date: LocalDate,
-    pub is_moved: bool,
+    pub confirmation: Option<Confirmation>,
+    /// The period it counts in.
+    pub period_id: String,
 }
 
-/// Every payment of `entry` made by `up_to`, including those due later but paid early.
+/// Every payment of `entry` dated until `up_to`, including those due later but paid early.
 pub(crate) fn payments_through<'a>(
     entry: &'a Entry,
     data: &'a KagenData,
-    overrides: &Overrides<'a>,
+    book: &PaymentBook<'a>,
     up_to: LocalDate,
 ) -> Vec<Payment<'a>> {
     let mut horizon = up_to;
-    for ov in overrides.dated.get(entry.id.as_str()).into_iter().flatten() {
+    for ov in book.dated.get(entry.id.as_str()).into_iter().flatten() {
         if moved_to(ov).is_some_and(|date| date <= up_to)
             && let Ok(due_in) = period_by_id(&ov.period_id, data)
             && let Ok(end) = LocalDate::parse(&due_in.end)
@@ -74,41 +114,133 @@ pub(crate) fn payments_through<'a>(
             horizon = horizon.max(end);
         }
     }
-    expand_entry_occurrences(entry, data, horizon)
-        .into_iter()
-        .filter_map(|raw| {
-            let ov = overrides.get(&entry.id, &raw.period_id);
-            let moved = ov.and_then(moved_to);
-            let date = moved.or_else(|| LocalDate::parse(&raw.date).ok())?;
-            Some(Payment {
-                raw,
-                ov,
-                date,
-                is_moved: moved.is_some(),
-            })
-        })
-        .filter(|payment| payment.date <= up_to)
-        .collect()
+    let mut payments = Vec::new();
+    for raw in expand_entry_occurrences(entry, data, horizon) {
+        let ov = book.get(&entry.id, &raw.period_id);
+        let moved = ov.and_then(moved_to);
+        let Some(date) = moved.or_else(|| LocalDate::parse(&raw.date).ok()) else {
+            continue;
+        };
+        if date > up_to {
+            continue;
+        }
+        let iso = date.format_iso();
+        let confirmation = confirmation_of(&raw, ov, &iso, &book.today);
+        // What is still owed when its period ends follows into the current one until it is dealt with.
+        let carried = book
+            .current_period
+            .as_ref()
+            .filter(|current| confirmation == Some(Confirmation::Overdue) && iso < current.start);
+        let period_id = match carried {
+            Some(current) => current.id.clone(),
+            None if moved.is_some() => match period_for_date(&iso, data) {
+                Ok(period) => period.id,
+                Err(_) => continue,
+            },
+            None => raw.period_id.clone(),
+        };
+        payments.push(Payment {
+            raw,
+            ov,
+            date,
+            confirmation,
+            period_id,
+        });
+    }
+    payments
 }
 
-impl Payment<'_> {
-    /// The period this payment counts in.
-    pub fn period_id(&self, data: &KagenData) -> Result<String, String> {
-        if self.is_moved {
-            Ok(period_for_date(&self.date.format_iso(), data)?.id)
-        } else {
-            Ok(self.raw.period_id.clone())
-        }
-    }
+/// Payments whose day has passed without anyone confirming them, oldest first.
+pub fn compute_overdue(data: &KagenData, today_str: &str) -> Result<Vec<OccurrenceView>, String> {
+    let current = period_for_date(today_str, data)?;
+    let mut rows = resolve_period_occurrences(data, &current, today_str);
+    rows.retain(|row| row.confirmation == Some(Confirmation::Overdue));
+    Ok(rows)
+}
 
-    pub fn counts_in(&self, bounds: &PeriodBounds) -> bool {
-        if self.is_moved {
-            let date = self.date.format_iso();
-            date >= bounds.start && date <= bounds.end
-        } else {
-            self.raw.period_id == bounds.id
-        }
+/// Records that the money moved on `paid_on`, and how much when it differs.
+pub fn confirm_payment(
+    data: &mut KagenData,
+    entry_id: &str,
+    period_id: &str,
+    paid_on: &str,
+    amount_minor: Option<i64>,
+    now_ms: u64,
+) -> Result<(), String> {
+    LocalDate::parse(paid_on)?;
+    let entry = find_entry(data, entry_id)?;
+    if entry.schedule == EntrySchedule::OneTime {
+        entry.date = paid_on.to_string();
+        entry.amount_minor = amount_minor.unwrap_or(entry.amount_minor);
+        entry.confirm_from = None;
+        entry.updated_at = now_ms;
+        return Ok(());
     }
+    let usual_amount = entry.amount_minor;
+    let due = due_date_in(data, entry_id, period_id)?;
+    let patch = OverridePatch {
+        date: Some((paid_on != due).then(|| paid_on.to_string())),
+        amount_minor: amount_minor.map(|amount| (amount != usual_amount).then_some(amount)),
+        confirmed: Some(Some(true)),
+        ..OverridePatch::default()
+    };
+    set_entry_override(data, entry_id, period_id, patch, now_ms)?;
+    Ok(())
+}
+
+/// Makes a single payment wait for confirmation, put off to `until` when that is given.
+pub fn expect_payment_late(
+    data: &mut KagenData,
+    entry_id: &str,
+    period_id: &str,
+    until: Option<&str>,
+    now_ms: u64,
+) -> Result<(), String> {
+    if let Some(date) = until {
+        LocalDate::parse(date)?;
+    }
+    let entry = find_entry(data, entry_id)?;
+    if entry.kind.is_savings() {
+        return Err("Savings transfers don't need confirmation.".to_string());
+    }
+    if entry.schedule == EntrySchedule::OneTime {
+        if let Some(date) = until {
+            entry.date = date.to_string();
+        }
+        entry.confirm_from = Some(entry.date.clone());
+        entry.updated_at = now_ms;
+        return Ok(());
+    }
+    let due = due_date_in(data, entry_id, period_id)?;
+    let patch = OverridePatch {
+        date: until.map(|date| (date != due).then(|| date.to_string())),
+        confirmed: Some(Some(false)),
+        ..OverridePatch::default()
+    };
+    set_entry_override(data, entry_id, period_id, patch, now_ms)?;
+    Ok(())
+}
+
+fn find_entry<'a>(data: &'a mut KagenData, entry_id: &str) -> Result<&'a mut Entry, String> {
+    data.entries
+        .iter_mut()
+        .find(|e| e.id == entry_id)
+        .ok_or_else(|| format!("Entry '{entry_id}' not found"))
+}
+
+/// When the payment of this period is due by the rule.
+fn due_date_in(data: &KagenData, entry_id: &str, period_id: &str) -> Result<String, String> {
+    let entry = data
+        .entries
+        .iter()
+        .find(|e| e.id == entry_id)
+        .ok_or_else(|| format!("Entry '{entry_id}' not found"))?;
+    let end = LocalDate::parse(&period_by_id(period_id, data)?.end)?;
+    expand_entry_occurrences(entry, data, end)
+        .into_iter()
+        .find(|raw| raw.period_id == period_id && !raw.paused)
+        .map(|raw| raw.date)
+        .ok_or_else(|| "This payment no longer exists.".to_string())
 }
 
 /// The first day any money moves.
@@ -161,13 +293,7 @@ pub fn preview_early_payment(
         .find(|e| e.id == entry_id)
         .ok_or_else(|| format!("Entry '{entry_id}' not found"))?;
     let pay = LocalDate::parse(pay_date)?;
-    let end = LocalDate::parse(&period_by_id(period_id, data)?.end)?;
-    let due = expand_entry_occurrences(entry, data, end)
-        .into_iter()
-        .find(|raw| raw.period_id == period_id && !raw.paused)
-        .ok_or("This payment no longer exists.")?
-        .date;
-    let due = LocalDate::parse(&due)?;
+    let due = LocalDate::parse(&due_date_in(data, entry_id, period_id)?)?;
     if pay >= due {
         return Err(format!("Pick a date before {}.", due.format_iso()));
     }
@@ -220,14 +346,11 @@ pub fn pay_early(
     now_ms: u64,
 ) -> Result<(), String> {
     let preview = preview_early_payment(data, entry_id, period_id, pay_date)?;
-    let idx = data
-        .entries
-        .iter()
-        .position(|e| e.id == entry_id)
-        .ok_or_else(|| format!("Entry '{entry_id}' not found"))?;
-    if data.entries[idx].schedule == EntrySchedule::OneTime {
-        data.entries[idx].date = pay_date.to_string();
-        data.entries[idx].updated_at = now_ms;
+    let entry = find_entry(data, entry_id)?;
+    if entry.schedule == EntrySchedule::OneTime {
+        entry.date = pay_date.to_string();
+        entry.confirm_from = None;
+        entry.updated_at = now_ms;
         return Ok(());
     }
 
@@ -236,6 +359,7 @@ pub fn pay_early(
     {
         let split_on = LocalDate::parse(&preview.due_date)?.next_day();
         let first = LocalDate::parse(shifted)?;
+        let idx = entry_index(data, entry_id)?;
         let successor = split_rule(
             data,
             idx,
@@ -255,15 +379,16 @@ pub fn pay_early(
     }
     let patch = OverridePatch {
         date: Some(Some(pay_date.to_string())),
+        confirmed: Some(Some(true)),
         ..OverridePatch::default()
     };
     set_entry_override(data, entry_id, period_id, patch, now_ms)?;
     Ok(())
 }
 
-/// Hands payments that were given another date over to the version of the rule they now belong to. In the period the new
-/// version starts from, only the date is kept, since the rest was just edited.
-pub(crate) fn hand_over_moved_payments(
+/// Hands payments that were given another date, confirmed or put off over to the version of the rule they now belong to.
+/// In the period the new version starts from, their name, category and amount are left out, since those were just edited.
+pub(crate) fn hand_over_payments(
     data: &mut KagenData,
     from_entry: &str,
     to_entry: &str,
@@ -276,7 +401,7 @@ pub(crate) fn hand_over_moved_payments(
         .iter()
         .filter(|ov| ov.entry_id == from_entry)
         .filter(|ov| {
-            moved_to(ov).is_some()
+            (moved_to(ov).is_some() || ov.confirmed.is_some())
                 && period_by_id(&ov.period_id, data)
                     .is_ok_and(|due_in| due_in.start.as_str() >= split_on)
         })
@@ -361,6 +486,7 @@ mod tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 1,
         }
@@ -669,5 +795,280 @@ mod tests {
         pay_early(&mut data, "coat-1", "2027-01-05", TODAY, true, 10).unwrap();
         assert_eq!(data.entries[2].date, TODAY);
         assert!(data.period_overrides.is_empty());
+    }
+
+    /// Rent on the 8th and a salary on the 6th, both waiting for confirmation from December on.
+    fn waiting() -> KagenData {
+        let mut data = KagenData::empty();
+        data.settings.default_start_day = 5;
+        let mut rent = entry(
+            "rent",
+            EntrySchedule::Recurring,
+            "2026-10-08",
+            Some(1),
+            None,
+        );
+        rent.confirm_from = Some("2026-12-05".into());
+        let mut salary = entry(
+            "salary",
+            EntrySchedule::Recurring,
+            "2026-12-06",
+            Some(1),
+            None,
+        );
+        salary.kind = EntryKind::Income;
+        salary.amount_minor = 50_000;
+        salary.confirm_from = Some("2026-12-05".into());
+        data.entries = vec![rent, salary];
+        data
+    }
+
+    /// Safe to Spend, As of Today and where the curve ends.
+    fn totals(data: &KagenData, period: &str, today: &str) -> (i64, i64, i64) {
+        let summary = compute_period_summary(data, period, today).unwrap();
+        let end = summary.balance_curve.last().unwrap().balance_minor;
+        (summary.safe_to_spend_minor, summary.as_of_today_minor, end)
+    }
+
+    /// Name, date and state of the rows of a period.
+    fn states(data: &KagenData, period: &str, today: &str) -> Vec<String> {
+        compute_period_summary(data, period, today)
+            .unwrap()
+            .entries
+            .iter()
+            .map(|e| match e.confirmation {
+                Some(state) => format!("{} {} {state:?}", e.name, &e.date[5..]),
+                None if e.confirmed => format!("{} {} confirmed", e.name, &e.date[5..]),
+                None => format!("{} {}", e.name, &e.date[5..]),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn turning_it_on_leaves_the_past_alone() {
+        // October and November were assumed paid, and stay so.
+        assert_eq!(
+            states(&waiting(), "2026-11-05", "2026-12-06"),
+            ["rent 11-08"]
+        );
+        assert_eq!(totals(&waiting(), "2026-11-05", "2026-12-06").0, -20_000);
+    }
+
+    #[test]
+    fn an_unconfirmed_bill_is_set_aside_until_it_is_paid() {
+        let mut data = waiting();
+        data.entries.remove(1);
+        // Before, on and after its day: never in As of Today, always in Safe to Spend.
+        for (today, state) in [
+            ("2026-12-06", "Unconfirmed"),
+            ("2026-12-08", "Unconfirmed"),
+            ("2026-12-09", "Overdue"),
+            ("2027-01-04", "Overdue"),
+        ] {
+            assert_eq!(
+                states(&data, "2026-12-05", today),
+                [format!("rent 12-08 {state}")]
+            );
+            assert_eq!(
+                totals(&data, "2026-12-05", today),
+                (-30_000, -20_000, -30_000),
+                "{today}"
+            );
+        }
+        let curve = compute_period_summary(&data, "2026-12-05", "2026-12-20")
+            .unwrap()
+            .balance_curve;
+        let on = |day: &str| curve.iter().find(|p| p.date == day).unwrap().balance_minor;
+        assert_eq!((on("2026-12-20"), on("2026-12-21")), (-20_000, -30_000));
+
+        confirm_payment(&mut data, "rent-1", "2026-12-05", "2026-12-10", None, 9).unwrap();
+        assert_eq!(
+            states(&data, "2026-12-05", "2026-12-20"),
+            ["rent 12-10 confirmed"]
+        );
+        assert_eq!(
+            totals(&data, "2026-12-05", "2026-12-20"),
+            (-30_000, -30_000, -30_000)
+        );
+    }
+
+    #[test]
+    fn late_income_never_looks_safe_to_spend() {
+        let mut data = waiting();
+        data.entries.remove(0);
+        // Expected, then missing, then there.
+        assert_eq!(
+            totals(&data, "2026-12-05", "2026-12-06"),
+            (50_000, 0, 50_000)
+        );
+        assert_eq!(totals(&data, "2026-12-05", "2026-12-07"), (0, 0, 0));
+        confirm_payment(
+            &mut data,
+            "salary-1",
+            "2026-12-05",
+            "2026-12-09",
+            Some(48_000),
+            9,
+        )
+        .unwrap();
+        assert_eq!(
+            totals(&data, "2026-12-05", "2026-12-10"),
+            (48_000, 48_000, 48_000)
+        );
+        // The usual amount again: nothing is changed for this one.
+        confirm_payment(
+            &mut data,
+            "salary-1",
+            "2026-12-05",
+            "2026-12-06",
+            Some(50_000),
+            10,
+        )
+        .unwrap();
+        let ov = &data.period_overrides[0];
+        assert_eq!((ov.amount_minor, ov.date.as_deref()), (None, None));
+    }
+
+    #[test]
+    fn what_is_still_owed_follows_into_the_current_period() {
+        let mut data = waiting();
+        let today = "2027-01-07";
+        assert!(states(&data, "2026-12-05", today).is_empty());
+        assert_eq!(
+            states(&data, "2027-01-05", today),
+            [
+                "salary 12-06 Overdue",
+                "rent 12-08 Overdue",
+                "salary 01-06 Overdue",
+                "rent 01-08 Unconfirmed"
+            ]
+        );
+        // January starts from what the bank has, with both rents set aside and no salary.
+        let january = compute_period_summary(&data, "2027-01-05", today).unwrap();
+        assert_eq!(january.starting_balance_minor, -20_000);
+        assert_eq!(
+            totals(&data, "2027-01-05", today),
+            (-40_000, -20_000, -40_000)
+        );
+        let overdue = compute_overdue(&data, today).unwrap();
+        assert_eq!(overdue.len(), 3);
+        assert_eq!(overdue[1].period_id, "2026-12-05");
+
+        // It turns out December's rent was paid on December 30: it goes back there.
+        confirm_payment(&mut data, "rent-1", "2026-12-05", "2026-12-30", None, 9).unwrap();
+        assert_eq!(states(&data, "2026-12-05", today), ["rent 12-30 confirmed"]);
+        let january = compute_period_summary(&data, "2027-01-05", today).unwrap();
+        assert_eq!(january.starting_balance_minor, -30_000);
+        assert_eq!(january.safe_to_spend_minor, -40_000);
+    }
+
+    #[test]
+    fn skipping_or_pausing_settles_it() {
+        let today = "2027-01-07";
+        let mut data = waiting();
+        data.entries.remove(1);
+        let skip = OverridePatch {
+            skipped: Some(true),
+            ..OverridePatch::default()
+        };
+        set_entry_override(&mut data, "rent-1", "2026-12-05", skip, 9).unwrap();
+        assert!(compute_overdue(&data, today).unwrap().is_empty());
+        assert_eq!(states(&data, "2026-12-05", today), ["rent 12-08"]);
+
+        let mut data = waiting();
+        data.entries.remove(1);
+        pause_entry(&mut data, "rent-1", "2026-12-05", Some("2027-01-05"), 9).unwrap();
+        assert!(compute_overdue(&data, today).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_single_payment_can_be_put_off() {
+        let mut data = budget();
+        // Due December 27, and put off to January 8, in the next period.
+        expect_payment_late(&mut data, "plan-1", "2026-12-05", Some("2027-01-08"), 9).unwrap();
+        assert_eq!(
+            states(&data, "2027-01-05", TODAY),
+            ["plan 01-08 Unconfirmed", "plan 01-27"]
+        );
+        assert_eq!(
+            states(&data, "2027-01-05", "2027-01-09")[0],
+            "plan 01-08 Overdue"
+        );
+
+        // Without a date, it is overdue as soon as its own day is over.
+        expect_payment_late(&mut data, "plan-1", "2027-01-05", None, 10).unwrap();
+        assert_eq!(
+            states(&data, "2027-01-05", "2027-01-27")[1],
+            "plan 01-27 Unconfirmed"
+        );
+        assert_eq!(
+            states(&data, "2027-01-05", "2027-01-28")[1],
+            "plan 01-27 Overdue"
+        );
+        let rules = compute_recurring_rules(&data, "2027-01-28").unwrap();
+        let rule = rules.iter().find(|r| r.name == "plan").unwrap();
+        assert_eq!(rule.paid_instalments, Some(1));
+
+        data.entries[0].kind = EntryKind::SavingsDeposit;
+        assert!(expect_payment_late(&mut data, "plan-1", "2027-02-05", None, 11).is_err());
+    }
+
+    #[test]
+    fn one_time_entries_wait_whatever_their_date() {
+        let mut data = KagenData::empty();
+        data.entries = vec![entry(
+            "coat",
+            EntrySchedule::OneTime,
+            "2026-12-10",
+            None,
+            None,
+        )];
+        expect_payment_late(&mut data, "coat-1", "2026-12-01", Some("2027-01-15"), 9).unwrap();
+        assert_eq!(data.entries[0].date, "2027-01-15");
+        data.entries[0].date = "2026-12-20".into();
+        assert_eq!(compute_overdue(&data, "2027-01-07").unwrap().len(), 1);
+        confirm_payment(
+            &mut data,
+            "coat-1",
+            "2027-01-01",
+            "2027-01-07",
+            Some(9_000),
+            10,
+        )
+        .unwrap();
+        assert_eq!(data.entries[0].amount_minor, 9_000);
+        assert_eq!(states(&data, "2027-01-01", "2027-01-07"), ["coat 01-07"]);
+    }
+
+    #[test]
+    fn a_new_version_of_the_rule_keeps_what_was_confirmed() {
+        let mut data = waiting();
+        data.entries.remove(1);
+        confirm_payment(&mut data, "rent-1", "2026-12-05", "2026-12-08", None, 9).unwrap();
+        let patch = EntryPatch {
+            amount_minor: Some(12_000),
+            ..EntryPatch::default()
+        };
+        edit_entry_forward(&mut data, "rent-1", "2026-12-05", patch, String::new(), 10).unwrap();
+        assert_eq!(
+            states(&data, "2026-12-05", "2026-12-20"),
+            ["rent 12-08 confirmed"]
+        );
+        assert_eq!(
+            states(&data, "2027-01-05", "2027-01-06"),
+            ["rent 01-08 Unconfirmed"]
+        );
+        assert_eq!(totals(&data, "2026-12-05", "2026-12-20").1, -32_000);
+    }
+
+    #[test]
+    fn paying_early_confirms() {
+        let mut data = waiting();
+        data.entries.remove(1);
+        pay_early(&mut data, "rent-1", "2027-01-05", "2026-12-20", false, 9).unwrap();
+        assert_eq!(
+            states(&data, "2026-12-05", "2026-12-20"),
+            ["rent 12-08 Overdue", "rent 12-20 confirmed"]
+        );
     }
 }

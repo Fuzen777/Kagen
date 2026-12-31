@@ -175,6 +175,11 @@ export function TemplatesView({
                           Every {tpl.frequencyMonths} mo
                         </span>
                       )}
+                      {tpl.requireConfirmation && (
+                        <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] text-[var(--kg-text-2)]">
+                          Needs Confirmation
+                        </span>
+                      )}
                       {tpl.startPaused && (
                         <span
                           className="rounded px-1.5 py-0.5 text-[11px] font-medium"

@@ -52,6 +52,7 @@ export function isTemplateValid(tpl: Pick<
   | "frequencyMonths"
   | "totalMonths"
   | "startPaused"
+  | "requireConfirmation"
 >): boolean {
   return Boolean(
     tpl.label?.trim() ||
@@ -63,7 +64,8 @@ export function isTemplateValid(tpl: Pick<
       tpl.frequencyMonths !== null ||
       tpl.schedule !== "one_time" ||
       tpl.kind !== "expense" ||
-      tpl.startPaused,
+      tpl.startPaused ||
+      tpl.requireConfirmation,
   );
 }
 

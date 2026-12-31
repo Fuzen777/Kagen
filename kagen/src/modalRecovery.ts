@@ -37,6 +37,7 @@ export interface EntryModalDraftSnapshot {
   reminderCustomDate: string;
   reminderNote: string;
   paused?: boolean;
+  requireConfirmation?: boolean;
 }
 
 export interface EntryEditingTarget {
@@ -64,6 +65,7 @@ export interface TemplateModalDraftSnapshot {
   frequencyMonths: string;
   totalMonths: string;
   startPaused?: boolean;
+  requireConfirmation?: boolean;
 }
 
 interface SnapshotBase {
@@ -166,7 +168,8 @@ function isValidEntryDraft(value: unknown): value is EntryModalDraftSnapshot {
     isString(value.reminderTargetRenewal) &&
     isString(value.reminderCustomDate) &&
     isString(value.reminderNote) &&
-    (value.paused === undefined || isBoolean(value.paused))
+    (value.paused === undefined || isBoolean(value.paused)) &&
+    (value.requireConfirmation === undefined || isBoolean(value.requireConfirmation))
   );
 }
 
@@ -198,7 +201,8 @@ function isValidTemplateDraft(value: unknown): value is TemplateModalDraftSnapsh
     isString(value.categoryId) &&
     isString(value.frequencyMonths) &&
     isString(value.totalMonths) &&
-    (value.startPaused === undefined || isBoolean(value.startPaused))
+    (value.startPaused === undefined || isBoolean(value.startPaused)) &&
+    (value.requireConfirmation === undefined || isBoolean(value.requireConfirmation))
   );
 }
 

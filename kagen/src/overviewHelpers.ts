@@ -1,3 +1,4 @@
+import { countsInTotals } from "./paymentHelpers.ts";
 import type { OccurrenceView, PeriodSummary } from "./types.ts";
 
 export interface OverviewBreakdowns {
@@ -30,8 +31,7 @@ export function computeOverviewBreakdowns(
 
   for (const e of entries) {
     if (
-      e.skipped ||
-      e.paused ||
+      !countsInTotals(e) ||
       e.kind === "savings_deposit" ||
       e.kind === "savings_withdrawal"
     ) {
@@ -77,7 +77,7 @@ export function groupCategoryExpenses(
 ): CategoryTitleGroup[] {
   const buckets = new Map<string, OccurrenceView[]>();
   for (const e of entries) {
-    if (e.skipped || e.paused || e.kind !== "expense" || e.categoryId !== categoryId) {
+    if (!countsInTotals(e) || e.kind !== "expense" || e.categoryId !== categoryId) {
       continue;
     }
     const key = e.name.trim().toLowerCase();

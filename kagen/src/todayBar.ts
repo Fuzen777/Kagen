@@ -1,3 +1,4 @@
+import { countsInTotals } from "./paymentHelpers.ts";
 import { shortDate } from "./periodHelpers.ts";
 import type { OccurrenceView } from "./types.ts";
 
@@ -6,10 +7,12 @@ export function formatTodayBarDate(todayIso: string): string {
   return `Today · ${shortDate(todayIso)}`;
 }
 
-/** What the expenses dated after today add up to. Today's own already count in As of Today. */
+/** What the expenses dated after today, or still waiting for confirmation, add up to. The others count in As of Today. */
 export function sumStillToPay(entries: readonly OccurrenceView[], todayIso: string): number {
   return entries
-    .filter((e) => e.kind === "expense" && !e.skipped && !e.paused && e.date > todayIso)
+    .filter(
+      (e) => e.kind === "expense" && countsInTotals(e) && (e.date > todayIso || e.confirmation),
+    )
     .reduce((total, e) => total + e.amountMinor, 0);
 }
 

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 /// Raise this with every change to what is stored: an app with a lower number then refuses the budget instead of saving
 /// it without what it doesn't know. `storage` converts older budgets.
-pub const SCHEMA_VERSION: u32 = 5;
+pub const SCHEMA_VERSION: u32 = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -271,6 +271,10 @@ pub struct Entry {
     pub paused: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pause_ranges: Vec<PauseRange>,
+    /// Payments due from this day on wait until someone confirms them. Turning that on for a rule starts today, so what is
+    /// past never becomes overdue. A one-time entry waits whatever its date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirm_from: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bulk_change: Option<BulkChange>,
     pub updated_at: u64,
@@ -361,6 +365,9 @@ pub struct PeriodOverride {
     pub category_id: Option<String>,
     pub amount_minor: Option<i64>,
     pub date: Option<String>,
+    /// Whether this payment was confirmed, or has to be although its entry doesn't ask for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmed: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bulk_change: Option<BulkChange>,
     pub updated_at: u64,
@@ -453,6 +460,8 @@ pub struct Template {
     pub total_months: Option<u32>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub start_paused: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub require_confirmation: bool,
     pub updated_at: u64,
 }
 

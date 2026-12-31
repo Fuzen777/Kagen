@@ -107,6 +107,7 @@ import {
 import { PeriodBar } from "./components/PeriodBar.tsx";
 import { OverviewView } from "./components/OverviewView.tsx";
 import { EntriesView } from "./components/EntriesView.tsx";
+import { PaymentDateDialog, type PaymentDateTarget } from "./components/PaymentDateDialog.tsx";
 import { PayEarlyDialog } from "./components/PayEarlyDialog.tsx";
 import { PauseDialog, type PauseTarget } from "./components/PauseDialog.tsx";
 import { SavingsView } from "./components/SavingsView.tsx";
@@ -264,6 +265,7 @@ function KagenAppInner() {
   const [tplModalOpen, setTplModalOpen] = useState(false);
   const [pauseTarget, setPauseTarget] = useState<PauseTarget | null>(null);
   const [payEarlyTarget, setPayEarlyTarget] = useState<OccurrenceView | null>(null);
+  const [paymentDateTarget, setPaymentDateTarget] = useState<PaymentDateTarget | null>(null);
   const [tplModalMode, setTplModalMode] = useState<"create" | "edit">("create");
   const [tplModalDraft, setTplModalDraft] = useState<Partial<Template> | null>(null);
   const [tplDraftNonce, setTplDraftNonce] = useState(0);
@@ -388,9 +390,10 @@ function KagenAppInner() {
       tplModalOpen ||
       setup !== null ||
       pauseTarget !== null ||
-      payEarlyTarget !== null;
+      payEarlyTarget !== null ||
+      paymentDateTarget !== null;
     firstLaunchRef.current = setup?.firstLaunch ?? false;
-  }, [modalOpen, adjModalOpen, tplModalOpen, setup, pauseTarget, payEarlyTarget]);
+  }, [modalOpen, adjModalOpen, tplModalOpen, setup, pauseTarget, payEarlyTarget, paymentDateTarget]);
 
   useEffect(() => {
     if (!data || view !== "entries" || entriesMode !== "all_history") return;
@@ -1147,6 +1150,41 @@ function KagenAppInner() {
     );
   };
 
+  const confirmPayment = useCallback(
+    async (occ: OccurrenceView, paidOn: string, amountMinor: number | null) => {
+      const next = await kagenAdapter.confirmPayment(
+        occ.entryId,
+        occ.periodId,
+        paidOn,
+        amountMinor,
+      );
+      await commitData(next);
+      await notifyUnlessShown(
+        {
+          tone: "success",
+          title: `${entryLabel(occ)} Confirmed`,
+          message: `It counts on ${shortDate(paidOn)}.`,
+          opens: { kind: "entry", entryId: occ.entryId, period: paidOn },
+        },
+        () => isEntryOnScreen(occ.entryId, { periodId: occ.periodId }),
+      );
+    },
+    [commitData, notifyUnlessShown],
+  );
+
+  const handlePayLate = async (occ: OccurrenceView, until: string) => {
+    await commitData(await kagenAdapter.expectPaymentLate(occ.entryId, occ.periodId, until));
+    await notifyUnlessShown(
+      {
+        tone: "info",
+        title: `${entryLabel(occ)} Waits for Confirmation`,
+        message: `Expected on ${shortDate(until)}.`,
+        opens: { kind: "entry", entryId: occ.entryId, period: until },
+      },
+      () => isEntryOnScreen(occ.entryId, { periodId: occ.periodId }),
+    );
+  };
+
   const handlePausePeriod = useCallback(
     async (occ: OccurrenceView) => {
       if (!data) return;
@@ -1404,6 +1442,9 @@ function KagenAppInner() {
       onSaveAsTemplate: (occ) => openSaveEntryAsTemplate(occ),
       onToggleSkip: (occ, skipped) => void handleToggleSkip(occ, skipped),
       onPayEarly: setPayEarlyTarget,
+      onPayLate: (occ) => setPaymentDateTarget({ occ, action: "late" }),
+      onConfirmToday: (occ) => void confirmPayment(occ, todayIso(), null),
+      onConfirmOnDate: (occ) => setPaymentDateTarget({ occ, action: "confirm" }),
       onPause: (occ) => void handlePauseEntry(occ),
       onPausePeriod: (occ) => void handlePausePeriod(occ),
       onResume: (occ) => void handleResumeEntry(occ),
@@ -1415,6 +1456,7 @@ function KagenAppInner() {
       openDuplicateEntry,
       openSaveEntryAsTemplate,
       handleToggleSkip,
+      confirmPayment,
       handlePauseEntry,
       handlePausePeriod,
       handleResumeEntry,
@@ -2006,6 +2048,8 @@ function KagenAppInner() {
         historyIncludeFuture={historyIncludeFuture}
         onToggleHistoryIncludeFuture={setHistoryIncludeFuture}
         overduePaused={dashboard.overduePaused}
+        overdueUnconfirmed={dashboard.overdueUnconfirmed}
+        onConfirmToday={menuHandlers.onConfirmToday}
         onResumeToday={(occ) => void handleResumeToday(occ)}
         onUnpauseEntry={(occ) => void handleResumeEntry(occ)}
         onDeleteOverdue={(occ) => void handleDeleteOverdue(occ)}
@@ -3001,6 +3045,8 @@ function KagenAppInner() {
           }}
           onToggleSkip={handleToggleSkip}
           onPayEarly={setPayEarlyTarget}
+          onPayLate={menuHandlers.onPayLate}
+          onConfirmOnDate={menuHandlers.onConfirmOnDate}
           onPauseRule={handlePauseEntry}
           onPausePeriod={handlePausePeriod}
           onResumeRule={handleResumeEntry}
@@ -3169,6 +3215,20 @@ function KagenAppInner() {
             setPayEarlyTarget(null);
           }}
           onClose={() => setPayEarlyTarget(null)}
+        />
+      )}
+
+      {paymentDateTarget && data && (
+        <PaymentDateDialog
+          target={paymentDateTarget}
+          currency={data.settings.currency}
+          onSave={async (date, amountMinor) => {
+            const { occ, action } = paymentDateTarget;
+            if (action === "confirm") await confirmPayment(occ, date, amountMinor);
+            else await handlePayLate(occ, date);
+            setPaymentDateTarget(null);
+          }}
+          onClose={() => setPaymentDateTarget(null)}
         />
       )}
 

@@ -1,6 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
 import {
-  AlertTriangle,
   ArrowUpDown,
   Bell,
   ChevronDown,
@@ -39,6 +38,7 @@ import {
 } from "../entryFilterHelpers.ts";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 import { isCheckingInflow, isSavingsKind } from "../savingsHelpers.ts";
+import { confirmLabel, countsInTotals } from "../paymentHelpers.ts";
 import { useTouchContextMenu } from "../touchContextMenu.ts";
 import {
   SCHEDULE_FILTER_OPTIONS,
@@ -47,8 +47,10 @@ import {
 } from "../filterBarHelpers.ts";
 import { BalanceCurve } from "./BalanceCurve.tsx";
 import { EntriesHistoryPanel } from "./EntriesHistoryPanel.tsx";
+import { ConfirmationBadge } from "./ConfirmationBadge.tsx";
 import { EditedBadge } from "./EditedBadge.tsx";
 import { EntryFilterBar } from "./EntryFilterBar.tsx";
+import { NeedsAttention } from "./NeedsAttention.tsx";
 import { PausedBadge } from "./PausedBadge.tsx";
 import { RecurringRulesPanel } from "./RecurringRulesPanel.tsx";
 import { RollingMoney } from "./RollingMoney.tsx";
@@ -68,6 +70,8 @@ interface Props {
   historyIncludeFuture: boolean;
   onToggleHistoryIncludeFuture: (next: boolean) => void;
   overduePaused: OccurrenceView[];
+  overdueUnconfirmed: OccurrenceView[];
+  onConfirmToday: (occ: OccurrenceView) => void;
   onResumeToday: (occ: OccurrenceView) => void;
   onUnpauseEntry: (occ: OccurrenceView) => void;
   onDeleteOverdue: (occ: OccurrenceView) => void;
@@ -100,6 +104,8 @@ export function EntriesView({
   historyIncludeFuture,
   onToggleHistoryIncludeFuture,
   overduePaused,
+  overdueUnconfirmed,
+  onConfirmToday,
   onResumeToday,
   onUnpauseEntry,
   onDeleteOverdue,
@@ -125,7 +131,6 @@ export function EntriesView({
   const [scheduleFilter, setScheduleFilter] = useState<EntryScheduleFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState(initialCategoryFilter);
   const [editingAdjustment, setEditingAdjustment] = useState(false);
-  const [confirmDeleteOverdueId, setConfirmDeleteOverdueId] = useState<string | null>(null);
   const [collapsedCats, setCollapsedCats] = useState<Set<string>>(() =>
     readCollapsedCategories(),
   );
@@ -211,6 +216,9 @@ export function EntriesView({
     const isFlagged =
       !e.skipped && e.kind === "savings_withdrawal" && Boolean(e.savingsPoolNegative);
 
+    // A row with an action of its own beside it.
+    const hasSideAction = isFlagged || Boolean(e.confirmation);
+
     const rowButton = (
       <button
         type="button"
@@ -221,7 +229,7 @@ export function EntriesView({
           getItems: () => buildEntryContextMenu(e, menuHandlers),
         })}
         className={`kg-focus kg-long-press-target flex min-h-12 min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 px-3 py-2.5 text-left text-xs transition hover:bg-[var(--kg-control)] ${
-          isFlagged
+          hasSideAction
             ? "rounded-lg sm:rounded-r-none"
             : "w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] hover:border-[var(--kg-accent)]"
         } ${e.skipped || e.paused ? "opacity-65" : ""}`}
@@ -281,7 +289,8 @@ export function EntriesView({
                 </span>
               )}
               {e.paused && <PausedBadge resumesOn={e.resumesOn} />}
-              {!e.skipped && e.overridden && <EditedBadge occ={e} />}
+              {e.confirmation && <ConfirmationBadge state={e.confirmation} />}
+              {!e.skipped && !e.confirmation && e.overridden && <EditedBadge occ={e} />}
               {e.instalmentIndex && e.totalMonths && (
                 <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-2)]">
                   {e.instalmentIndex}/{e.totalMonths}
@@ -349,25 +358,40 @@ export function EntriesView({
     );
 
     const rowKey = `${e.entryId}-${e.periodId}-${e.date}`;
-    if (!isFlagged) {
+    if (!hasSideAction) {
       return <div key={rowKey}>{rowButton}</div>;
     }
 
     return (
       <div
         key={rowKey}
-        className="flex flex-col overflow-hidden rounded-lg border bg-[var(--kg-surface)] sm:flex-row sm:items-stretch"
-        style={{ borderColor: "var(--kg-red-border)" }}
+        className="flex flex-col overflow-hidden rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] sm:flex-row sm:items-stretch"
+        style={
+          isFlagged || e.confirmation === "overdue"
+            ? { borderColor: "var(--kg-red-border)" }
+            : undefined
+        }
       >
         {rowButton}
-        <div className="flex shrink-0 items-center justify-end border-t border-[var(--kg-red-border)] px-2.5 py-1.5 sm:border-t-0 sm:border-l">
-          <button
-            type="button"
-            onClick={() => onOpenAdjustSavings(e.date)}
-            className="kg-focus h-8 cursor-pointer rounded-md bg-[var(--kg-red-soft)] px-2.5 text-xs font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
-          >
-            Adjust Balance
-          </button>
+        <div className="flex shrink-0 items-center justify-end border-t border-[var(--kg-border)] px-2.5 py-1.5 sm:border-t-0 sm:border-l">
+          {isFlagged ? (
+            <button
+              type="button"
+              onClick={() => onOpenAdjustSavings(e.date)}
+              className="kg-focus h-8 cursor-pointer rounded-md bg-[var(--kg-red-soft)] px-2.5 text-xs font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
+            >
+              Adjust Balance
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onConfirmToday(e)}
+              className="kg-focus h-8 cursor-pointer rounded-md px-2.5 text-xs font-medium text-[var(--kg-green)] hover:brightness-125"
+              style={{ backgroundColor: "var(--kg-green-soft)" }}
+            >
+              {confirmLabel(e.kind)}
+            </button>
+          )}
         </div>
       </div>
     );
@@ -459,138 +483,21 @@ export function EntriesView({
       </div>
       {mode === "this_period" && periodStartEditor}
 
-      {/* Overdue Paused One-Time Entries Queue */}
-      {overduePaused.length > 0 && (
-        <section
-          aria-label="Needs Attention"
-          className="space-y-2.5 rounded-xl border bg-[var(--kg-surface)] p-3.5 text-xs"
-          style={{ borderColor: "var(--kg-amber-border)" }}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <AlertTriangle size={15} className="shrink-0 text-[var(--kg-amber)]" />
-              <h2 className="text-sm font-semibold text-[var(--kg-text-1)]">
-                Needs Attention
-              </h2>
-              <span
-                className="rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums"
-                style={{
-                  backgroundColor: "var(--kg-amber-soft)",
-                  color: "var(--kg-amber)",
-                }}
-              >
-                {overduePaused.length} overdue
-              </span>
-            </div>
-            <span className="text-[11px] text-[var(--kg-text-3)]">
-              Past-dated paused one-time entries
-            </span>
-          </div>
-
-          <div className="space-y-2">
-            {overduePaused.map((occ) => {
-              const cat = catMap[occ.categoryId];
-              const confirming = confirmDeleteOverdueId === occ.entryId;
-              return (
-                <div
-                  key={`overdue-${occ.entryId}`}
-                  className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <CategoryIcon
-                      name={cat?.icon ?? "sparkles"}
-                      color={resolveCategoryColor(cat)}
-                      size={15}
-                      className="shrink-0 text-[var(--kg-text-2)]"
-                    />
-                    <div className="min-w-0">
-                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                        <span className="truncate font-medium text-[var(--kg-text-1)]">
-                          {occ.name}
-                        </span>
-                        {occ.subtitle && (
-                          <span className="truncate text-[var(--kg-text-3)]">
-                            · {occ.subtitle}
-                          </span>
-                        )}
-                      </div>
-                      <div className="tabular-nums text-[var(--kg-text-3)]">
-                        {occ.date} ·{" "}
-                        <span
-                          className="font-medium text-[var(--kg-text-1)]"
-                          data-tooltip={exactMoneyTooltip(
-                            occ.amountMinor,
-                            currency,
-                            wholeUnitsOnly,
-                          )}
-                        >
-                          {isCheckingInflow(occ.kind) ? "+" : "−"}
-                          {fmtMoney(occ.amountMinor, currency, wholeUnitsOnly)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {confirming ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setConfirmDeleteOverdueId(null);
-                            onDeleteOverdue(occ);
-                          }}
-                          className="kg-focus h-8 cursor-pointer rounded-md bg-[var(--kg-red-soft)] px-2.5 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
-                        >
-                          Confirm Delete
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteOverdueId(null)}
-                          className="kg-focus h-8 cursor-pointer rounded-md px-2 text-[var(--kg-text-3)] hover:text-[var(--kg-text-1)]"
-                        >
-                          Keep
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => onResumeToday(occ)}
-                          className="kg-focus h-8 cursor-pointer rounded-md bg-[var(--kg-sig-fill)] px-2.5 font-medium text-white hover:bg-[var(--kg-sig-fill-hover)]"
-                        >
-                          Resume Today
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onUnpauseEntry(occ)}
-                          className="kg-focus h-8 cursor-pointer rounded-md border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 font-medium text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
-                        >
-                          Unpause
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onEditOccurrence(occ)}
-                          className="kg-focus h-8 cursor-pointer rounded-md px-2 font-medium text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteOverdueId(occ.entryId)}
-                          className="kg-focus h-8 cursor-pointer rounded-md px-2 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-soft)]"
-                        >
-                          Delete
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
+      <NeedsAttention
+        unconfirmed={overdueUnconfirmed}
+        paused={overduePaused}
+        catMap={catMap}
+        currency={currency}
+        wholeUnitsOnly={wholeUnitsOnly}
+        onConfirmToday={onConfirmToday}
+        onConfirmOnDate={menuHandlers.onConfirmOnDate}
+        onPause={menuHandlers.onPause}
+        onSkip={(occ) => menuHandlers.onToggleSkip(occ, true)}
+        onResumeToday={onResumeToday}
+        onUnpause={onUnpauseEntry}
+        onEdit={onEditOccurrence}
+        onDelete={onDeleteOverdue}
+      />
 
       {mode === "all_history" ? (
         <EntriesHistoryPanel
@@ -898,7 +805,7 @@ export function EntriesView({
             const cat = catMap[catId];
             const isCollapsed = collapsedCats.has(catId);
             const net = rows
-              .filter((r) => !r.skipped && !r.paused)
+              .filter(countsInTotals)
               .reduce(
                 (acc, r) => acc + (isCheckingInflow(r.kind) ? r.amountMinor : -r.amountMinor),
                 0,

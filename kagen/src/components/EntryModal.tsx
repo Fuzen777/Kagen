@@ -5,6 +5,7 @@ import {
   BookmarkPlus,
   ChevronRight,
   Copy,
+  CircleCheck,
   PauseCircle,
   PiggyBank,
   PlayCircle,
@@ -48,7 +49,14 @@ import {
 import { exactMoneyTooltip, fmtMoney, minorToInput, readAmountField, todayIso } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { canResume, isRulePaused } from "../pauseHelpers.ts";
-import { canPayEarly, earlyLabel } from "../paymentHelpers.ts";
+import {
+  canPayEarly,
+  canPayLate,
+  confirmFrom,
+  confirmLabel,
+  earlyLabel,
+  lateLabel,
+} from "../paymentHelpers.ts";
 import { determineTemplateFocusTarget, templateDisplayLabel } from "../templateHelpers.ts";
 import {
   applyLeadingSignShortcut,
@@ -56,6 +64,7 @@ import {
   resolveIncomeCategoryId,
 } from "../leadingSign.ts";
 import { AmountInput } from "./AmountInput.tsx";
+import { OptionToggle } from "./OptionToggle.tsx";
 
 export type EditScope = "this_period" | "forward" | "all_details";
 
@@ -97,6 +106,8 @@ interface Props {
   ) => Promise<void>;
   onToggleSkip: (occurrence: OccurrenceView, skipped: boolean) => Promise<void>;
   onPayEarly?: (occurrence: OccurrenceView) => void;
+  onPayLate?: (occurrence: OccurrenceView) => void;
+  onConfirmOnDate?: (occurrence: OccurrenceView) => void;
   onPauseRule?: (occurrence: OccurrenceView) => Promise<void>;
   onPausePeriod?: (occurrence: OccurrenceView) => Promise<void>;
   onResumeRule?: (occurrence: OccurrenceView) => Promise<void>;
@@ -136,6 +147,8 @@ export function EntryModal({
   onApplyScopeEdit,
   onToggleSkip,
   onPayEarly,
+  onPayLate,
+  onConfirmOnDate,
   onPauseRule,
   onPausePeriod,
   onResumeRule,
@@ -316,6 +329,12 @@ export function EntryModal({
     recoveredDraft?.paused ??
       (isEditing ? Boolean(editingBaseEntry?.paused) : Boolean(initialTemplate?.startPaused)),
   );
+  const [requireConfirmation, setRequireConfirmation] = useState<boolean>(
+    recoveredDraft?.requireConfirmation ??
+      (isEditing
+        ? Boolean(editingBaseEntry?.confirmFrom)
+        : Boolean(initialDraft?.requireConfirmation ?? initialTemplate?.requireConfirmation)),
+  );
   const canResumeRule =
     isRecurring &&
     Boolean(
@@ -392,6 +411,7 @@ export function EntryModal({
       reminderCustomDate,
       reminderNote,
       paused,
+      requireConfirmation,
     });
   }, [
     open,
@@ -416,6 +436,7 @@ export function EntryModal({
     reminderCustomDate,
     reminderNote,
     paused,
+    requireConfirmation,
   ]);
 
   useEffect(() => {
@@ -559,6 +580,7 @@ export function EntryModal({
       setTotalMonths(tpl.totalMonths ? String(tpl.totalMonths) : "");
     }
     setPaused(Boolean(tpl.startPaused));
+    setRequireConfirmation(Boolean(tpl.requireConfirmation));
     const target = determineTemplateFocusTarget(tpl);
     if (target) {
       window.requestAnimationFrame(() => {
@@ -734,6 +756,13 @@ export function EntryModal({
           paused: schedule === "one_time" ? paused : false,
           pauseRanges:
             schedule !== "one_time" && paused ? [{ from: date, to: null }] : [],
+          confirmFrom: confirmFrom(
+            requireConfirmation && !isSavings,
+            null,
+            schedule,
+            date,
+            todayIso(),
+          ),
           updatedAt: Date.now(),
         };
         await onCreate(entry);
@@ -760,6 +789,10 @@ export function EntryModal({
             totalMonths:
               schedule === "instalment" ? Math.max(2, Number(totalMonths) || 2) : null,
             cancelReminder: builtCancelReminder,
+            // Left out when it stays as it is, so the day it started from is kept.
+            ...(requireConfirmation === Boolean(editingBaseEntry?.confirmFrom)
+              ? {}
+              : { confirmFrom: requireConfirmation ? todayIso() : null }),
           },
           { name: trimmedName, categoryId: resolvedCategoryId },
         );
@@ -785,6 +818,13 @@ export function EntryModal({
             schedule !== "one_time" && paused && !editingBaseEntry.pauseRanges?.some((r) => !r.to)
               ? [...(editingBaseEntry.pauseRanges ?? []), { from: date, to: null }]
               : editingBaseEntry.pauseRanges ?? [],
+          confirmFrom: confirmFrom(
+            requireConfirmation && !isSavings,
+            editingBaseEntry.schedule === schedule ? editingBaseEntry.confirmFrom : null,
+            schedule,
+            date,
+            todayIso(),
+          ),
         });
       }
       onClose();
@@ -910,17 +950,40 @@ export function EntryModal({
                   >
                     {editingOccurrence.skipped ? "Unskip This Period" : "Skip This Period"}
                   </button>
-                  {onPayEarly && canPayEarly(editingOccurrence, todayIso()) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onPayEarly(editingOccurrence);
-                        onClose();
-                      }}
-                      className="kg-focus h-7 cursor-pointer rounded border border-[var(--kg-border)] bg-[var(--kg-control)] px-2 text-xs text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
-                    >
-                      {earlyLabel(editingOccurrence.kind)}…
-                    </button>
+                  {(
+                    [
+                      [
+                        Boolean(editingOccurrence.confirmation),
+                        `${confirmLabel(editingOccurrence.kind)}…`,
+                        onConfirmOnDate,
+                      ],
+                      [
+                        canPayEarly(editingOccurrence, todayIso()),
+                        `${earlyLabel(editingOccurrence.kind)}…`,
+                        onPayEarly,
+                      ],
+                      [
+                        canPayLate(editingOccurrence),
+                        `${lateLabel(editingOccurrence.kind)}…`,
+                        onPayLate,
+                      ],
+                    ] as const
+                  ).map(
+                    ([isOffered, label, act]) =>
+                      isOffered &&
+                      act && (
+                        <button
+                          key={label}
+                          type="button"
+                          onClick={() => {
+                            act(editingOccurrence);
+                            onClose();
+                          }}
+                          className="kg-focus h-7 cursor-pointer rounded border border-[var(--kg-border)] bg-[var(--kg-control)] px-2 text-xs text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
+                        >
+                          {label}
+                        </button>
+                      ),
                   )}
                   {editingOccurrence.schedule === "instalment" &&
                     !editingOccurrence.paused &&
@@ -1854,29 +1917,29 @@ export function EntryModal({
           </div>
           )}
 
+          {!isSavings && (!isRecurring || scope === "forward") && (
+            <OptionToggle
+              checked={requireConfirmation}
+              onChange={setRequireConfirmation}
+              icon={<CircleCheck size={14} />}
+              title="Require Manual Confirmation"
+              description={
+                kind === "income"
+                  ? "Waits until you confirm it was received, and is overdue after its date."
+                  : "Waits until you confirm it was paid, and is overdue after its date."
+              }
+            />
+          )}
+
           {/* Pause / Start Paused Toggle (Create & One-Time Edit) */}
           {(!isEditing || !isRecurring) && (
-            <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-xs hover:border-[var(--kg-amber-border)]">
-              <input
-                type="checkbox"
-                checked={paused}
-                onChange={(e) => setPaused(e.target.checked)}
-                className="shrink-0"
-              />
-              <PauseCircle
-                size={14}
-                className="shrink-0"
-                style={{ color: paused ? "var(--kg-amber)" : "var(--kg-text-3)" }}
-              />
-              <span className="min-w-0">
-                <span className="block font-medium text-[var(--kg-text-1)]">
-                  {isEditing ? "Paused" : "Start Paused"}
-                </span>
-                <span className="block text-[11px] text-[var(--kg-text-3)]">
-                  Excluded from balances, breakdowns, curves, and Insights until resumed.
-                </span>
-              </span>
-            </label>
+            <OptionToggle
+              checked={paused}
+              onChange={setPaused}
+              icon={<PauseCircle size={14} />}
+              title={isEditing ? "Paused" : "Start Paused"}
+              description="Excluded from balances, breakdowns, curves, and Insights until resumed."
+            />
           )}
 
           </div>

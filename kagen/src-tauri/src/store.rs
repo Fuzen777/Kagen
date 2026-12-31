@@ -14,7 +14,8 @@ use kagen_core::model::{
     normalize_cancel_reminder, normalize_optional_text,
 };
 use kagen_core::payments::{
-    EarlyPayment, pay_early, preview_early_payment as core_preview_early_payment,
+    EarlyPayment, compute_overdue, confirm_payment, expect_payment_late, pay_early,
+    preview_early_payment as core_preview_early_payment,
 };
 use kagen_core::periods::{
     EntryPatch, NudgePeriodMode, OverridePatch, StartDayScope, clear_entry_override,
@@ -147,6 +148,7 @@ pub struct DashboardPayload {
     pub summary: PeriodSummary,
     pub radar: RadarView,
     pub overdue_paused: Vec<OccurrenceView>,
+    pub overdue_unconfirmed: Vec<OccurrenceView>,
     pub prev_period_id: String,
     pub next_period_id: String,
 }
@@ -517,12 +519,14 @@ pub fn compute_dashboard(
     let summary = compute_period_summary(&data, &bounds.id, &today_str)?;
     let radar = compute_radar(&data, &bounds.id, &today_str)?;
     let overdue_paused = compute_overdue_paused(&data, &today_str)?;
+    let overdue_unconfirmed = compute_overdue(&data, &today_str)?;
     let prev = shift_period(&bounds.id, -1, &data)?;
     let next = shift_period(&bounds.id, 1, &data)?;
     Ok(DashboardPayload {
         summary,
         radar,
         overdue_paused,
+        overdue_unconfirmed,
         prev_period_id: prev.id,
         next_period_id: next.id,
     })
@@ -667,6 +671,7 @@ pub fn upsert_entry(
         }
         if entry.kind.is_savings() {
             entry.cancel_reminder = None;
+            entry.confirm_from = None;
             if entry.category_id.trim().is_empty() {
                 entry.category_id = "savings".to_string();
             }
@@ -758,6 +763,37 @@ pub fn pay_early_cmd(
 ) -> Result<KagenData, String> {
     let (data, _, ()) = store.mutate_local(&app, |data, ts| {
         pay_early(data, &entry_id, &period_id, &pay_date, shift_following, ts)?;
+        Ok((true, ()))
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn confirm_payment_cmd(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    entry_id: String,
+    period_id: String,
+    paid_on: String,
+    amount_minor: Option<i64>,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        confirm_payment(data, &entry_id, &period_id, &paid_on, amount_minor, ts)?;
+        Ok((true, ()))
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn expect_payment_late_cmd(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    entry_id: String,
+    period_id: String,
+    until: Option<String>,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        expect_payment_late(data, &entry_id, &period_id, until.as_deref(), ts)?;
         Ok((true, ()))
     })?;
     Ok(data)

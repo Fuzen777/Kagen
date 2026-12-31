@@ -153,6 +153,8 @@ pub fn run() {
         store::list_period_starts,
         store::preview_early_payment,
         store::pay_early_cmd,
+        store::confirm_payment_cmd,
+        store::expect_payment_late_cmd,
         store::pause_entry_cmd,
         store::resume_entry_cmd,
         store::apply_entry_override,

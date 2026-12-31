@@ -35,6 +35,15 @@ describe("sumStillToPay", () => {
     ).toBe(9100);
   });
 
+  it("counts bills nobody confirmed yet, whatever their date", () => {
+    const bills = [
+      occ(TODAY, 100, { confirmation: "unconfirmed" }),
+      occ("2026-12-27", 20, { confirmation: "overdue" }),
+      occ("2027-01-06", 3, { confirmed: true }),
+    ];
+    expect(sumStillToPay(bills, TODAY)).toBe(120);
+  });
+
   it("leaves out income, savings transfers, skipped and paused entries", () => {
     const later = "2027-01-25";
     expect(

@@ -164,6 +164,8 @@ export interface Entry {
   cancelReminder?: CancelReminder | null;
   paused?: boolean;
   pauseRanges?: PauseRange[];
+  /** Payments due from this day on wait for confirmation. */
+  confirmFrom?: string | null;
   /** Set by Kagen when it changes many entries at once, so they don't look edited by hand. */
   bulkChange?: { at: number; lastEdit: number };
   updatedAt: number;
@@ -218,6 +220,7 @@ export interface Template {
   frequencyMonths: number | null;
   totalMonths: number | null;
   startPaused?: boolean;
+  requireConfirmation?: boolean;
   updatedAt: number;
 }
 
@@ -279,6 +282,9 @@ export interface OccurrenceView {
   resumesOn?: string;
   /** When it was due, for a payment that was given another date. */
   dueDate?: string;
+  /** Set while it waits for someone to confirm it. */
+  confirmation?: "unconfirmed" | "overdue";
+  confirmed?: boolean;
   overridden: boolean;
   projected: boolean;
   hasEndDate: boolean;
@@ -360,6 +366,8 @@ export interface DashboardPayload {
   summary: PeriodSummary;
   radar: RadarView;
   overduePaused: OccurrenceView[];
+  /** Payments whose day has passed without being confirmed. */
+  overdueUnconfirmed: OccurrenceView[];
   prevPeriodId: string;
   nextPeriodId: string;
 }
@@ -510,6 +518,7 @@ export interface EntryPatch {
   endDate?: string | null;
   totalMonths?: number | null;
   cancelReminder?: CancelReminder | null;
+  confirmFrom?: string | null;
 }
 
 export interface OverridePatch {

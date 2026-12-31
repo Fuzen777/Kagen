@@ -56,7 +56,7 @@ describe("buildDuplicateDraft & buildTemplateDraftFromEntry", () => {
       date: "2026-12-04",
       frequencyMonths: 3,
       endDate: null,
-      totalMonths: null,
+      totalMonths: null,      requireConfirmation: false,
     });
 
     const baseInst: Entry = {
@@ -99,6 +99,7 @@ describe("buildDuplicateDraft & buildTemplateDraftFromEntry", () => {
       frequencyMonths: null,
       totalMonths: 4,
       startPaused: false,
+      requireConfirmation: false,
     });
   });
 });

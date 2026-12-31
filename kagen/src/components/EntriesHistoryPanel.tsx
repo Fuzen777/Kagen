@@ -17,6 +17,7 @@ import {
   TYPE_FILTER_OPTIONS,
   categoryFilterOptions,
 } from "../filterBarHelpers.ts";
+import { ConfirmationBadge } from "./ConfirmationBadge.tsx";
 import { EditedBadge } from "./EditedBadge.tsx";
 import { EntryFilterBar } from "./EntryFilterBar.tsx";
 import { PausedBadge } from "./PausedBadge.tsx";
@@ -145,7 +146,8 @@ export function EntriesHistoryPanel({
                 </span>
               )}
               {e.paused && <PausedBadge resumesOn={e.resumesOn} />}
-              {!e.skipped && e.overridden && <EditedBadge occ={e} />}
+              {e.confirmation && <ConfirmationBadge state={e.confirmation} />}
+              {!e.skipped && !e.confirmation && e.overridden && <EditedBadge occ={e} />}
               {e.instalmentIndex && e.totalMonths && (
                 <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[10px] tabular-nums text-[var(--kg-text-2)]">
                   {e.instalmentIndex}/{e.totalMonths}

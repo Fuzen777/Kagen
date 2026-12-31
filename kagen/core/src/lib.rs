@@ -70,6 +70,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 100,
         }
@@ -99,6 +100,7 @@ mod integration_tests {
                 end_date: None,
                 total_months: None,
                 cancel_reminder: None,
+                confirm_from: None,
             },
             "rent-2026-03".into(),
             500,
@@ -133,6 +135,7 @@ mod integration_tests {
                 category_id: None,
                 amount_minor: Some(Some(6_500)),
                 date: None,
+                confirmed: None,
             },
             200,
         )
@@ -149,6 +152,7 @@ mod integration_tests {
                 category_id: None,
                 amount_minor: None,
                 date: None,
+                confirmed: None,
             },
             250,
         )
@@ -188,6 +192,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 100,
         });
@@ -226,6 +231,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -257,6 +263,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -307,6 +314,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -331,6 +339,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -355,6 +364,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -379,6 +389,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -401,6 +412,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 20,
         });
@@ -495,6 +507,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 100,
         });
@@ -513,6 +526,7 @@ mod integration_tests {
                 end_date: None,
                 total_months: Some(4),
                 cancel_reminder: None,
+                confirm_from: None,
             },
             "wash-2026-03".into(),
             500,
@@ -566,6 +580,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 100,
         });
@@ -584,6 +599,7 @@ mod integration_tests {
                 end_date: None,
                 total_months: None,
                 cancel_reminder: None,
+                confirm_from: None,
             },
             String::new(),
             200,
@@ -619,6 +635,7 @@ mod integration_tests {
                 end_date: None,
                 total_months: None,
                 cancel_reminder: None,
+                confirm_from: None,
             },
             String::new(),
             300,
@@ -692,6 +709,7 @@ mod integration_tests {
             frequency_months: None,
             total_months: None,
             start_paused: false,
+            require_confirmation: false,
             updated_at: 400,
         });
 
@@ -773,6 +791,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 100,
         };
@@ -890,6 +909,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 700,
         });
@@ -912,6 +932,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 700,
         });
@@ -957,6 +978,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 100,
         });
@@ -979,6 +1001,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 110,
         });
@@ -1180,6 +1203,7 @@ mod integration_tests {
             frequency_months: None,
             total_months: Some(6),
             start_paused: false,
+            require_confirmation: false,
             updated_at: 200,
         });
         local.templates.push(Template {
@@ -1194,6 +1218,7 @@ mod integration_tests {
             frequency_months: None,
             total_months: None,
             start_paused: false,
+            require_confirmation: false,
             updated_at: 200,
         });
         local.templates.push(Template {
@@ -1208,6 +1233,7 @@ mod integration_tests {
             frequency_months: Some(3),
             total_months: None,
             start_paused: false,
+            require_confirmation: false,
             updated_at: 200,
         });
 
@@ -1259,6 +1285,7 @@ mod integration_tests {
                 end_date: None,
                 total_months: None,
                 cancel_reminder: None,
+                confirm_from: None,
             },
             String::new(),
             200,
@@ -1283,6 +1310,7 @@ mod integration_tests {
                 category_id: None,
                 amount_minor: Some(Some(1_000)),
                 date: None,
+                confirmed: None,
             },
             300,
         )
@@ -1298,6 +1326,7 @@ mod integration_tests {
                 category_id: None,
                 amount_minor: None,
                 date: None,
+                confirmed: None,
             },
             350,
         )
@@ -1523,6 +1552,7 @@ mod integration_tests {
                 end_date: None,
                 total_months: None,
                 cancel_reminder: None,
+                confirm_from: None,
             },
             String::new(),
             500,
@@ -1558,6 +1588,7 @@ mod integration_tests {
                 end_date: None,
                 total_months: None,
                 cancel_reminder: None,
+                confirm_from: None,
             },
             String::new(),
             600,
@@ -1635,6 +1666,7 @@ mod integration_tests {
                 category_id: Some(Some("games".into())),
                 amount_minor: None,
                 date: None,
+                confirmed: None,
             },
             150,
         )
@@ -1652,6 +1684,7 @@ mod integration_tests {
             frequency_months: None,
             total_months: None,
             start_paused: false,
+            require_confirmation: false,
             updated_at: 150,
         });
 
@@ -1848,6 +1881,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -1870,6 +1904,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -1892,6 +1927,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 20,
         });
@@ -1914,6 +1950,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 25,
         });
@@ -1980,6 +2017,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 100,
         });
@@ -2002,6 +2040,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 100,
         });
@@ -2020,6 +2059,7 @@ mod integration_tests {
                 end_date: None,
                 total_months: None,
                 cancel_reminder: None,
+                confirm_from: None,
             },
             String::new(),
             200,
@@ -2037,6 +2077,7 @@ mod integration_tests {
                 category_id: None,
                 amount_minor: None,
                 date: None,
+                confirmed: None,
             },
             250,
         )
@@ -2076,6 +2117,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -2098,6 +2140,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -2173,6 +2216,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 120,
         });
@@ -2285,6 +2329,7 @@ mod integration_tests {
             }),
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 100,
         });
@@ -2367,6 +2412,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -2390,6 +2436,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -2413,6 +2460,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -2435,6 +2483,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -2458,6 +2507,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -2480,6 +2530,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -2564,6 +2615,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -2587,6 +2639,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -2609,6 +2662,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 20,
         });
@@ -2667,6 +2721,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -2689,6 +2744,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -2705,6 +2761,7 @@ mod integration_tests {
                 category_id: None,
                 amount_minor: None,
                 date: None,
+                confirmed: None,
             },
             20,
         )
@@ -2720,6 +2777,7 @@ mod integration_tests {
                 category_id: None,
                 amount_minor: Some(Some(75_000)),
                 date: None,
+                confirmed: None,
             },
             20,
         )
@@ -2794,6 +2852,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: true,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -2816,6 +2875,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: true,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -2839,6 +2899,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: true,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });
@@ -2956,6 +3017,7 @@ mod integration_tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at: 10,
         });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { PauseCircle, PiggyBank, Trash2, X } from "lucide-react";
+import { CircleCheck, PauseCircle, PiggyBank, Trash2, X } from "lucide-react";
 import type { Category, EntryKind, EntrySchedule, SavingsDirection, Template } from "../types.ts";
 import { categoryType, typeToEntryKind } from "../categoryTypes.ts";
 import { minorToInput, readAmountField } from "../format.ts";
@@ -13,6 +13,7 @@ import {
 import { isTemplateValid } from "../templateHelpers.ts";
 import type { TemplateModalDraftSnapshot } from "../modalRecovery.ts";
 import { AmountInput } from "./AmountInput.tsx";
+import { OptionToggle } from "./OptionToggle.tsx";
 
 interface Props {
   open: boolean;
@@ -112,6 +113,9 @@ export function TemplateEditorModal({
   const [startPaused, setStartPaused] = useState<boolean>(
     recoveredDraft?.startPaused ?? Boolean(initialTemplate?.startPaused),
   );
+  const [requireConfirmation, setRequireConfirmation] = useState<boolean>(
+    recoveredDraft?.requireConfirmation ?? Boolean(initialTemplate?.requireConfirmation),
+  );
   // Until the type is chosen by hand, a new template's follows its category.
   const [typeLockedByUser, setTypeLockedByUser] = useState(
     mode === "edit" || recoveredDraft !== null,
@@ -134,6 +138,7 @@ export function TemplateEditorModal({
       frequencyMonths,
       totalMonths,
       startPaused,
+      requireConfirmation,
     });
   }, [
     open,
@@ -149,6 +154,7 @@ export function TemplateEditorModal({
     frequencyMonths,
     totalMonths,
     startPaused,
+    requireConfirmation,
   ]);
 
   useEffect(() => {
@@ -212,6 +218,7 @@ export function TemplateEditorModal({
           ? Math.min(60, Math.floor(parsedTotal))
           : null,
       startPaused,
+      requireConfirmation: requireConfirmation && !isSavings,
       updatedAt: 0,
     };
 
@@ -515,27 +522,23 @@ export function TemplateEditorModal({
           </div>
           )}
 
-          <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-xs hover:border-[var(--kg-amber-border)]">
-            <input
-              type="checkbox"
-              checked={startPaused}
-              onChange={(e) => setStartPaused(e.target.checked)}
-              className="shrink-0"
+          {!isSavings && (
+            <OptionToggle
+              checked={requireConfirmation}
+              onChange={setRequireConfirmation}
+              icon={<CircleCheck size={14} />}
+              title="Require Manual Confirmation"
+              description="Entries made from this template wait until you confirm them."
             />
-            <PauseCircle
-              size={14}
-              className="shrink-0"
-              style={{ color: startPaused ? "var(--kg-amber)" : "var(--kg-text-3)" }}
-            />
-            <span className="min-w-0">
-              <span className="block font-medium text-[var(--kg-text-1)]">
-                Start Paused
-              </span>
-              <span className="block text-[11px] text-[var(--kg-text-3)]">
-                Pre-checks Start Paused whenever you apply this template.
-              </span>
-            </span>
-          </label>
+          )}
+
+          <OptionToggle
+            checked={startPaused}
+            onChange={setStartPaused}
+            icon={<PauseCircle size={14} />}
+            title="Start Paused"
+            description="Pre-checks Start Paused whenever you apply this template."
+          />
 
           </div>
 

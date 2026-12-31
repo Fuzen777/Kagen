@@ -118,6 +118,7 @@ mod tests {
             cancel_reminder: None,
             paused: false,
             pause_ranges: Vec::new(),
+            confirm_from: None,
             bulk_change: None,
             updated_at,
         }

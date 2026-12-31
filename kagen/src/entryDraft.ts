@@ -11,6 +11,7 @@ export interface EntryDraft {
   frequencyMonths: number | null;
   endDate: string | null;
   totalMonths: number | null;
+  requireConfirmation?: boolean;
 }
 
 export function clampDateToPeriod(today: string, periodStart: string, periodEnd: string): string {
@@ -45,6 +46,7 @@ export function buildDuplicateDraft(
         : null,
     endDate: null,
     totalMonths: fullTotalMonths,
+    requireConfirmation: Boolean(baseEntry?.confirmFrom),
   };
 }
 
@@ -71,5 +73,6 @@ export function buildTemplateDraftFromEntry(
         : null,
     totalMonths: fullTotalMonths,
     startPaused: Boolean(occ.paused || baseEntry?.paused),
+    requireConfirmation: Boolean(baseEntry?.confirmFrom),
   };
 }

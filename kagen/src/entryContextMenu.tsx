@@ -5,7 +5,10 @@ import {
   Bell,
   BookmarkPlus,
   Calendar,
+  CalendarArrowDown,
+  CalendarArrowUp,
   CalendarCheck,
+  CircleCheck,
   Copy,
   PauseCircle,
   Pencil,
@@ -15,7 +18,7 @@ import {
 } from "lucide-react";
 import { todayIso } from "./format.ts";
 import { canResume } from "./pauseHelpers.ts";
-import { canPayEarly, earlyLabel } from "./paymentHelpers.ts";
+import { canPayEarly, canPayLate, confirmLabel, earlyLabel, lateLabel } from "./paymentHelpers.ts";
 import { isSavingsKind } from "./savingsHelpers.ts";
 import type { OccurrenceView } from "./types.ts";
 
@@ -28,6 +31,9 @@ export interface EntryContextMenuHandlers {
   onSaveAsTemplate: (occ: OccurrenceView) => void;
   onToggleSkip: (occ: OccurrenceView, skipped: boolean) => void;
   onPayEarly: (occ: OccurrenceView) => void;
+  onPayLate: (occ: OccurrenceView) => void;
+  onConfirmToday: (occ: OccurrenceView) => void;
+  onConfirmOnDate: (occ: OccurrenceView) => void;
   onPause: (occ: OccurrenceView) => void;
   /** Leaves this payment out and moves the remaining instalments back. */
   onPausePeriod: (occ: OccurrenceView) => void;
@@ -45,16 +51,39 @@ export function buildEntryContextMenu(
 ): ReactContextMenuEntry[] {
   const isRecurring = occ.schedule === "recurring" || occ.schedule === "instalment";
   const resumable = canResume(occ, todayIso());
-  const payEarly: ReactContextMenuEntry[] = canPayEarly(occ, todayIso())
-    ? [
-        {
-          id: "pay-early",
-          label: `${earlyLabel(occ.kind)}…`,
-          icon: <CalendarCheck size={15} />,
-          onSelect: () => handlers.onPayEarly(occ),
-        },
-      ]
-    : [];
+  const payment: ReactContextMenuEntry[] = [];
+  if (occ.confirmation) {
+    payment.push(
+      {
+        id: "confirm-today",
+        label: `${confirmLabel(occ.kind)} Today`,
+        icon: <CircleCheck size={15} />,
+        onSelect: () => handlers.onConfirmToday(occ),
+      },
+      {
+        id: "confirm-on-date",
+        label: "Confirm on Date…",
+        icon: <CalendarCheck size={15} />,
+        onSelect: () => handlers.onConfirmOnDate(occ),
+      },
+    );
+  }
+  if (canPayEarly(occ, todayIso())) {
+    payment.push({
+      id: "pay-early",
+      label: `${earlyLabel(occ.kind)}…`,
+      icon: <CalendarArrowDown size={15} />,
+      onSelect: () => handlers.onPayEarly(occ),
+    });
+  }
+  if (canPayLate(occ)) {
+    payment.push({
+      id: "pay-late",
+      label: `${lateLabel(occ.kind)}…`,
+      icon: <CalendarArrowUp size={15} />,
+      onSelect: () => handlers.onPayLate(occ),
+    });
+  }
 
   if (!isRecurring) {
     return [
@@ -64,7 +93,7 @@ export function buildEntryContextMenu(
         icon: <Pencil size={15} />,
         onSelect: () => handlers.onEdit(occ),
       },
-      ...payEarly,
+      ...payment,
       {
         id: "pause-toggle",
         label: occ.paused ? "Unpause Entry" : "Pause Entry",
@@ -96,7 +125,7 @@ export function buildEntryContextMenu(
 
   const items: ReactContextMenuEntry[] = [
     { type: "heading", id: "head-period", label: "This Period" },
-    ...payEarly,
+    ...payment,
     {
       id: "skip",
       label: occ.skipped ? "Unskip This Period" : "Skip This Period",

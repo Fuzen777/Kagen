@@ -184,6 +184,20 @@ export const kagenAdapter = {
     return invoke<KagenData>("pay_early_cmd", { entryId, periodId, payDate, shiftFollowing });
   },
 
+  confirmPayment(
+    entryId: string,
+    periodId: string,
+    paidOn: string,
+    amountMinor: number | null = null,
+  ): Promise<KagenData> {
+    return invoke<KagenData>("confirm_payment_cmd", { entryId, periodId, paidOn, amountMinor });
+  },
+
+  /** The payment waits for confirmation, and is expected on `until`. */
+  expectPaymentLate(entryId: string, periodId: string, until: string): Promise<KagenData> {
+    return invoke<KagenData>("expect_payment_late_cmd", { entryId, periodId, until });
+  },
+
   /** A rule counts again from `resumeOn`, or only once it is resumed when that is left out. */
   pauseEntry(
     entryId: string,

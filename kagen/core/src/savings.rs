@@ -3,7 +3,7 @@ use crate::model::{
     EntryKind, EntrySchedule, KagenData, SavingsAdjustment, SavingsAdjustmentMode,
     normalize_optional_text,
 };
-use crate::payments::{Overrides, payments_through};
+use crate::payments::{PaymentBook, payments_through};
 use crate::periods::period_for_date;
 use crate::projections::{OccurrenceView, occurrence_view};
 use serde::{Deserialize, Serialize};
@@ -145,7 +145,7 @@ pub(crate) fn build_savings_timeline(
         }
     }
 
-    let overrides = Overrides::new(data);
+    let book = PaymentBook::new(data, today_str);
 
     let mut buckets: BTreeMap<String, DayBucket> = BTreeMap::new();
 
@@ -156,7 +156,7 @@ pub(crate) fn build_savings_timeline(
         if entry.schedule == EntrySchedule::OneTime && entry.paused {
             continue;
         }
-        for payment in payments_through(entry, data, &overrides, horizon_end) {
+        for payment in payments_through(entry, data, &book, horizon_end) {
             if payment.raw.paused || payment.ov.is_some_and(|o| o.skipped) {
                 continue;
             }
