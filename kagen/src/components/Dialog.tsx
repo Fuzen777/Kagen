@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ConfirmDialog, Modal, type ModalProps } from "@fuzen/ui/react";
+import { PHONE_LAYOUT_BELOW } from "../mobileLayout.ts";
 
 interface Props extends Omit<ModalProps, "manageTooltips"> {
   /** Something in it would be lost. Closing it any other way than with its own Cancel button asks first. */
@@ -14,7 +15,9 @@ export function Dialog({ hasChanges = false, open, onClose, children, ...rest }:
       <Modal
         {...rest}
         open={open}
+        // Swiping it down ends up here too, and springs back while the question is open.
         onClose={() => (hasChanges ? setAsking(true) : onClose())}
+        sheetBelow={PHONE_LAYOUT_BELOW}
         manageTooltips={false}
       >
         {children}
@@ -30,6 +33,7 @@ export function Dialog({ hasChanges = false, open, onClose, children, ...rest }:
         message="What you changed here will be lost."
         cancelLabel="Keep Editing"
         confirmLabel="Discard Changes"
+        sheetBelow={PHONE_LAYOUT_BELOW}
         danger
       />
     </>

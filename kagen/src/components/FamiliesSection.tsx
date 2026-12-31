@@ -7,6 +7,7 @@ import {
   DEFAULT_NEUTRAL_CATEGORY_COLOR,
   normalizeCategoryColorForTheme,
 } from "../icons.tsx";
+import { PHONE_LAYOUT_BELOW } from "../mobileLayout.ts";
 import type { Category, CategoryFamily } from "../types.ts";
 
 const NEW_FAMILY_COLOR = "#149e90";
@@ -258,6 +259,7 @@ export function FamiliesSection({ families, categories, onUpsert, onDelete, onRe
       )}
 
       <ConfirmDialog
+        sheetBelow={PHONE_LAYOUT_BELOW}
         open={confirmReset}
         onClose={() => setConfirmReset(false)}
         onConfirm={async () => {

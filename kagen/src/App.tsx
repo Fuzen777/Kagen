@@ -145,6 +145,7 @@ import { HeaderActions } from "./components/HeaderActions.tsx";
 import { ChapterSidebar, type ChapterItem } from "./components/ChapterSidebar.tsx";
 import { applyBackdrop } from "./backdrop.ts";
 import {
+  PHONE_LAYOUT_BELOW,
   isCompactMobileLandscapeViewport,
   readLandscapeSidebarSide,
   saveLandscapeSidebarSide,
@@ -3456,6 +3457,7 @@ function KagenAppInner() {
       {/* Shared What's New & Update Offer Modals (Desktop) */}
       {isDesktop && updater.offerOpen && updater.offerState && (
         <WhatsNewModal
+          sheetBelow={PHONE_LAYOUT_BELOW}
           open
           mode="offer"
           appName={identity.name}
@@ -3569,6 +3571,7 @@ function KagenAppInner() {
 
       {whatsNewModalMode !== null && (
         <WhatsNewModal
+          sheetBelow={PHONE_LAYOUT_BELOW}
           open
           mode={whatsNewModalMode}
           appName={identity.name}

@@ -1,9 +1,12 @@
+/** Narrower than this, Kagen has its phone layout, and its dialogs are bottom sheets. */
+export const PHONE_LAYOUT_BELOW = 768;
+
 export function isCompactMobileLandscapeViewport(
   isDesktop: boolean,
   width: number,
   height: number,
 ): boolean {
-  return !isDesktop && width >= 768 && height <= 520;
+  return !isDesktop && width >= PHONE_LAYOUT_BELOW && height <= 520;
 }
 
 export type SidebarSide = "left" | "right";

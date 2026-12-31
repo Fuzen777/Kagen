@@ -240,13 +240,8 @@ button,
   }
 }
 
-/* Fuzen-Kit 0.12 cuts the bottom of letters such as g in a closed select. Fixed there after 0.13.4. */
-.fui-select-value {
-  line-height: 1.4;
-}
-
 /* The editors: their own width, and a footer that fills the row for the message and the buttons in it. */
-@media (min-width: 640px) {
+@media (min-width: 768px) {
   .fui-modal.kg-editor {
     width: min(480px, 100%);
   }

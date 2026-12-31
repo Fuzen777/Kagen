@@ -13,6 +13,7 @@ import {
   useToast as useFuiToast,
 } from "@fuzen/ui/react";
 import type { NotificationAction } from "@fuzen/ui";
+import { isInFront, isSeenAtOnce } from "../seenNotifications.ts";
 import { parseTarget, toTarget, type NotificationRoute } from "../notificationTargets.ts";
 
 export type ToastTone = "info" | "success" | "warning" | "error";
@@ -69,6 +70,7 @@ export function useToast() {
         detail: opts.detail,
         ttlMs: opts.ttlMs === undefined ? 4500 : opts.ttlMs,
         action: opts.action,
+        seen: isSeenAtOnce(opts.tone ?? "info", isInFront()),
         target: opts.opens && toTarget(opts.opens),
       });
     },
@@ -118,6 +120,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <FuiToastProvider
       density="compact"
+      markSeen
       showCountdown={true}
       keepHistory={true}
       manageTooltips={false}
