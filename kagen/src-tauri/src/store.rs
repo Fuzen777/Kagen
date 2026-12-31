@@ -1,4 +1,5 @@
 use crate::budget_file::{BUDGET_FILE, OLD_BUDGET_FILE, find_budget, read_budget};
+use kagen_core::accounts::{CHECKING, delete_account, reorder_accounts, upsert_account};
 use kagen_core::date::LocalDate;
 use kagen_core::families::{
     delete_family as core_delete_family, reset_families as core_reset_families,
@@ -9,8 +10,8 @@ use kagen_core::merge::{
     record_tombstone,
 };
 use kagen_core::model::{
-    CancelReminder, Category, CategoryFamily, CurrencyFormat, Entry, EntrySchedule, KagenData,
-    NumberFormat, SavingsAdjustment, SavingsDirection, Template, TombstoneEntity,
+    Account, CancelReminder, Category, CategoryFamily, CurrencyFormat, Entry, EntrySchedule,
+    KagenData, NumberFormat, SavingsAdjustment, SavingsDirection, Template, TombstoneEntity,
     normalize_cancel_reminder, normalize_optional_text,
 };
 use kagen_core::payments::{
@@ -248,6 +249,7 @@ pub struct SettingsPatch {
     pub number_format: Option<NumberFormat>,
     pub default_savings_direction: Option<SavingsDirection>,
     pub colors_by_family: Option<bool>,
+    pub main_account_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1055,16 +1057,60 @@ pub fn apply_nudge_period_start(
 }
 
 #[tauri::command]
+pub fn upsert_account_cmd(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    mut account: Account,
+) -> Result<KagenData, String> {
+    if account.id.trim().is_empty() {
+        account.id = Uuid::new_v4().to_string();
+    }
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        upsert_account(data, account, ts)?;
+        Ok((true, ()))
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn delete_account_cmd(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    account_id: String,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        delete_account(data, &account_id, ts)?;
+        Ok((true, ()))
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn reorder_accounts_cmd(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    ids: Vec<String>,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        reorder_accounts(data, &ids, ts);
+        Ok((true, ()))
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
 pub fn apply_period_starting_balance(
     app: AppHandle,
     store: State<'_, StoreState>,
     period_id: String,
     starting_balance_minor: Option<i64>,
     confirmed: bool,
+    account_id: Option<String>,
 ) -> Result<KagenData, String> {
     let (data, _, ()) = store.mutate_local(&app, |data, ts| {
         let rec = ensure_period_record(data, &period_id, ts)?;
-        rec.starting_balance_minor = starting_balance_minor;
+        let account = account_id.as_deref().unwrap_or(CHECKING);
+        rec.set_starting_balance_of(account, starting_balance_minor);
         rec.starting_balance_confirmed = confirmed;
         rec.updated_at = ts;
         Ok((true, ()))
@@ -1270,6 +1316,11 @@ pub fn save_settings_patch(
         if let Some(colors_by_family) = patch.colors_by_family {
             data.settings.colors_by_family = colors_by_family;
             data.settings_timestamps.insert("colorsByFamily".into(), ts);
+            dirty = true;
+        }
+        if let Some(id) = patch.main_account_id {
+            data.settings.main_account_id = id;
+            data.settings_timestamps.insert("mainAccountId".into(), ts);
             dirty = true;
         }
         Ok((dirty, ()))

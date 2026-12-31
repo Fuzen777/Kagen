@@ -1,3 +1,4 @@
+use crate::accounts::{checking_id, default_accounts, is_checking};
 use crate::date::LocalDate;
 use crate::families::default_families;
 use serde::{Deserialize, Serialize};
@@ -5,7 +6,7 @@ use std::collections::BTreeMap;
 
 /// Raise this with every change to what is stored: an app with a lower number then refuses the budget instead of saving
 /// it without what it doesn't know. `storage` converts older budgets.
-pub const SCHEMA_VERSION: u32 = 6;
+pub const SCHEMA_VERSION: u32 = 7;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -55,6 +56,7 @@ pub enum TombstoneEntity {
     Period,
     SavingsAdjustment,
     Family,
+    Account,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -126,6 +128,33 @@ pub struct Settings {
     /// Whether categories take their family's color. Their own is kept either way.
     #[serde(default = "default_true")]
     pub colors_by_family: bool,
+    /// The account new entries go to.
+    #[serde(default = "checking_id")]
+    pub main_account_id: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountKind {
+    Everyday,
+    Savings,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Account {
+    pub id: String,
+    pub name: String,
+    pub kind: AccountKind,
+    /// Whether its money counts in Safe to Spend.
+    pub included: bool,
+    /// How far below zero it may go. Checking's is in the settings.
+    #[serde(default)]
+    pub overdraft_minor: i64,
+    pub sort_order: u32,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub archived: bool,
+    pub updated_at: u64,
 }
 
 fn default_true() -> bool {
@@ -145,6 +174,7 @@ impl Default for Settings {
             number_format: NumberFormat::default(),
             default_savings_direction: SavingsDirection::default(),
             colors_by_family: true,
+            main_account_id: checking_id(),
         }
     }
 }
@@ -157,6 +187,9 @@ pub struct PeriodRecord {
     pub end: String,
     pub starting_balance_minor: Option<i64>,
     pub starting_balance_confirmed: bool,
+    /// The starting balance someone set for accounts other than Checking.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub other_balances: BTreeMap<String, i64>,
     pub updated_at: u64,
 }
 
@@ -259,6 +292,8 @@ pub struct Entry {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtitle: Option<String>,
+    #[serde(default = "checking_id", skip_serializing_if = "is_checking")]
+    pub account_id: String,
     pub category_id: String,
     pub amount_minor: i64,
     pub date: String,
@@ -462,6 +497,9 @@ pub struct Template {
     pub start_paused: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub require_confirmation: bool,
+    /// The account its entries go to, when it isn't the main one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<String>,
     pub updated_at: u64,
 }
 
@@ -533,12 +571,18 @@ pub struct KagenData {
     pub templates: Vec<Template>,
     #[serde(default)]
     pub savings_adjustments: Vec<SavingsAdjustment>,
+    #[serde(default = "seed_accounts")]
+    pub accounts: Vec<Account>,
     #[serde(default)]
     pub tombstones: Vec<Tombstone>,
     #[serde(default)]
     pub ui_state: UiState,
     #[serde(default)]
     pub ui_state_timestamps: BTreeMap<String, u64>,
+}
+
+fn seed_accounts() -> Vec<Account> {
+    default_accounts(0)
 }
 
 fn seed_families() -> Vec<CategoryFamily> {
@@ -568,6 +612,7 @@ impl KagenData {
             families: default_families(0),
             templates: Vec::new(),
             savings_adjustments: Vec::new(),
+            accounts: default_accounts(0),
             tombstones: Vec::new(),
             ui_state: UiState::default(),
             ui_state_timestamps: BTreeMap::new(),

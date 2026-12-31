@@ -1,3 +1,4 @@
+use crate::accounts::StartingBalances;
 use crate::date::{LocalDate, clamped_date};
 use crate::merge::record_tombstone;
 use crate::model::{
@@ -191,15 +192,7 @@ pub fn ensure_period_record<'a>(
         return Ok(&mut data.periods[pos]);
     }
     let bounds = period_by_id(period_id, data)?;
-    let rec = PeriodRecord {
-        id: bounds.id.clone(),
-        start: bounds.start,
-        end: bounds.end,
-        starting_balance_minor: None,
-        starting_balance_confirmed: false,
-        updated_at: now_ms,
-    };
-    data.periods.push(rec);
+    data.periods.push(empty_record(&bounds, now_ms));
     let idx = data.periods.len() - 1;
     Ok(&mut data.periods[idx])
 }
@@ -298,30 +291,36 @@ fn period_midpoint(rec: &PeriodRecord) -> Option<LocalDate> {
 fn upsert_migrated_record(
     data: &mut KagenData,
     target: &PeriodBounds,
-    starting_balance_minor: Option<i64>,
-    starting_balance_confirmed: bool,
+    balances: StartingBalances,
     now_ms: u64,
 ) {
-    if starting_balance_minor.is_none() && !starting_balance_confirmed {
+    if balances.is_empty() {
         return;
     }
-    if let Some(existing) = data.periods.iter_mut().find(|p| p.id == target.id) {
-        existing.start = target.start.clone();
-        existing.end = target.end.clone();
-        if starting_balance_minor.is_some() {
-            existing.starting_balance_minor = starting_balance_minor;
-        }
-        existing.starting_balance_confirmed |= starting_balance_confirmed;
-        existing.updated_at = now_ms;
-    } else {
-        data.periods.push(PeriodRecord {
-            id: target.id.clone(),
-            start: target.start.clone(),
-            end: target.end.clone(),
-            starting_balance_minor,
-            starting_balance_confirmed,
-            updated_at: now_ms,
+    let index = data
+        .periods
+        .iter()
+        .position(|p| p.id == target.id)
+        .unwrap_or_else(|| {
+            data.periods.push(empty_record(target, now_ms));
+            data.periods.len() - 1
         });
+    let record = &mut data.periods[index];
+    record.start = target.start.clone();
+    record.end = target.end.clone();
+    record.updated_at = now_ms;
+    balances.apply_to(record);
+}
+
+fn empty_record(bounds: &PeriodBounds, now_ms: u64) -> PeriodRecord {
+    PeriodRecord {
+        id: bounds.id.clone(),
+        start: bounds.start.clone(),
+        end: bounds.end.clone(),
+        starting_balance_minor: None,
+        starting_balance_confirmed: false,
+        other_balances: Default::default(),
+        updated_at: now_ms,
     }
 }
 
@@ -353,22 +352,17 @@ pub fn update_default_start_day_with_scope(
                     .unwrap_or(today);
                 let target = default_period_for_date(anchor, new_start_day);
                 if rec.id != target.id {
-                    tombstones_to_add.push(rec.id);
+                    tombstones_to_add.push(rec.id.clone());
                 }
-                if rec.starting_balance_minor.is_some() || rec.starting_balance_confirmed {
-                    migrated.push((
-                        target,
-                        rec.starting_balance_minor,
-                        rec.starting_balance_confirmed,
-                        rec.updated_at,
-                    ));
+                if !rec.balances().is_empty() {
+                    migrated.push((target, rec.balances(), rec.updated_at));
                 }
             }
 
             // Apply older records first so the newest override wins if two map to the same target.
-            migrated.sort_by_key(|m| m.3);
-            for (target, start_bal, confirmed, _) in migrated {
-                upsert_migrated_record(data, &target, start_bal, confirmed, now_ms);
+            migrated.sort_by_key(|m| m.2);
+            for (target, balances, _) in migrated {
+                upsert_migrated_record(data, &target, balances, now_ms);
             }
             for id in tombstones_to_add {
                 record_tombstone(data, TombstoneEntity::Period, id, now_ms);
@@ -415,7 +409,7 @@ pub fn update_default_start_day_with_scope(
             // preserving any starting-balance override/confirmation.
             let old_records = std::mem::take(&mut data.periods);
             let mut tombstones_to_add = Vec::new();
-            let mut carried_to_current: Option<(Option<i64>, bool)> = None;
+            let mut carried_to_current = StartingBalances::default();
 
             for mut rec in old_records {
                 if rec.end.as_str() < new_current.start.as_str() {
@@ -428,7 +422,7 @@ pub fn update_default_start_day_with_scope(
                     rec.start = new_current.start.clone();
                     rec.end = new_current.end.clone();
                     rec.updated_at = now_ms;
-                    if rec.starting_balance_minor.is_some() || rec.starting_balance_confirmed {
+                    if !rec.balances().is_empty() {
                         data.periods.push(rec);
                     } else {
                         tombstones_to_add.push(rec.id);
@@ -450,9 +444,8 @@ pub fn update_default_start_day_with_scope(
                             data.periods.push(rec);
                         }
                     } else {
-                        if rec.starting_balance_minor.is_some() || rec.starting_balance_confirmed {
-                            carried_to_current =
-                                Some((rec.starting_balance_minor, rec.starting_balance_confirmed));
+                        if !rec.balances().is_empty() {
+                            carried_to_current = rec.balances();
                         }
                         tombstones_to_add.push(rec.id);
                     }
@@ -465,22 +458,12 @@ pub fn update_default_start_day_with_scope(
                     .unwrap_or(today);
                 let target = default_period_for_date(anchor, new_start_day);
                 if rec.id != target.id {
-                    tombstones_to_add.push(rec.id);
+                    tombstones_to_add.push(rec.id.clone());
                 }
-                if rec.starting_balance_minor.is_some() || rec.starting_balance_confirmed {
-                    upsert_migrated_record(
-                        data,
-                        &target,
-                        rec.starting_balance_minor,
-                        rec.starting_balance_confirmed,
-                        now_ms,
-                    );
-                }
+                upsert_migrated_record(data, &target, rec.balances(), now_ms);
             }
 
-            if let Some((start_bal, confirmed)) = carried_to_current {
-                upsert_migrated_record(data, &new_current, start_bal, confirmed, now_ms);
-            }
+            upsert_migrated_record(data, &new_current, carried_to_current, now_ms);
             for id in tombstones_to_add {
                 record_tombstone(data, TombstoneEntity::Period, id, now_ms);
             }
@@ -879,6 +862,7 @@ pub(crate) fn split_rule(
             Some(sub) => normalize_optional_text(sub),
             None => old_snapshot.subtitle,
         },
+        account_id: old_snapshot.account_id,
         category_id: patch.category_id.unwrap_or(old_snapshot.category_id),
         amount_minor: patch.amount_minor.unwrap_or(old_snapshot.amount_minor),
         date: first_date.format_iso(),
@@ -1321,6 +1305,7 @@ mod pause_tests {
             schedule,
             name: "Rule".into(),
             subtitle: None,
+            account_id: crate::accounts::checking_id(),
             category_id: "other".into(),
             amount_minor: 10_000,
             date: "2026-12-10".into(),

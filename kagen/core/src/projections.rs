@@ -1,6 +1,7 @@
+use crate::accounts::{CHECKING, overdraft_limit};
 use crate::date::LocalDate;
 use crate::model::{
-    Category, EntryKind, EntrySchedule, KagenData, PauseRange, PeriodOverride,
+    AccountKind, Category, EntryKind, EntrySchedule, KagenData, PauseRange, PeriodOverride,
     normalize_optional_text,
 };
 use crate::payments::{
@@ -35,6 +36,7 @@ pub struct OccurrenceView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtitle: Option<String>,
     pub category_id: String,
+    pub account_id: String,
     pub amount_minor: i64,
     pub date: String,
     pub base_date: String,
@@ -71,6 +73,15 @@ pub struct OccurrenceView {
 }
 
 impl OccurrenceView {
+    /// What it adds to the balance of this account.
+    pub fn effect_on(&self, account_id: &str) -> i64 {
+        if self.account_id == account_id {
+            self.kind.checking_delta(self.amount_minor)
+        } else {
+            0
+        }
+    }
+
     /// Whether it belongs in the totals. Income that didn't come on its day is left out until it does, so it never makes
     /// more look safe to spend than there is.
     pub fn counts(&self) -> bool {
@@ -126,9 +137,25 @@ pub struct PeriodSummary {
     pub safe_to_spend_minor: i64,
     pub as_of_today_minor: i64,
     pub overdraft_limit_minor: i64,
+    /// The balance of each account over this period, whether it counts in Safe to Spend or not.
+    pub accounts: Vec<AccountPeriodView>,
     pub entries: Vec<OccurrenceView>,
     pub balance_curve: Vec<BalancePoint>,
     pub categories: Vec<CategoryBreakdownItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountPeriodView {
+    pub account_id: String,
+    pub starting_balance_minor: i64,
+    pub suggested_starting_balance_minor: i64,
+    pub starting_balance_overridden: bool,
+    pub as_of_today_minor: i64,
+    /// Once everything planned in the period is paid.
+    pub ending_balance_minor: i64,
+    pub overdraft_limit_minor: i64,
+    pub included: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -218,6 +245,7 @@ pub(crate) fn occurrence_view(
         category_id: ov
             .and_then(|o| o.category_id.clone())
             .unwrap_or_else(|| entry.category_id.clone()),
+        account_id: entry.account_id.clone(),
         amount_minor: ov
             .and_then(|o| o.amount_minor)
             .unwrap_or(entry.amount_minor),
@@ -284,14 +312,6 @@ pub fn resolve_period_occurrences(
     rows
 }
 
-fn period_checking_net(entries: &[OccurrenceView]) -> i64 {
-    entries
-        .iter()
-        .filter(|e| e.counts())
-        .map(|e| e.kind.checking_delta(e.amount_minor))
-        .sum()
-}
-
 fn period_real_income_expense(entries: &[OccurrenceView]) -> (i64, i64) {
     let mut income = 0i64;
     let mut expenses = 0i64;
@@ -324,45 +344,68 @@ fn period_savings_totals(entries: &[OccurrenceView]) -> (i64, i64) {
     (deposits, withdrawals)
 }
 
-/// Computes the suggested starting balance for `period_id` from the preceding period's ending balance
-/// (bounded safely so we only chain back across stored/occupied periods up to 36 months).
-pub fn suggested_starting_balance(
+/// What each everyday account should start `period_id` with, from how the period before ends. Goes back at most 36 periods,
+/// or to the last one where someone set every balance.
+pub fn suggested_starting_balances(
     data: &KagenData,
     period_id: &str,
     today_str: &str,
-) -> Result<i64, String> {
+) -> Result<BTreeMap<String, i64>, String> {
+    let accounts: Vec<&str> = data
+        .accounts
+        .iter()
+        .filter(|a| a.kind == AccountKind::Everyday)
+        .map(|a| a.id.as_str())
+        .collect();
+    let mut running: BTreeMap<String, i64> =
+        accounts.iter().map(|id| (id.to_string(), 0)).collect();
     let Some(earliest_entry) = earliest_payment_date(data) else {
-        return Ok(0);
+        return Ok(running);
+    };
+    let set_balance = |period: &PeriodBounds, account: &str| {
+        data.periods
+            .iter()
+            .find(|p| p.id == period.id)
+            .and_then(|p| p.starting_balance_of(account))
     };
 
     let mut chain: Vec<PeriodBounds> = Vec::new();
+    let mut to_find = accounts.clone();
     let mut cursor = shift_period(period_id, -1, data)?;
     for _ in 0..36 {
-        let has_override = data
-            .periods
-            .iter()
-            .find(|p| p.id == cursor.id)
-            .is_some_and(|p| p.starting_balance_minor.is_some());
+        to_find.retain(|account| set_balance(&cursor, account).is_none());
         let cursor_end = LocalDate::parse(&cursor.end)?;
         chain.push(cursor.clone());
-        if has_override || cursor_end < earliest_entry {
+        if to_find.is_empty() || cursor_end < earliest_entry {
             break;
         }
         cursor = shift_period(&cursor.id, -1, data)?;
     }
 
-    chain.reverse();
-    let mut running = 0i64;
-    for b in chain {
-        if let Some(rec) = data.periods.iter().find(|p| p.id == b.id)
-            && let Some(explicit) = rec.starting_balance_minor
-        {
-            running = explicit;
+    for period in chain.iter().rev() {
+        let entries = resolve_period_occurrences(data, period, today_str);
+        for (account, balance) in &mut running {
+            if let Some(set) = set_balance(period, account) {
+                *balance = set;
+            }
+            *balance += entries
+                .iter()
+                .filter(|e| e.counts())
+                .map(|e| e.effect_on(account))
+                .sum::<i64>();
         }
-        let occ = resolve_period_occurrences(data, &b, today_str);
-        running += period_checking_net(&occ);
     }
     Ok(running)
+}
+
+/// The same for Checking alone.
+pub fn suggested_starting_balance(
+    data: &KagenData,
+    period_id: &str,
+    today_str: &str,
+) -> Result<i64, String> {
+    let balances = suggested_starting_balances(data, period_id, today_str)?;
+    Ok(balances.get(CHECKING).copied().unwrap_or(0))
 }
 
 fn category_totals(entries: &[OccurrenceView]) -> BTreeMap<String, i64> {
@@ -391,14 +434,6 @@ pub fn compute_period_summary(
     };
 
     let stored = data.periods.iter().find(|p| p.id == bounds.id);
-    let suggested = suggested_starting_balance(data, &bounds.id, today_str)?;
-    let explicit_start = stored.and_then(|p| p.starting_balance_minor);
-    let starting_balance_minor = explicit_start.unwrap_or(suggested);
-    let starting_balance_adjustment_minor = if explicit_start.is_some() {
-        starting_balance_minor - suggested
-    } else {
-        0
-    };
     let mut entries = resolve_period_occurrences(data, &bounds, today_str);
     let savings_timeline = build_savings_timeline(data, today_str, Some(&bounds.end))?;
     for e in &mut entries {
@@ -410,35 +445,61 @@ pub fn compute_period_summary(
             ));
         }
     }
-    let (total_income_minor, total_planned_expenses_minor) = period_real_income_expense(&entries);
-    let (total_savings_deposits_minor, total_savings_withdrawals_minor) =
-        period_savings_totals(&entries);
-    let net_savings_minor = total_savings_deposits_minor - total_savings_withdrawals_minor;
-    let savings_pool_as_of_period_minor = savings_timeline.balance_as_of(&bounds.end);
-    let savings_pool_negative = savings_timeline.has_negative_in_range(&bounds.start, &bounds.end)
-        || savings_pool_as_of_period_minor < 0;
-    let savings_pool_earliest_dip_date = savings_timeline.summary.earliest_dip_date;
-    let safe_to_spend_minor = starting_balance_minor + total_income_minor
-        - total_planned_expenses_minor
-        - total_savings_deposits_minor
-        + total_savings_withdrawals_minor;
-
-    // As of Today balance includes only non-skipped entries dated <= today (or all entries for past periods).
+    // As of Today only knows what is dated by then, or everything in a past period.
     let as_of_cutoff = match status {
         PeriodStatus::Past => bounds.end.as_str(),
         PeriodStatus::Current => today_str,
         PeriodStatus::Future => "",
     };
-    let mut as_of_today_minor = starting_balance_minor;
-    if !as_of_cutoff.is_empty() {
-        for e in &entries {
-            if !e.counts() || e.confirmation.is_some() || e.date.as_str() > as_of_cutoff {
-                continue;
+    let suggested = suggested_starting_balances(data, &bounds.id, today_str)?;
+    let accounts: Vec<AccountPeriodView> = data
+        .accounts
+        .iter()
+        .filter(|a| a.kind == AccountKind::Everyday)
+        .map(|account| {
+            let suggested = suggested.get(&account.id).copied().unwrap_or(0);
+            let set = stored.and_then(|p| p.starting_balance_of(&account.id));
+            let start = set.unwrap_or(suggested);
+            let sum = |rows: &mut dyn Iterator<Item = &OccurrenceView>| -> i64 {
+                rows.filter(|e| e.counts())
+                    .map(|e| e.effect_on(&account.id))
+                    .sum()
+            };
+            let mut made = entries
+                .iter()
+                .filter(|e| e.confirmation.is_none() && e.date.as_str() <= as_of_cutoff);
+            AccountPeriodView {
+                account_id: account.id.clone(),
+                starting_balance_minor: start,
+                suggested_starting_balance_minor: suggested,
+                starting_balance_overridden: set.is_some(),
+                as_of_today_minor: start + sum(&mut made),
+                ending_balance_minor: start + sum(&mut entries.iter()),
+                overdraft_limit_minor: overdraft_limit(data, account),
+                included: account.included,
             }
-            as_of_today_minor += e.kind.checking_delta(e.amount_minor);
-        }
-    }
+        })
+        .collect();
+    let included: Vec<&AccountPeriodView> = accounts.iter().filter(|a| a.included).collect();
+    let total =
+        |value: fn(&AccountPeriodView) -> i64| included.iter().map(|a| value(a)).sum::<i64>();
+    let effect =
+        |e: &OccurrenceView| -> i64 { included.iter().map(|a| e.effect_on(&a.account_id)).sum() };
+    let starting_balance_minor = total(|a| a.starting_balance_minor);
+    let suggested_starting_balance_minor = total(|a| a.suggested_starting_balance_minor);
+    let safe_to_spend_minor = total(|a| a.ending_balance_minor);
+    let as_of_today_minor = total(|a| a.as_of_today_minor);
 
+    // What explains the way from the starting balance to Safe to Spend, so only the accounts it covers.
+    let in_view: Vec<OccurrenceView> = entries.iter().filter(|e| effect(e) != 0).cloned().collect();
+    let (total_income_minor, total_planned_expenses_minor) = period_real_income_expense(&in_view);
+    let (total_savings_deposits_minor, total_savings_withdrawals_minor) =
+        period_savings_totals(&in_view);
+    let net_savings_minor = total_savings_deposits_minor - total_savings_withdrawals_minor;
+    let savings_pool_as_of_period_minor = savings_timeline.balance_as_of(&bounds.end);
+    let savings_pool_negative = savings_timeline.has_negative_in_range(&bounds.start, &bounds.end)
+        || savings_pool_as_of_period_minor < 0;
+    let savings_pool_earliest_dip_date = savings_timeline.summary.earliest_dip_date;
     // Daily balance curve from period start to period end.
     let start_date = LocalDate::parse(&bounds.start)?;
     let end_date = LocalDate::parse(&bounds.end)?;
@@ -455,7 +516,7 @@ pub fn compute_period_summary(
     let mut by_day: HashMap<LocalDate, i64> = HashMap::new();
     for e in entries.iter().filter(|e| e.counts()) {
         if let Some(day) = curve_day(e) {
-            *by_day.entry(day).or_insert(0) += e.kind.checking_delta(e.amount_minor);
+            *by_day.entry(day).or_insert(0) += effect(e);
         }
     }
 
@@ -477,7 +538,7 @@ pub fn compute_period_summary(
 
     let first_entry_day_index = entries
         .iter()
-        .filter(|e| e.counts())
+        .filter(|e| e.counts() && effect(e) != 0)
         .filter_map(curve_day)
         .min()
         .and_then(|d| {
@@ -536,10 +597,11 @@ pub fn compute_period_summary(
         end: bounds.end,
         status,
         starting_balance_minor,
-        suggested_starting_balance_minor: suggested,
-        starting_balance_adjustment_minor,
+        suggested_starting_balance_minor,
+        starting_balance_adjustment_minor: starting_balance_minor
+            - suggested_starting_balance_minor,
         first_entry_day_index,
-        starting_balance_overridden: explicit_start.is_some(),
+        starting_balance_overridden: included.iter().any(|a| a.starting_balance_overridden),
         starting_balance_confirmed: stored.is_some_and(|p| p.starting_balance_confirmed),
         total_income_minor,
         total_planned_expenses_minor,
@@ -551,7 +613,8 @@ pub fn compute_period_summary(
         savings_pool_earliest_dip_date,
         safe_to_spend_minor,
         as_of_today_minor,
-        overdraft_limit_minor: data.settings.allowed_overdraft_minor,
+        overdraft_limit_minor: total(|a| a.overdraft_limit_minor),
+        accounts,
         entries,
         balance_curve,
         categories,
@@ -803,6 +866,7 @@ pub struct RecurringRuleView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtitle: Option<String>,
     pub category_id: String,
+    pub account_id: String,
     pub amount_minor: i64,
     pub base_date: String,
     pub frequency_months: Option<u32>,
@@ -939,6 +1003,7 @@ pub fn compute_recurring_rules(
                 name: entry.name.clone(),
                 subtitle: normalize_optional_text(entry.subtitle.clone()),
                 category_id: entry.category_id.clone(),
+                account_id: entry.account_id.clone(),
                 amount_minor: entry.amount_minor,
                 projected: entry.date.as_str() > today_str,
                 date: entry.date.clone(),
@@ -971,6 +1036,7 @@ pub fn compute_recurring_rules(
             name: entry.name.clone(),
             subtitle: normalize_optional_text(entry.subtitle.clone()),
             category_id: entry.category_id.clone(),
+            account_id: entry.account_id.clone(),
             amount_minor: entry.amount_minor,
             base_date: entry.date.clone(),
             frequency_months: entry.frequency_months,
@@ -1046,6 +1112,7 @@ pub fn compute_overdue_paused(
             name: entry.name.clone(),
             subtitle: normalize_optional_text(entry.subtitle.clone()),
             category_id: entry.category_id.clone(),
+            account_id: entry.account_id.clone(),
             amount_minor: entry.amount_minor,
             date: entry.date.clone(),
             base_date: entry.date.clone(),

@@ -88,6 +88,8 @@ export interface Settings {
   numberFormat?: NumberFormat;
   defaultSavingsDirection?: SavingsDirection;
   colorsByFamily: boolean;
+  /** The account new entries go to. */
+  mainAccountId: string;
 }
 
 export interface PeriodRecord {
@@ -145,6 +147,32 @@ export interface PauseRange {
   to?: string | null;
 }
 
+export interface Account {
+  id: string;
+  name: string;
+  kind: "everyday" | "savings";
+  /** Whether its money counts in Safe to Spend. */
+  included: boolean;
+  /** How far below zero it may go. Checking's is in the settings. */
+  overdraftMinor: number;
+  sortOrder: number;
+  archived?: boolean;
+  updatedAt: number;
+}
+
+/** An account over one period. */
+export interface AccountPeriodView {
+  accountId: string;
+  startingBalanceMinor: number;
+  suggestedStartingBalanceMinor: number;
+  startingBalanceOverridden: boolean;
+  asOfTodayMinor: number;
+  /** Once everything planned in the period is paid. */
+  endingBalanceMinor: number;
+  overdraftLimitMinor: number;
+  included: boolean;
+}
+
 export interface Entry {
   id: string;
   seriesId: string;
@@ -155,6 +183,8 @@ export interface Entry {
   schedule: EntrySchedule;
   name: string;
   subtitle?: string | null;
+  /** Checking when left out. */
+  accountId?: string;
   categoryId: string;
   amountMinor: number;
   date: string;
@@ -254,6 +284,7 @@ export interface KagenData {
   categories: Category[];
   families: CategoryFamily[];
   templates: Template[];
+  accounts: Account[];
   savingsAdjustments: SavingsAdjustment[];
   tombstones: Tombstone[];
   uiState: UiState;
@@ -269,6 +300,8 @@ export interface OccurrenceView {
   schedule: EntrySchedule;
   name: string;
   subtitle?: string | null;
+  /** Checking when left out. */
+  accountId?: string;
   categoryId: string;
   amountMinor: number;
   date: string;
@@ -335,6 +368,7 @@ export interface PeriodSummary {
   safeToSpendMinor: number;
   asOfTodayMinor: number;
   overdraftLimitMinor: number;
+  accounts: AccountPeriodView[];
   entries: OccurrenceView[];
   balanceCurve: BalancePoint[];
   categories: CategoryBreakdownItem[];
@@ -414,6 +448,7 @@ export interface RecurringRuleView {
   schedule: EntrySchedule;
   name: string;
   subtitle?: string | null;
+  accountId?: string;
   categoryId: string;
   amountMinor: number;
   baseDate: string;
@@ -555,6 +590,7 @@ export interface SettingsPatch {
   numberFormat?: NumberFormat;
   defaultSavingsDirection?: SavingsDirection;
   colorsByFamily?: boolean;
+  mainAccountId?: string;
 }
 
 export interface UiStatePatch {

@@ -4,6 +4,7 @@
 //! keep them away from it: budgets now live in a file of their own, and that file's `schemaVersion` is text. Those
 //! versions expect a number there and refuse the file, also when it is imported by hand.
 
+use crate::accounts::repair_accounts;
 use crate::model::{KagenData, SCHEMA_VERSION, ensure_savings_category};
 use serde_json::Value;
 
@@ -39,6 +40,7 @@ pub fn parse_budget(raw: &str) -> Result<KagenData, String> {
         hundredths_to_thousandths(&mut data);
     }
     ensure_savings_category(&mut data, 0);
+    repair_accounts(&mut data);
     Ok(data)
 }
 

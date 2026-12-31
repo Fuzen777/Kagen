@@ -481,6 +481,7 @@ mod tests {
             schedule,
             name: name.into(),
             subtitle: None,
+            account_id: crate::accounts::checking_id(),
             category_id: "other".into(),
             amount_minor: 10_000,
             date: date.into(),

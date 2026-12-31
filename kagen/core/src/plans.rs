@@ -305,6 +305,7 @@ mod tests {
             schedule: EntrySchedule::Recurring,
             name: "Claude".into(),
             subtitle: Some(name.into()),
+            account_id: crate::accounts::checking_id(),
             category_id: "subscriptions".into(),
             amount_minor,
             date: date.into(),

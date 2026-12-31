@@ -3,6 +3,7 @@ import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { createOAuthLinkClaimer, subscribeToOAuthLinks } from "./oauthCallbacks.ts";
 import type {
+  Account,
   AndroidUpdateCheckResult,
   CancelReminder,
   Category,
@@ -318,12 +319,27 @@ export const kagenAdapter = {
     periodId: string,
     startingBalanceMinor: number | null,
     confirmed: boolean,
+    /** Checking when left out. */
+    accountId: string | null = null,
   ): Promise<KagenData> {
     return invoke<KagenData>("apply_period_starting_balance", {
       periodId,
       startingBalanceMinor,
       confirmed,
+      accountId,
     });
+  },
+
+  upsertAccount(account: Account): Promise<KagenData> {
+    return invoke<KagenData>("upsert_account_cmd", { account });
+  },
+
+  deleteAccount(accountId: string): Promise<KagenData> {
+    return invoke<KagenData>("delete_account_cmd", { accountId });
+  },
+
+  reorderAccounts(ids: readonly string[]): Promise<KagenData> {
+    return invoke<KagenData>("reorder_accounts_cmd", { ids });
   },
 
   upsertCategory(category: Category): Promise<KagenData> {

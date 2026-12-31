@@ -1,3 +1,4 @@
+use crate::accounts::{default_accounts, repair_accounts};
 use crate::families::{default_families, sort_families};
 use crate::model::{
     KagenData, Tombstone, TombstoneEntity, default_categories, ensure_savings_category,
@@ -7,7 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 /// 65 days (~2 periods) before pruning deleted entry/override tombstones.
 const TOMBSTONE_TTL_MS: u64 = 65 * 24 * 60 * 60 * 1000;
 
-const SETTINGS_KEYS: [&str; 10] = [
+const SETTINGS_KEYS: [&str; 11] = [
     "defaultStartDay",
     "currency",
     "allowedOverdraftMinor",
@@ -18,6 +19,7 @@ const SETTINGS_KEYS: [&str; 10] = [
     "numberFormat",
     "defaultSavingsDirection",
     "colorsByFamily",
+    "mainAccountId",
 ];
 
 const UI_STATE_KEYS: [&str; 9] = [
@@ -62,6 +64,9 @@ pub fn max_data_timestamp(data: &KagenData) -> u64 {
     for a in &data.savings_adjustments {
         max_ts = max_ts.max(a.updated_at);
     }
+    for a in &data.accounts {
+        max_ts = max_ts.max(a.updated_at);
+    }
     for tomb in &data.tombstones {
         max_ts = max_ts.max(tomb.deleted_at);
     }
@@ -104,6 +109,7 @@ pub fn build_reset_data(previous: &KagenData, wall_now_ms: u64) -> KagenData {
     let mut fresh = KagenData::empty();
     fresh.categories = default_categories(ts);
     fresh.families = default_families(ts);
+    fresh.accounts = default_accounts(ts);
     for key in SETTINGS_KEYS {
         fresh.settings_timestamps.insert(key.to_string(), ts);
     }
@@ -147,6 +153,12 @@ pub fn build_reset_data(previous: &KagenData, wall_now_ms: u64) -> KagenData {
     for f in &previous.families {
         if !fresh.families.iter().any(|kept| kept.id == f.id) {
             record_tombstone(&mut fresh, TombstoneEntity::Family, f.id.clone(), ts);
+        }
+    }
+
+    for a in &previous.accounts {
+        if !fresh.accounts.iter().any(|kept| kept.id == a.id) {
+            record_tombstone(&mut fresh, TombstoneEntity::Account, a.id.clone(), ts);
         }
     }
 
@@ -230,6 +242,15 @@ pub fn build_import_data(
         }
     }
 
+    for a in &previous.accounts {
+        if !imported.accounts.iter().any(|kept| kept.id == a.id) {
+            record_tombstone(&mut imported, TombstoneEntity::Account, a.id.clone(), ts);
+        }
+    }
+
+    for a in &mut imported.accounts {
+        a.updated_at = ts;
+    }
     for e in &mut imported.entries {
         e.stamp_in_bulk(ts);
     }
@@ -329,6 +350,7 @@ fn merge_settings(
     field!("numberFormat", number_format);
     field!("defaultSavingsDirection", default_savings_direction);
     field!("colorsByFamily", colors_by_family);
+    field!("mainAccountId", main_account_id);
 
     (merged, ts)
 }
@@ -486,6 +508,15 @@ pub fn merge_data(local: &KagenData, remote: &KagenData, now_ms: u64) -> KagenDa
             .then_with(|| a.id.cmp(&b.id))
     });
 
+    let accounts = merge_lww_map(
+        &local.accounts,
+        &remote.accounts,
+        TombstoneEntity::Account,
+        &tomb_map,
+        |a| &a.id,
+        |a| a.updated_at,
+    );
+
     let mut tombstones: Vec<Tombstone> = tomb_map
         .into_values()
         .filter(|t| match t.entity {
@@ -496,7 +527,8 @@ pub fn merge_data(local: &KagenData, remote: &KagenData, now_ms: u64) -> KagenDa
             | TombstoneEntity::Template
             | TombstoneEntity::Period
             | TombstoneEntity::SavingsAdjustment
-            | TombstoneEntity::Family => true,
+            | TombstoneEntity::Family
+            | TombstoneEntity::Account => true,
         })
         .collect();
     tombstones.sort_by(|a, b| a.id.cmp(&b.id));
@@ -512,10 +544,12 @@ pub fn merge_data(local: &KagenData, remote: &KagenData, now_ms: u64) -> KagenDa
         families,
         templates,
         savings_adjustments,
+        accounts,
         tombstones,
         ui_state,
         ui_state_timestamps,
     };
     ensure_savings_category(&mut merged, 0);
+    repair_accounts(&mut merged);
     merged
 }
