@@ -151,12 +151,12 @@ export function TemplatesView({
                           Income
                         </span>
                       )}
-                      {(tpl.kind === "savings_deposit" || tpl.kind === "savings_withdrawal") && (
+                      {(tpl.kind === "transfer_out" || tpl.kind === "transfer_in") && (
                         <span
                           className="rounded px-1.5 py-0.5 text-[11px] font-medium"
                           style={{ backgroundColor: "var(--kg-sig-soft)", color: "var(--kg-sig-text)" }}
                         >
-                          {tpl.kind === "savings_deposit" ? "To Savings" : "From Savings"}
+                          {tpl.kind === "transfer_out" ? "To Savings" : "From Savings"}
                         </span>
                       )}
                       {tpl.schedule === "instalment" && tpl.totalMonths && (

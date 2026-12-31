@@ -49,8 +49,8 @@ const sample: OccurrenceView[] = [
   makeOcc("e1", "income", "recurring", "income", "Salary"),
   makeOcc("e2", "expense", "one_time", "groceries", "Carrefour", "Weekly run"),
   makeOcc("e3", "expense", "instalment", "tech", "MacBook Pro", "Apple 4x"),
-  makeOcc("e4", "savings_deposit", "recurring", "savings", "Emergency Fund"),
-  makeOcc("e5", "savings_withdrawal", "one_time", "savings", "Trip Draw"),
+  makeOcc("e4", "transfer_out", "recurring", "savings", "Emergency Fund"),
+  makeOcc("e5", "transfer_in", "one_time", "savings", "Trip Draw"),
 ];
 
 describe("filterEntries", () => {

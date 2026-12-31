@@ -36,8 +36,8 @@ describe("categoryType", () => {
 
 describe("typeToEntryKind", () => {
   it("makes savings a deposit, or a withdrawal when that is the default", () => {
-    expect(typeToEntryKind("savings")).toBe("savings_deposit");
-    expect(typeToEntryKind("savings", "withdraw")).toBe("savings_withdrawal");
+    expect(typeToEntryKind("savings")).toBe("transfer_out");
+    expect(typeToEntryKind("savings", "withdraw")).toBe("transfer_in");
     expect(typeToEntryKind("income", "withdraw")).toBe("income");
   });
 });

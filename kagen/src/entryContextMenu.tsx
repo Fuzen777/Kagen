@@ -22,7 +22,7 @@ import {
 import { todayIso } from "./format.ts";
 import { canResume } from "./pauseHelpers.ts";
 import { canPayEarly, canPayLate, confirmLabel, earlyLabel, lateLabel } from "./paymentHelpers.ts";
-import { isSavingsKind } from "./savingsHelpers.ts";
+import { isTransferKind } from "./savingsHelpers.ts";
 import type { OccurrenceView } from "./types.ts";
 
 export interface EntryContextMenuHandlers {
@@ -211,7 +211,7 @@ export function buildEntryContextMenu(
       icon: resumable ? <PlayCircle size={15} /> : <PauseCircle size={15} />,
       onSelect: () => (resumable ? handlers.onResume(occ) : handlers.onPause(occ)),
     },
-    ...(occ.schedule === "recurring" && !isSavingsKind(occ.kind)
+    ...(occ.schedule === "recurring" && !isTransferKind(occ.kind)
       ? [
           {
             id: "cancel-reminder",

@@ -30,9 +30,9 @@ export function templateDisplayLabel(tpl: Template, categories: Category[]): str
     parts.push(
       tpl.kind === "income"
         ? "Income Preset"
-        : tpl.kind === "savings_deposit"
+        : tpl.kind === "transfer_out"
           ? "Savings Deposit Preset"
-          : tpl.kind === "savings_withdrawal"
+          : tpl.kind === "transfer_in"
             ? "Savings Withdrawal Preset"
             : "Expense Preset",
     );

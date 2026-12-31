@@ -306,6 +306,7 @@ mod tests {
             name: "Claude".into(),
             subtitle: Some(name.into()),
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "subscriptions".into(),
             amount_minor,
             date: date.into(),

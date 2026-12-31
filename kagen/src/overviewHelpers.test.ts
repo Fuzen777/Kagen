@@ -149,7 +149,7 @@ describe("groupRadarInstalments", () => {
       }),
       makeInstalment({
         entryId: "this-sav",
-        kind: "savings_deposit",
+        kind: "transfer_out",
         amountMinor: 2_500,
         finalPeriodId: "2026-03-01",
       }),
@@ -253,7 +253,7 @@ describe("groupCategoryExpenses", () => {
       }),
       makeInstalment({
         entryId: "g-sav",
-        kind: "savings_deposit",
+        kind: "transfer_out",
         schedule: "one_time",
         categoryId: "groceries",
         name: "Vault",
@@ -305,14 +305,14 @@ describe("computeOverviewBreakdowns", () => {
       }),
       makeInstalment({
         entryId: "sav-dep",
-        kind: "savings_deposit",
+        kind: "transfer_out",
         schedule: "recurring",
         name: "Savings",
         amountMinor: 20_000,
       }),
       makeInstalment({
         entryId: "sav-wd",
-        kind: "savings_withdrawal",
+        kind: "transfer_in",
         schedule: "one_time",
         name: "Draw",
         amountMinor: 5_000,

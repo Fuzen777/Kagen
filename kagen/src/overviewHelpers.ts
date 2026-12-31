@@ -32,8 +32,8 @@ export function computeOverviewBreakdowns(
   for (const e of entries) {
     if (
       !countsInTotals(e) ||
-      e.kind === "savings_deposit" ||
-      e.kind === "savings_withdrawal"
+      e.kind === "transfer_out" ||
+      e.kind === "transfer_in"
     ) {
       continue;
     }
@@ -119,7 +119,7 @@ export interface RadarInstalmentGroup {
 }
 
 function isOutflowKind(kind: OccurrenceView["kind"]): boolean {
-  return kind === "expense" || kind === "savings_deposit";
+  return kind === "expense" || kind === "transfer_out";
 }
 
 export function groupRadarInstalments(

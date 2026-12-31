@@ -50,8 +50,8 @@ describe("sumStillToPay", () => {
       sumStillToPay(
         [
           occ(later, 1, { kind: "income" }),
-          occ(later, 2, { kind: "savings_deposit" }),
-          occ(later, 4, { kind: "savings_withdrawal" }),
+          occ(later, 2, { kind: "transfer_out" }),
+          occ(later, 4, { kind: "transfer_in" }),
           occ(later, 8, { skipped: true }),
           occ(later, 16, { paused: true }),
           occ(later, 32),

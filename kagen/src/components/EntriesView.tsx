@@ -37,7 +37,7 @@ import {
   type EntryTypeFilter,
 } from "../entryFilterHelpers.ts";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
-import { isCheckingInflow, isSavingsKind } from "../savingsHelpers.ts";
+import { isCheckingInflow, isTransferKind } from "../savingsHelpers.ts";
 import { confirmLabel, countsInTotals } from "../paymentHelpers.ts";
 import { useTouchContextMenu } from "../touchContextMenu.ts";
 import {
@@ -213,9 +213,9 @@ export function EntriesView({
 
   const renderRow = (e: OccurrenceView) => {
     const cat = catMap[e.categoryId];
-    const isSavings = isSavingsKind(e.kind);
+    const isSavings = isTransferKind(e.kind);
     const isFlagged =
-      !e.skipped && e.kind === "savings_withdrawal" && Boolean(e.savingsPoolNegative);
+      !e.skipped && e.kind === "transfer_in" && Boolean(e.savingsPoolNegative);
 
     // A row with an action of its own beside it.
     const hasSideAction = isFlagged || Boolean(e.confirmation);
@@ -270,7 +270,7 @@ export function EntriesView({
                     color: "var(--kg-sig-text)",
                   }}
                 >
-                  {e.kind === "savings_deposit" ? "To Savings" : "From Savings"}
+                  {e.kind === "transfer_out" ? "To Savings" : "From Savings"}
                 </span>
               )}
               {isFlagged && (

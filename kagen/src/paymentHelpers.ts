@@ -3,8 +3,8 @@ import type { EntryKind, EntrySchedule, OccurrenceView } from "./types.ts";
 const WORDS: Record<EntryKind, { now: string; done: string }> = {
   expense: { now: "Pay", done: "Paid" },
   income: { now: "Receive", done: "Received" },
-  savings_deposit: { now: "Transfer", done: "Transferred" },
-  savings_withdrawal: { now: "Transfer", done: "Transferred" },
+  transfer_out: { now: "Transfer", done: "Transferred" },
+  transfer_in: { now: "Transfer", done: "Transferred" },
 };
 
 /** "Pay Early" for a bill, "Receive Early" for a salary. */

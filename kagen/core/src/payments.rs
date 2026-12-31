@@ -35,7 +35,7 @@ pub(crate) fn confirmation_of(
             entry.schedule == EntrySchedule::OneTime || raw.date.as_str() >= from
         }),
     };
-    if !is_waiting || raw.paused || ov.is_some_and(|o| o.skipped) || entry.kind.is_savings() {
+    if !is_waiting || raw.paused || ov.is_some_and(|o| o.skipped) || entry.kind.is_transfer() {
         return None;
     }
     Some(if date < today_str {
@@ -200,8 +200,8 @@ pub fn expect_payment_late(
         LocalDate::parse(date)?;
     }
     let entry = find_entry(data, entry_id)?;
-    if entry.kind.is_savings() {
-        return Err("Savings transfers don't need confirmation.".to_string());
+    if entry.kind.is_transfer() {
+        return Err("Transfers don't need confirmation.".to_string());
     }
     if entry.schedule == EntrySchedule::OneTime {
         if let Some(date) = until {
@@ -482,6 +482,7 @@ mod tests {
             name: name.into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "other".into(),
             amount_minor: 10_000,
             date: date.into(),
@@ -776,13 +777,20 @@ mod tests {
             Some(1),
             None,
         ));
-        data.entries[2].kind = EntryKind::SavingsDeposit;
+        data.entries[2].kind = EntryKind::TransferOut;
         data.entries[2].category_id = "savings".into();
-        assert_eq!(compute_savings(&data, TODAY).unwrap().as_of_today_minor, 0);
+        assert_eq!(
+            compute_savings(&data, crate::accounts::FIRST_SAVINGS, TODAY)
+                .unwrap()
+                .as_of_today_minor,
+            0
+        );
         // January's, due after the period the savings are worked out for.
         pay_early(&mut data, "pot-1", "2027-01-05", "2026-12-27", false, 10).unwrap();
         assert_eq!(
-            compute_savings(&data, TODAY).unwrap().as_of_today_minor,
+            compute_savings(&data, crate::accounts::FIRST_SAVINGS, TODAY)
+                .unwrap()
+                .as_of_today_minor,
             10_000
         );
     }
@@ -1014,7 +1022,7 @@ mod tests {
         let rule = rules.iter().find(|r| r.name == "plan").unwrap();
         assert_eq!(rule.paid_instalments, Some(1));
 
-        data.entries[0].kind = EntryKind::SavingsDeposit;
+        data.entries[0].kind = EntryKind::TransferOut;
         assert!(expect_payment_late(&mut data, "plan-1", "2027-02-05", None, 11).is_err());
     }
 

@@ -1,4 +1,4 @@
-use crate::accounts::{checking_id, default_accounts, is_checking};
+use crate::accounts::{checking_id, default_accounts, is_checking, is_first_savings, savings_id};
 use crate::date::LocalDate;
 use crate::families::default_families;
 use serde::{Deserialize, Serialize};
@@ -13,27 +13,24 @@ pub const SCHEMA_VERSION: u32 = 7;
 pub enum EntryKind {
     Expense,
     Income,
-    SavingsDeposit,
-    SavingsWithdrawal,
+    /// Money moves from the entry's account to another one. The older names are from when savings was the only one.
+    #[serde(alias = "savings_deposit")]
+    TransferOut,
+    /// Money moves from another account to the entry's.
+    #[serde(alias = "savings_withdrawal")]
+    TransferIn,
 }
 
 impl EntryKind {
-    pub fn is_savings(self) -> bool {
-        matches!(self, Self::SavingsDeposit | Self::SavingsWithdrawal)
+    pub fn is_transfer(self) -> bool {
+        matches!(self, Self::TransferOut | Self::TransferIn)
     }
 
-    pub fn checking_delta(self, amount_minor: i64) -> i64 {
+    /// What it adds to the entry's own account. A transfer does the opposite to the other one.
+    pub fn own_effect(self, amount_minor: i64) -> i64 {
         match self {
-            Self::Income | Self::SavingsWithdrawal => amount_minor,
-            Self::Expense | Self::SavingsDeposit => -amount_minor,
-        }
-    }
-
-    pub fn savings_delta(self, amount_minor: i64) -> i64 {
-        match self {
-            Self::SavingsDeposit => amount_minor,
-            Self::SavingsWithdrawal => -amount_minor,
-            Self::Expense | Self::Income => 0,
+            Self::Income | Self::TransferIn => amount_minor,
+            Self::Expense | Self::TransferOut => -amount_minor,
         }
     }
 }
@@ -71,6 +68,8 @@ pub enum SavingsAdjustmentMode {
 #[serde(rename_all = "camelCase")]
 pub struct SavingsAdjustment {
     pub id: String,
+    #[serde(default = "savings_id", skip_serializing_if = "is_first_savings")]
+    pub account_id: String,
     pub date: String,
     #[serde(default)]
     pub mode: SavingsAdjustmentMode,
@@ -294,6 +293,9 @@ pub struct Entry {
     pub subtitle: Option<String>,
     #[serde(default = "checking_id", skip_serializing_if = "is_checking")]
     pub account_id: String,
+    /// The other side of a transfer.
+    #[serde(default = "savings_id", skip_serializing_if = "is_first_savings")]
+    pub transfer_account_id: String,
     pub category_id: String,
     pub amount_minor: i64,
     pub date: String,
@@ -500,6 +502,8 @@ pub struct Template {
     /// The account its entries go to, when it isn't the main one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer_account_id: Option<String>,
     pub updated_at: u64,
 }
 

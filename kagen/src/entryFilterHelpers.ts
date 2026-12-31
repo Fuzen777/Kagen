@@ -1,4 +1,4 @@
-import { isSavingsKind } from "./savingsHelpers.ts";
+import { isTransferKind } from "./savingsHelpers.ts";
 import type { Category, OccurrenceView } from "./types.ts";
 
 export type EntryTypeFilter = "all" | "expense" | "income" | "savings";
@@ -23,7 +23,7 @@ export function filterEntries(
   } else if (typeFilter === "income") {
     rows = rows.filter((e) => e.kind === "income");
   } else if (typeFilter === "savings") {
-    rows = rows.filter((e) => isSavingsKind(e.kind));
+    rows = rows.filter((e) => isTransferKind(e.kind));
   }
 
   if (scheduleFilter !== "all") {

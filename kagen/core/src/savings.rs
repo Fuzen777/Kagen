@@ -1,6 +1,6 @@
 use crate::date::LocalDate;
 use crate::model::{
-    EntryKind, EntrySchedule, KagenData, SavingsAdjustment, SavingsAdjustmentMode,
+    Entry, EntrySchedule, KagenData, SavingsAdjustment, SavingsAdjustmentMode,
     normalize_optional_text,
 };
 use crate::payments::{PaymentBook, payments_through};
@@ -98,8 +98,11 @@ struct DayBucket {
     checkpoint_adjustments: Vec<SavingsAdjustment>,
 }
 
+/// How a savings account grows, day by day. Everything that moves its money counts: transfers either way, but also an
+/// expense or income put on the account itself, such as interest.
 pub(crate) fn build_savings_timeline(
     data: &KagenData,
+    account_id: &str,
     today_str: &str,
     min_horizon_end: Option<&str>,
 ) -> Result<SavingsTimeline, String> {
@@ -113,16 +116,18 @@ pub(crate) fn build_savings_timeline(
         horizon_end = horizon_end.max(min_date);
     }
 
-    let savings_entry_ids: HashSet<&str> = data
+    let entries: Vec<&Entry> = data
         .entries
         .iter()
-        .filter(|e| e.kind.is_savings())
-        .map(|e| e.id.as_str())
+        .filter(|e| {
+            e.account_id == account_id
+                || (e.kind.is_transfer() && e.transfer_account_id == account_id)
+        })
         .collect();
+    let entry_ids: HashSet<&str> = entries.iter().map(|e| e.id.as_str()).collect();
 
-    for entry in &data.entries {
-        if entry.kind.is_savings()
-            && entry.schedule == EntrySchedule::OneTime
+    for entry in &entries {
+        if entry.schedule == EntrySchedule::OneTime
             && !entry.paused
             && let Ok(d) = LocalDate::parse(&entry.date)
         {
@@ -131,7 +136,7 @@ pub(crate) fn build_savings_timeline(
     }
 
     for ov in &data.period_overrides {
-        if savings_entry_ids.contains(ov.entry_id.as_str())
+        if entry_ids.contains(ov.entry_id.as_str())
             && let Some(ref date_str) = ov.date
             && let Ok(d) = LocalDate::parse(date_str)
         {
@@ -139,7 +144,12 @@ pub(crate) fn build_savings_timeline(
         }
     }
 
-    for adj in &data.savings_adjustments {
+    let adjustments: Vec<&SavingsAdjustment> = data
+        .savings_adjustments
+        .iter()
+        .filter(|a| a.account_id == account_id)
+        .collect();
+    for adj in &adjustments {
         if let Ok(d) = LocalDate::parse(&adj.date) {
             horizon_end = horizon_end.max(d);
         }
@@ -149,28 +159,26 @@ pub(crate) fn build_savings_timeline(
 
     let mut buckets: BTreeMap<String, DayBucket> = BTreeMap::new();
 
-    for entry in &data.entries {
-        if !entry.kind.is_savings() {
-            continue;
-        }
+    for entry in entries {
         if entry.schedule == EntrySchedule::OneTime && entry.paused {
             continue;
         }
         for payment in payments_through(entry, data, &book, horizon_end) {
-            if payment.raw.paused || payment.ov.is_some_and(|o| o.skipped) {
+            let occ = occurrence_view(&payment.raw, payment.ov, None, today_str);
+            let effect = occ.effect_on(account_id);
+            if !occ.counts() || effect == 0 {
                 continue;
             }
-            let occ = occurrence_view(&payment.raw, payment.ov, None, today_str);
             let bucket = buckets.entry(occ.date.clone()).or_default();
-            match entry.kind {
-                EntryKind::SavingsDeposit => bucket.deposits.push(occ),
-                EntryKind::SavingsWithdrawal => bucket.withdrawals.push(occ),
-                EntryKind::Expense | EntryKind::Income => {}
+            if effect > 0 {
+                bucket.deposits.push(occ);
+            } else {
+                bucket.withdrawals.push(occ);
             }
         }
     }
 
-    for adj in &data.savings_adjustments {
+    for adj in adjustments {
         if LocalDate::parse(&adj.date).is_err() {
             continue;
         }
@@ -434,6 +442,10 @@ pub(crate) fn build_savings_timeline(
     })
 }
 
-pub fn compute_savings(data: &KagenData, today_str: &str) -> Result<SavingsSummaryView, String> {
-    build_savings_timeline(data, today_str, None).map(|t| t.summary)
+pub fn compute_savings(
+    data: &KagenData,
+    account_id: &str,
+    today_str: &str,
+) -> Result<SavingsSummaryView, String> {
+    build_savings_timeline(data, account_id, today_str, None).map(|t| t.summary)
 }

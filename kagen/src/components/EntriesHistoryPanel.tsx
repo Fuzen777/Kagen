@@ -10,7 +10,7 @@ import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryCo
 import { exactMoneyTooltip, fmtMoney, todayIso } from "../format.ts";
 import { findTodayIndex, sumStillToPay } from "../todayBar.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
-import { isCheckingInflow, isSavingsKind } from "../savingsHelpers.ts";
+import { isCheckingInflow, isTransferKind } from "../savingsHelpers.ts";
 import type { Category, EntriesHistoryView, OccurrenceView } from "../types.ts";
 import {
   SCHEDULE_FILTER_OPTIONS,
@@ -87,7 +87,7 @@ export function EntriesHistoryPanel({
 
   const renderEntry = (e: OccurrenceView) => {
     const cat = catMap[e.categoryId];
-    const isSavings = isSavingsKind(e.kind);
+    const isSavings = isTransferKind(e.kind);
     return (
       <button
         key={`${e.entryId}-${e.periodId}-${e.date}`}
@@ -136,7 +136,7 @@ export function EntriesHistoryPanel({
                     color: "var(--kg-sig-text)",
                   }}
                 >
-                  {e.kind === "savings_deposit"
+                  {e.kind === "transfer_out"
                     ? "To Savings"
                     : "From Savings"}
                 </span>

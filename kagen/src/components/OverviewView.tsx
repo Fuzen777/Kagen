@@ -242,14 +242,14 @@ export function OverviewView({
                   : ""
             }`}
             style={
-              item.kind === "savings_deposit" ||
-              item.kind === "savings_withdrawal"
+              item.kind === "transfer_out" ||
+              item.kind === "transfer_in"
                 ? { color: "var(--kg-sig-text)" }
                 : undefined
             }
             data-tooltip={exactMoneyTooltip(item.amountMinor, currency, wholeUnitsOnly)}
           >
-            {item.kind === "income" || item.kind === "savings_withdrawal"
+            {item.kind === "income" || item.kind === "transfer_in"
               ? "+"
               : "−"}
             {fmtMoney(item.amountMinor, currency, wholeUnitsOnly)}

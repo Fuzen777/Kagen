@@ -110,6 +110,7 @@ mod tests {
             name: name.into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "groceries".into(),
             amount_minor: 10_000,
             date: date.into(),

@@ -38,7 +38,7 @@ const DEFAULTS = new Map<string, IconDefaults>(
           name: CATEGORY_ICON_OPTIONS.find((option) => option.id === icon)?.label ?? icon,
           family,
           kind: SAVINGS_ICONS.includes(icon)
-            ? "savings_deposit"
+            ? "transfer_out"
             : INCOME_ICONS.includes(icon)
               ? "income"
               : "expense",

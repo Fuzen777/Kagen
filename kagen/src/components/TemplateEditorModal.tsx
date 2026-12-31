@@ -7,7 +7,7 @@ import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import {
   baseCashflowKind,
   entryKindToggleLabel,
-  isSavingsKind,
+  isTransferKind,
   toEntryKind,
 } from "../savingsHelpers.ts";
 import { isTemplateValid } from "../templateHelpers.ts";
@@ -54,7 +54,7 @@ export function TemplateEditorModal({
     recoveredDraft?.baseKind ?? baseCashflowKind(initialRawKind),
   );
   const [isSavings, setIsSavings] = useState<boolean>(
-    recoveredDraft?.isSavings ?? isSavingsKind(initialRawKind),
+    recoveredDraft?.isSavings ?? isTransferKind(initialRawKind),
   );
   const kind: EntryKind = toEntryKind(baseKind, isSavings);
   const [schedule, setSchedule] = useState<EntrySchedule>(
@@ -83,7 +83,7 @@ export function TemplateEditorModal({
             activeCategories.some((c) => c.id === recoveredDraft.categoryId)
           ? recoveredDraft.categoryId
           : ""
-      : isSavingsKind(initialRawKind)
+      : isTransferKind(initialRawKind)
         ? "savings"
         : (initialTemplate?.categoryId ?? ""),
   );
@@ -92,7 +92,7 @@ export function TemplateEditorModal({
       ? !recoveredDraft.isSavings && recoveredDraft.categoryId !== "savings"
         ? recoveredDraft.categoryId
         : ""
-      : !isSavingsKind(initialRawKind) && initialTemplate?.categoryId !== "savings"
+      : !isTransferKind(initialRawKind) && initialTemplate?.categoryId !== "savings"
         ? (initialTemplate?.categoryId ?? "")
         : "",
   );
@@ -505,9 +505,9 @@ export function TemplateEditorModal({
                         ? typeToEntryKind(categoryType(cat), savingsDirection)
                         : kind;
                     setBaseKind(baseCashflowKind(nextKind));
-                    setIsSavings(isSavingsKind(nextKind));
+                    setIsSavings(isTransferKind(nextKind));
                     setCategoryId(nextCat);
-                    if (!isSavingsKind(nextKind)) lastNonSavingsCatRef.current = nextCat;
+                    if (!isTransferKind(nextKind)) lastNonSavingsCatRef.current = nextCat;
                   }}
                   className={`kg-focus flex h-10 cursor-pointer items-center justify-center rounded-lg border ${
                     categoryId === cat.id

@@ -1,8 +1,8 @@
 export type EntryKind =
   | "expense"
   | "income"
-  | "savings_deposit"
-  | "savings_withdrawal";
+  | "transfer_out"
+  | "transfer_in";
 export type EntrySchedule = "one_time" | "recurring" | "instalment";
 export type PeriodStatus = "past" | "current" | "future";
 export type StartDayScope = "current_and_future" | "all_periods" | "next_period_onward";
@@ -20,6 +20,8 @@ export type SavingsEventKind = "deposit" | "withdrawal" | "adjustment";
 
 export interface SavingsAdjustment {
   id: string;
+  /** The first savings account when left out. */
+  accountId?: string;
   date: string;
   mode: SavingsAdjustmentMode;
   amountMinor: number;
@@ -185,6 +187,8 @@ export interface Entry {
   subtitle?: string | null;
   /** Checking when left out. */
   accountId?: string;
+  /** The other side of a transfer. The first savings account when left out. */
+  transferAccountId?: string;
   categoryId: string;
   amountMinor: number;
   date: string;
@@ -251,6 +255,9 @@ export interface Template {
   totalMonths: number | null;
   startPaused?: boolean;
   requireConfirmation?: boolean;
+  /** The account its entries go to, when it isn't the main one. */
+  accountId?: string | null;
+  transferAccountId?: string | null;
   updatedAt: number;
 }
 
@@ -302,6 +309,8 @@ export interface OccurrenceView {
   subtitle?: string | null;
   /** Checking when left out. */
   accountId?: string;
+  /** The other side of a transfer. The first savings account when left out. */
+  transferAccountId?: string;
   categoryId: string;
   amountMinor: number;
   date: string;
@@ -362,6 +371,8 @@ export interface PeriodSummary {
   totalSavingsDepositsMinor: number;
   totalSavingsWithdrawalsMinor: number;
   netSavingsMinor: number;
+  /** What balance adjustments add to the savings accounts that are included. */
+  adjustmentsMinor: number;
   savingsPoolAsOfPeriodMinor: number;
   savingsPoolNegative: boolean;
   savingsPoolEarliestDipDate?: string | null;
@@ -449,6 +460,8 @@ export interface RecurringRuleView {
   name: string;
   subtitle?: string | null;
   accountId?: string;
+  /** The other side of a transfer. The first savings account when left out. */
+  transferAccountId?: string;
   categoryId: string;
   amountMinor: number;
   baseDate: string;

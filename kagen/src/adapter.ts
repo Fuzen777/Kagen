@@ -124,8 +124,13 @@ export const kagenAdapter = {
     });
   },
 
-  computeSavings(data: KagenData, todayStr: string): Promise<SavingsSummaryView> {
-    return invoke<SavingsSummaryView>("compute_savings_view", { data, todayStr });
+  /** The first savings account when none is given. */
+  computeSavings(
+    data: KagenData,
+    todayStr: string,
+    accountId: string | null = null,
+  ): Promise<SavingsSummaryView> {
+    return invoke<SavingsSummaryView>("compute_savings_view", { data, todayStr, accountId });
   },
 
   computeRecurringRules(data: KagenData, todayStr: string): Promise<RecurringRuleView[]> {

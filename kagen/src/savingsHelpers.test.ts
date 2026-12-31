@@ -6,7 +6,7 @@ import {
   estimateSavingsAfterWithdrawal,
   isCheckingInflow,
   isCheckingOutflow,
-  isSavingsKind,
+  isTransferKind,
   resolveDefaultSavingsEntryKind,
   toEntryKind,
 } from "./savingsHelpers.ts";
@@ -30,30 +30,30 @@ function makeHistoryItem(overrides: Partial<SavingsHistoryItem>): SavingsHistory
 
 describe("savingsHelpers", () => {
   it("maps entry kinds accurately between checking cashflow and savings transfers", () => {
-    expect(isSavingsKind("expense")).toBe(false);
-    expect(isSavingsKind("income")).toBe(false);
-    expect(isSavingsKind("savings_deposit")).toBe(true);
-    expect(isSavingsKind("savings_withdrawal")).toBe(true);
+    expect(isTransferKind("expense")).toBe(false);
+    expect(isTransferKind("income")).toBe(false);
+    expect(isTransferKind("transfer_out")).toBe(true);
+    expect(isTransferKind("transfer_in")).toBe(true);
 
     expect(isCheckingInflow("income")).toBe(true);
-    expect(isCheckingInflow("savings_withdrawal")).toBe(true);
+    expect(isCheckingInflow("transfer_in")).toBe(true);
     expect(isCheckingInflow("expense")).toBe(false);
-    expect(isCheckingInflow("savings_deposit")).toBe(false);
+    expect(isCheckingInflow("transfer_out")).toBe(false);
 
     expect(isCheckingOutflow("expense")).toBe(true);
-    expect(isCheckingOutflow("savings_deposit")).toBe(true);
+    expect(isCheckingOutflow("transfer_out")).toBe(true);
     expect(isCheckingOutflow("income")).toBe(false);
-    expect(isCheckingOutflow("savings_withdrawal")).toBe(false);
+    expect(isCheckingOutflow("transfer_in")).toBe(false);
 
-    expect(baseCashflowKind("savings_deposit")).toBe("expense");
-    expect(baseCashflowKind("savings_withdrawal")).toBe("income");
-    expect(toEntryKind("expense", true)).toBe("savings_deposit");
-    expect(toEntryKind("income", true)).toBe("savings_withdrawal");
+    expect(baseCashflowKind("transfer_out")).toBe("expense");
+    expect(baseCashflowKind("transfer_in")).toBe("income");
+    expect(toEntryKind("expense", true)).toBe("transfer_out");
+    expect(toEntryKind("income", true)).toBe("transfer_in");
     expect(toEntryKind("expense", false)).toBe("expense");
 
-    expect(resolveDefaultSavingsEntryKind(undefined)).toBe("savings_deposit");
-    expect(resolveDefaultSavingsEntryKind("deposit")).toBe("savings_deposit");
-    expect(resolveDefaultSavingsEntryKind("withdraw")).toBe("savings_withdrawal");
+    expect(resolveDefaultSavingsEntryKind(undefined)).toBe("transfer_out");
+    expect(resolveDefaultSavingsEntryKind("deposit")).toBe("transfer_out");
+    expect(resolveDefaultSavingsEntryKind("withdraw")).toBe("transfer_in");
 
     expect(entryKindToggleLabel("expense", false)).toBe("Expense");
     expect(entryKindToggleLabel("income", false)).toBe("Income");
@@ -132,7 +132,7 @@ describe("savingsHelpers", () => {
             seriesId: "w1",
             seriesVersion: 1,
             periodId: "2026-03-01",
-            kind: "savings_withdrawal",
+            kind: "transfer_in",
             schedule: "one_time",
             name: "Draw",
             categoryId: "savings",

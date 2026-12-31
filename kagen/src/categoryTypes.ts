@@ -1,5 +1,5 @@
 import { iconDefaults } from "./iconDefaults.ts";
-import { isSavingsKind, resolveDefaultSavingsEntryKind } from "./savingsHelpers.ts";
+import { isTransferKind, resolveDefaultSavingsEntryKind } from "./savingsHelpers.ts";
 import type { Category, CategoryType, EntryKind, SavingsDirection } from "./types.ts";
 
 export const CATEGORY_TYPE_LABELS: Readonly<Record<CategoryType, string>> = {
@@ -18,7 +18,7 @@ export function categoryType(
   category: Pick<Category, "id" | "icon" | "defaultType">,
 ): CategoryType {
   const { kind } = iconDefaults(category.icon);
-  const type = category.defaultType ?? (isSavingsKind(kind) ? "savings" : (kind as CategoryType));
+  const type = category.defaultType ?? (isTransferKind(kind) ? "savings" : (kind as CategoryType));
   return categoryTypeChoices(category).includes(type) ? type : "expense";
 }
 

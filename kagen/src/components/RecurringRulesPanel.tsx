@@ -8,7 +8,7 @@ import {
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 import { exactMoneyTooltip, fmtMoney } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
-import { isCheckingInflow, isSavingsKind } from "../savingsHelpers.ts";
+import { isCheckingInflow, isTransferKind } from "../savingsHelpers.ts";
 import type { Category, OccurrenceView, RecurringRuleView } from "../types.ts";
 import { RULE_FILTER_OPTIONS, categoryFilterOptions } from "../filterBarHelpers.ts";
 import { EntryFilterBar } from "./EntryFilterBar.tsx";
@@ -114,7 +114,7 @@ export function RecurringRulesPanel({
         <div className="space-y-1.5">
           {filtered.map((rule) => {
             const cat = catMap[rule.categoryId];
-            const isSavings = isSavingsKind(rule.kind);
+            const isSavings = isTransferKind(rule.kind);
             const instalmentStep =
               rule.anchorOccurrence.instalmentIndex ?? rule.paidInstalments;
             // Paused now, or later on.
@@ -164,7 +164,7 @@ export function RecurringRulesPanel({
                             color: "var(--kg-sig-text)",
                           }}
                         >
-                          {rule.kind === "savings_deposit" ? "To Savings" : "From Savings"}
+                          {rule.kind === "transfer_out" ? "To Savings" : "From Savings"}
                         </span>
                       )}
                       {rule.schedule === "recurring" && (

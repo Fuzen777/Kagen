@@ -1,11 +1,14 @@
-//! Accounts of one budget, each with its own balance. The first one, Checking, is always there: entries without an account
-//! are in it, its overdraft limit is the one in the settings, and its starting balances are the ones of the periods.
+//! Accounts of one budget, each with its own balance. Two are always there. Checking has the entries without an account,
+//! its overdraft limit is the one in the settings, and its starting balances are the ones of the periods. Savings is where
+//! transfers without another account go.
 
 use crate::merge::record_tombstone;
 use crate::model::{Account, AccountKind, KagenData, PeriodRecord, TombstoneEntity};
 use std::collections::{BTreeMap, HashSet};
 
 pub const CHECKING: &str = "checking";
+/// What was the Savings pool before there were accounts.
+pub const FIRST_SAVINGS: &str = "savings";
 
 pub fn checking_id() -> String {
     CHECKING.to_string()
@@ -15,17 +18,29 @@ pub fn is_checking(id: &str) -> bool {
     id == CHECKING
 }
 
+pub fn savings_id() -> String {
+    FIRST_SAVINGS.to_string()
+}
+
+pub fn is_first_savings(id: &str) -> bool {
+    id == FIRST_SAVINGS
+}
+
 pub fn default_accounts(updated_at: u64) -> Vec<Account> {
-    vec![Account {
-        id: checking_id(),
-        name: "Checking".to_string(),
-        kind: AccountKind::Everyday,
-        included: true,
+    let account = |id: String, name: &str, kind, included, sort_order| Account {
+        id,
+        name: name.to_string(),
+        kind,
+        included,
         overdraft_minor: 0,
-        sort_order: 0,
+        sort_order,
         archived: false,
         updated_at,
-    }]
+    };
+    vec![
+        account(checking_id(), "Checking", AccountKind::Everyday, true, 0),
+        account(savings_id(), "Savings", AccountKind::Savings, false, 1),
+    ]
 }
 
 pub fn sort_accounts(accounts: &mut [Account]) {
@@ -50,6 +65,14 @@ pub fn repair_accounts(data: &mut KagenData) {
         if !known.contains(entry.account_id.as_str()) {
             entry.account_id = checking_id();
         }
+        if !known.contains(entry.transfer_account_id.as_str()) {
+            entry.transfer_account_id = savings_id();
+        }
+    }
+    for adjustment in &mut data.savings_adjustments {
+        if !known.contains(adjustment.account_id.as_str()) {
+            adjustment.account_id = savings_id();
+        }
     }
     for template in &mut data.templates {
         if template
@@ -58,6 +81,13 @@ pub fn repair_accounts(data: &mut KagenData) {
             .is_some_and(|id| !known.contains(id))
         {
             template.account_id = None;
+        }
+        if template
+            .transfer_account_id
+            .as_deref()
+            .is_some_and(|id| !known.contains(id))
+        {
+            template.transfer_account_id = None;
         }
     }
 }
@@ -135,7 +165,12 @@ impl StartingBalances {
 
 /// Whether anything would be lost with this account.
 pub fn is_account_used(data: &KagenData, account_id: &str) -> bool {
-    data.entries.iter().any(|e| e.account_id == account_id)
+    data.entries.iter().any(|e| {
+        e.account_id == account_id || (e.kind.is_transfer() && e.transfer_account_id == account_id)
+    }) || data
+        .savings_adjustments
+        .iter()
+        .any(|a| a.account_id == account_id)
         || data
             .periods
             .iter()
@@ -218,11 +253,12 @@ pub fn reorder_accounts(data: &mut KagenData, ids: &[String], now_ms: u64) {
 mod tests {
     use super::*;
     use crate::merge::{build_import_data, build_reset_data, merge_data};
-    use crate::model::{Entry, EntryKind, EntrySchedule};
+    use crate::model::{Entry, EntryKind, EntrySchedule, SavingsAdjustment, SavingsAdjustmentMode};
     use crate::periods::{
         StartDayScope, ensure_period_record, update_default_start_day_with_scope,
     };
     use crate::projections::{PeriodSummary, compute_insights, compute_period_summary};
+    use crate::savings::compute_savings;
     use crate::storage::{parse_budget, serialize_budget};
 
     const TODAY: &str = "2027-01-20";
@@ -252,6 +288,7 @@ mod tests {
             name: id.into(),
             subtitle: None,
             account_id: account_id.into(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "other".into(),
             amount_minor,
             date: date.into(),
@@ -292,6 +329,7 @@ mod tests {
         january(data)
             .accounts
             .into_iter()
+            .filter(|a| a.account_id != FIRST_SAVINGS)
             .map(|a| {
                 (
                     a.account_id,
@@ -409,7 +447,7 @@ mod tests {
         upsert_account(&mut pc, account("cash", true), 60).unwrap();
         let merged = merge_data(&phone, &pc, 100);
         let names: Vec<&str> = merged.accounts.iter().map(|a| a.name.as_str()).collect();
-        assert_eq!(names, ["Checking", "House", "cash"]);
+        assert_eq!(names, ["Checking", "House", "Savings", "cash"]);
         assert_eq!(merge_data(&pc, &phone, 100).accounts, merged.accounts);
 
         // Deleted on one device while the other one adds an entry to it: the entry goes to Checking.
@@ -424,9 +462,9 @@ mod tests {
         assert_eq!(taxi.account_id, CHECKING);
 
         let reset = build_reset_data(&merged, 200);
-        assert_eq!(merge_data(&merged, &reset, 210).accounts.len(), 1);
+        assert_eq!(merge_data(&merged, &reset, 210).accounts.len(), 2);
         let imported = build_import_data(&reset, budget(true), 300);
-        assert_eq!(merge_data(&reset, &imported, 310).accounts.len(), 2);
+        assert_eq!(merge_data(&reset, &imported, 310).accounts.len(), 3);
     }
 
     #[test]
@@ -454,7 +492,7 @@ mod tests {
         );
         assert_eq!(data.accounts[0].id, "new");
         delete_account(&mut data, "new", 14).unwrap();
-        assert_eq!(data.accounts.len(), 2);
+        assert_eq!(data.accounts.len(), 3);
     }
 
     #[test]
@@ -465,5 +503,197 @@ mod tests {
         upsert_account(&mut data, checking, 10).unwrap();
         assert_eq!(data.settings.allowed_overdraft_minor, 30_000);
         assert_eq!(january(&data).overdraft_limit_minor, 35_000);
+    }
+
+    fn transfer(id: &str, from: &str, to: &str, amount_minor: i64, date: &str) -> Entry {
+        Entry {
+            schedule: EntrySchedule::OneTime,
+            transfer_account_id: to.into(),
+            ..entry(id, from, EntryKind::TransferOut, amount_minor, date)
+        }
+    }
+
+    fn savings(id: &str, included: bool) -> Account {
+        Account {
+            kind: AccountKind::Savings,
+            ..account(id, included)
+        }
+    }
+
+    fn end_of(data: &KagenData, account_id: &str) -> i64 {
+        let summary = january(data);
+        let view = summary.accounts.iter().find(|a| a.account_id == account_id);
+        view.unwrap().ending_balance_minor
+    }
+
+    #[test]
+    fn transfers_only_move_money() {
+        let mut data = budget(true);
+        data.entries
+            .push(transfer("top up", CHECKING, "joint", 40_000, "2027-01-10"));
+        let summary = january(&data);
+        assert_eq!(end_of(&data, CHECKING), 81_000);
+        assert_eq!(end_of(&data, "joint"), 60_000);
+        // Between two included accounts, nothing changes in total.
+        assert_eq!(summary.safe_to_spend_minor, 141_000);
+        assert_eq!(summary.total_planned_expenses_minor, 70_000);
+        assert_eq!(summary.total_savings_deposits_minor, 0);
+        assert_eq!(summary.categories.len(), 1);
+
+        // To one that isn't, it leaves Safe to Spend, but is still no expense.
+        let mut data = budget(false);
+        data.entries
+            .push(transfer("top up", CHECKING, "joint", 40_000, "2027-01-10"));
+        let summary = january(&data);
+        assert_eq!(summary.safe_to_spend_minor, 81_000);
+        assert_eq!(summary.total_savings_deposits_minor, 40_000);
+        assert_eq!(summary.total_planned_expenses_minor, 60_000);
+        let insights = compute_insights(&data, TODAY, 1).unwrap();
+        assert_eq!(insights.points[0].expense_minor, 70_000);
+    }
+
+    #[test]
+    fn several_savings_accounts_each_have_their_history() {
+        let mut data = budget(false);
+        data.accounts.push(savings("trip", false));
+        data.entries
+            .push(transfer("a", CHECKING, FIRST_SAVINGS, 9_000, "2026-12-10"));
+        data.entries
+            .push(transfer("b", CHECKING, "trip", 5_000, "2027-01-10"));
+        data.entries
+            .push(transfer("c", FIRST_SAVINGS, "trip", 2_000, "2027-01-12"));
+        data.entries.push(entry(
+            "interest",
+            "trip",
+            EntryKind::Income,
+            100,
+            "2027-01-15",
+        ));
+        let of = |id: &str| compute_savings(&data, id, TODAY).unwrap();
+        assert_eq!(of(FIRST_SAVINGS).as_of_today_minor, 7_000);
+        assert_eq!(of("trip").as_of_today_minor, 7_100);
+        assert_eq!(of("trip").history.len(), 3);
+        assert_eq!(
+            (
+                of(FIRST_SAVINGS).history.len(),
+                of("trip").total_withdrawals_minor
+            ),
+            (2, 0)
+        );
+        let summary = january(&data);
+        assert_eq!(summary.savings_pool_as_of_period_minor, 14_100);
+        assert_eq!(summary.net_savings_minor, 5_100);
+        assert_eq!(summary.safe_to_spend_minor, 121_000 - 14_000);
+    }
+
+    #[test]
+    fn only_the_account_that_dips_warns() {
+        let mut data = budget(false);
+        data.accounts.push(savings("trip", false));
+        data.entries
+            .push(transfer("a", CHECKING, FIRST_SAVINGS, 9_000, "2026-12-10"));
+        data.entries
+            .push(transfer("b", "trip", CHECKING, 5_000, "2027-01-10"));
+        assert!(
+            !compute_savings(&data, FIRST_SAVINGS, TODAY)
+                .unwrap()
+                .has_inconsistency
+        );
+        assert!(
+            compute_savings(&data, "trip", TODAY)
+                .unwrap()
+                .has_inconsistency
+        );
+        let summary = january(&data);
+        assert!(summary.savings_pool_negative);
+        let flagged: Vec<&str> = summary
+            .entries
+            .iter()
+            .filter(|e| e.savings_pool_negative)
+            .map(|e| e.name.as_str())
+            .collect();
+        assert_eq!(flagged, ["b"]);
+    }
+
+    #[test]
+    fn a_savings_account_can_count_in_safe_to_spend() {
+        let mut data = budget(false);
+        data.accounts
+            .iter_mut()
+            .find(|a| a.id == FIRST_SAVINGS)
+            .unwrap()
+            .included = true;
+        data.entries
+            .push(transfer("a", CHECKING, FIRST_SAVINGS, 9_000, "2026-12-10"));
+        data.entries
+            .push(transfer("b", CHECKING, FIRST_SAVINGS, 4_000, "2027-01-10"));
+        data.savings_adjustments.push(SavingsAdjustment {
+            id: "adj".into(),
+            account_id: savings_id(),
+            date: "2027-01-15".into(),
+            mode: SavingsAdjustmentMode::Checkpoint,
+            amount_minor: 13_500,
+            note: None,
+            updated_at: 5,
+        });
+        let summary = january(&data);
+        // Moving money into it changes nothing, and correcting its balance does.
+        assert_eq!(summary.starting_balance_minor, 81_000);
+        assert_eq!(summary.adjustments_minor, 500);
+        assert_eq!(summary.safe_to_spend_minor, 121_500);
+        assert_eq!(summary.as_of_today_minor, 121_500);
+        assert_eq!(summary.total_savings_deposits_minor, 0);
+        let on = |day: &str| {
+            let point = summary.balance_curve.iter().find(|p| p.date == day);
+            point.unwrap().balance_minor
+        };
+        assert_eq!(
+            (on("2027-01-01"), on("2027-01-10"), on("2027-01-31")),
+            (81_000, 121_000, 121_500)
+        );
+    }
+
+    #[test]
+    fn the_savings_pool_becomes_an_account() {
+        let mut data = budget(false);
+        data.entries
+            .push(transfer("in", CHECKING, FIRST_SAVINGS, 9_000, "2026-12-10"));
+        data.entries.push(Entry {
+            schedule: EntrySchedule::OneTime,
+            ..entry("out", CHECKING, EntryKind::TransferIn, 2_000, "2027-01-10")
+        });
+        let stored = serialize_budget(&data, false).unwrap();
+        // What the version before wrote, with its names and without accounts.
+        let before = stored
+            .replace("transfer_out", "savings_deposit")
+            .replace("transfer_in", "savings_withdrawal")
+            .replace("\"schemaVersion\":\"7\"", "\"schemaVersion\":\"6\"");
+        assert_ne!(before, stored);
+        assert!(!before.contains("transferAccountId"));
+        let read = parse_budget(&before).unwrap();
+        assert_eq!(read.entries, data.entries);
+        assert_eq!(
+            compute_savings(&read, FIRST_SAVINGS, TODAY)
+                .unwrap()
+                .as_of_today_minor,
+            7_000
+        );
+    }
+
+    #[test]
+    fn what_a_deleted_savings_account_had_goes_to_the_first_one() {
+        let mut data = budget(false);
+        data.accounts.push(savings("trip", false));
+        data.entries
+            .push(transfer("b", CHECKING, "trip", 5_000, "2027-01-10"));
+        assert!(delete_account(&mut data, "trip", 10).is_err());
+        data.accounts.retain(|a| a.id != "trip");
+        repair_accounts(&mut data);
+        assert_eq!(
+            compute_savings(&data, FIRST_SAVINGS, TODAY)
+                .unwrap()
+                .as_of_today_minor,
+            5_000
+        );
     }
 }

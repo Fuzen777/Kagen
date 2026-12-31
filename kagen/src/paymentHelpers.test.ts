@@ -23,7 +23,7 @@ describe("paying early", () => {
   it("is worded for the kind of entry", () => {
     expect(earlyLabel("expense")).toBe("Pay Early");
     expect(earlyLabel("income")).toBe("Receive Early");
-    expect(earlyLabel("savings_deposit")).toBe("Transfer Early");
+    expect(earlyLabel("transfer_out")).toBe("Transfer Early");
   });
 
   it("names it once it is done", () => {
@@ -53,7 +53,7 @@ describe("waiting for confirmation", () => {
 
   it("is offered for bills and income that aren't settled", () => {
     expect(canPayLate(occ)).toBe(true);
-    expect(canPayLate({ ...occ, kind: "savings_deposit" })).toBe(false);
+    expect(canPayLate({ ...occ, kind: "transfer_out" })).toBe(false);
     expect(canPayLate({ ...occ, confirmation: "unconfirmed" })).toBe(false);
     expect(canPayLate({ ...occ, confirmed: true })).toBe(false);
   });

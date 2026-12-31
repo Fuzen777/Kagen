@@ -64,6 +64,7 @@ mod integration_tests {
             name: name.into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "utilities".into(),
             amount_minor,
             date: date.into(),
@@ -187,6 +188,7 @@ mod integration_tests {
             name: "Lidl".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "groceries".into(),
             amount_minor: 5_000,
             date: "2026-02-10".into(),
@@ -227,6 +229,7 @@ mod integration_tests {
             name: "Salary".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "income".into(),
             amount_minor: 200_000,
             date: "2026-03-05".into(),
@@ -260,6 +263,7 @@ mod integration_tests {
             name: "Washing Machine".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "housing".into(),
             amount_minor: 9_500,
             date: "2026-01-19".into(),
@@ -312,6 +316,7 @@ mod integration_tests {
             name: "Laptop".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "other".into(),
             amount_minor: 5_000,
             date: "2026-01-03".into(),
@@ -338,6 +343,7 @@ mod integration_tests {
             name: "Phone".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "other".into(),
             amount_minor: 4_000,
             date: "2026-02-15".into(),
@@ -364,6 +370,7 @@ mod integration_tests {
             name: "Car Loan".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "transport".into(),
             amount_minor: 20_000,
             date: "2026-03-10".into(),
@@ -390,6 +397,7 @@ mod integration_tests {
             name: "Couch".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "housing".into(),
             amount_minor: 10_000,
             date: "2026-01-12".into(),
@@ -414,6 +422,7 @@ mod integration_tests {
             name: "Couch".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "housing".into(),
             amount_minor: 10_500,
             date: "2026-03-12".into(),
@@ -510,6 +519,7 @@ mod integration_tests {
             name: "Washing Machine".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "housing".into(),
             amount_minor: 9_500,
             date: "2026-01-15".into(),
@@ -584,6 +594,7 @@ mod integration_tests {
             name: "Rent".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "housing".into(),
             amount_minor: 85_000,
             date: "2026-01-05".into(),
@@ -724,6 +735,7 @@ mod integration_tests {
             start_paused: false,
             require_confirmation: false,
             account_id: None,
+            transfer_account_id: None,
             updated_at: 400,
         });
 
@@ -797,6 +809,7 @@ mod integration_tests {
             name: "Gym".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "health".into(),
             amount_minor: 3_500,
             date: "2026-01-10".into(),
@@ -916,6 +929,7 @@ mod integration_tests {
             name: "Lidl".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "groceries".into(),
             amount_minor: 4_500,
             date: "2026-03-10".into(),
@@ -940,6 +954,7 @@ mod integration_tests {
             name: "Rent".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "housing".into(),
             amount_minor: 80_000,
             date: "2026-03-05".into(),
@@ -987,6 +1002,7 @@ mod integration_tests {
             name: "Pay".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "income".into(),
             amount_minor: 50_000,
             date: "2026-01-10".into(),
@@ -1011,6 +1027,7 @@ mod integration_tests {
             name: "Groceries".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "groceries".into(),
             amount_minor: 10_000,
             date: "2026-02-06".into(),
@@ -1227,6 +1244,7 @@ mod integration_tests {
             start_paused: false,
             require_confirmation: false,
             account_id: None,
+            transfer_account_id: None,
             updated_at: 200,
         });
         local.templates.push(Template {
@@ -1243,6 +1261,7 @@ mod integration_tests {
             start_paused: false,
             require_confirmation: false,
             account_id: None,
+            transfer_account_id: None,
             updated_at: 200,
         });
         local.templates.push(Template {
@@ -1259,6 +1278,7 @@ mod integration_tests {
             start_paused: false,
             require_confirmation: false,
             account_id: None,
+            transfer_account_id: None,
             updated_at: 200,
         });
 
@@ -1711,6 +1731,7 @@ mod integration_tests {
             start_paused: false,
             require_confirmation: false,
             account_id: None,
+            transfer_account_id: None,
             updated_at: 150,
         });
 
@@ -1899,6 +1920,7 @@ mod integration_tests {
             name: "Salary".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "income".into(),
             amount_minor: 200_000,
             date: "2026-03-02".into(),
@@ -1923,6 +1945,7 @@ mod integration_tests {
             name: "Rent".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "housing".into(),
             amount_minor: 80_000,
             date: "2026-03-03".into(),
@@ -1942,11 +1965,12 @@ mod integration_tests {
             previous_entry_id: None,
             series_version: 1,
             instalment_offset: 0,
-            kind: EntryKind::SavingsDeposit,
+            kind: EntryKind::TransferOut,
             schedule: EntrySchedule::OneTime,
             name: "Emergency Fund".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "savings".into(),
             amount_minor: 30_000,
             date: "2026-03-05".into(),
@@ -1966,11 +1990,12 @@ mod integration_tests {
             previous_entry_id: None,
             series_version: 1,
             instalment_offset: 0,
-            kind: EntryKind::SavingsWithdrawal,
+            kind: EntryKind::TransferIn,
             schedule: EntrySchedule::OneTime,
             name: "Car Repair Draw".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "savings".into(),
             amount_minor: 10_000,
             date: "2026-03-10".into(),
@@ -2034,11 +2059,12 @@ mod integration_tests {
             previous_entry_id: None,
             series_version: 1,
             instalment_offset: 0,
-            kind: EntryKind::SavingsDeposit,
+            kind: EntryKind::TransferOut,
             schedule: EntrySchedule::Recurring,
             name: "Monthly Save".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "savings".into(),
             amount_minor: 20_000,
             date: "2026-01-05".into(),
@@ -2058,11 +2084,12 @@ mod integration_tests {
             previous_entry_id: None,
             series_version: 1,
             instalment_offset: 0,
-            kind: EntryKind::SavingsDeposit,
+            kind: EntryKind::TransferOut,
             schedule: EntrySchedule::Instalment,
             name: "Bonus Split".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "savings".into(),
             amount_minor: 10_000,
             date: "2026-01-10".into(),
@@ -2116,7 +2143,9 @@ mod integration_tests {
         .unwrap();
 
         // Jan: 20k + 10k = 30k; Feb: 0 (skipped) + 10k = 10k; Mar: 30k = 30k => total 70k.
-        let savings = crate::savings::compute_savings(&data, "2026-03-20").unwrap();
+        let savings =
+            crate::savings::compute_savings(&data, crate::accounts::FIRST_SAVINGS, "2026-03-20")
+                .unwrap();
         assert_eq!(savings.projected_balance_minor, 70_000);
         assert_eq!(savings.total_deposits_minor, 70_000);
 
@@ -2136,11 +2165,12 @@ mod integration_tests {
             previous_entry_id: None,
             series_version: 1,
             instalment_offset: 0,
-            kind: EntryKind::SavingsWithdrawal,
+            kind: EntryKind::TransferIn,
             schedule: EntrySchedule::OneTime,
             name: "Too Early Draw".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "savings".into(),
             amount_minor: 50_000,
             date: "2026-03-05".into(),
@@ -2160,11 +2190,12 @@ mod integration_tests {
             previous_entry_id: None,
             series_version: 1,
             instalment_offset: 0,
-            kind: EntryKind::SavingsDeposit,
+            kind: EntryKind::TransferOut,
             schedule: EntrySchedule::OneTime,
             name: "Later Deposit".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "savings".into(),
             amount_minor: 80_000,
             date: "2026-03-20".into(),
@@ -2179,7 +2210,9 @@ mod integration_tests {
             updated_at: 10,
         });
 
-        let savings = crate::savings::compute_savings(&data, "2026-03-25").unwrap();
+        let savings =
+            crate::savings::compute_savings(&data, crate::accounts::FIRST_SAVINGS, "2026-03-25")
+                .unwrap();
         assert!(savings.has_inconsistency);
         assert_eq!(savings.earliest_dip_date.as_deref(), Some("2026-03-05"));
         assert_eq!(savings.min_balance_minor, -50_000);
@@ -2210,6 +2243,7 @@ mod integration_tests {
         data.savings_adjustments
             .push(crate::model::SavingsAdjustment {
                 id: "chk-1".into(),
+                account_id: crate::accounts::savings_id(),
                 date: "2026-03-10".into(),
                 mode: crate::model::SavingsAdjustmentMode::Checkpoint,
                 amount_minor: 100_000,
@@ -2219,6 +2253,7 @@ mod integration_tests {
         data.savings_adjustments
             .push(crate::model::SavingsAdjustment {
                 id: "del-1".into(),
+                account_id: crate::accounts::savings_id(),
                 date: "2026-03-15".into(),
                 mode: crate::model::SavingsAdjustmentMode::Delta,
                 amount_minor: 2_500,
@@ -2226,7 +2261,9 @@ mod integration_tests {
                 updated_at: 110,
             });
 
-        let before = crate::savings::compute_savings(&data, "2026-03-20").unwrap();
+        let before =
+            crate::savings::compute_savings(&data, crate::accounts::FIRST_SAVINGS, "2026-03-20")
+                .unwrap();
         assert_eq!(before.projected_balance_minor, 102_500);
         assert_eq!(before.total_adjustments_net_minor, 102_500);
 
@@ -2237,11 +2274,12 @@ mod integration_tests {
             previous_entry_id: None,
             series_version: 1,
             instalment_offset: 0,
-            kind: EntryKind::SavingsDeposit,
+            kind: EntryKind::TransferOut,
             schedule: EntrySchedule::OneTime,
             name: "Backfilled Deposit".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "savings".into(),
             amount_minor: 40_000,
             date: "2026-03-02".into(),
@@ -2256,7 +2294,9 @@ mod integration_tests {
             updated_at: 120,
         });
 
-        let after = crate::savings::compute_savings(&data, "2026-03-20").unwrap();
+        let after =
+            crate::savings::compute_savings(&data, crate::accounts::FIRST_SAVINGS, "2026-03-20")
+                .unwrap();
         assert_eq!(after.projected_balance_minor, 102_500);
         assert_eq!(after.total_adjustments_net_minor, 62_500);
         let chk_item = after
@@ -2291,6 +2331,7 @@ mod integration_tests {
             .savings_adjustments
             .push(crate::model::SavingsAdjustment {
                 id: "a1".into(),
+                account_id: crate::accounts::savings_id(),
                 date: "2026-03-01".into(),
                 mode: crate::model::SavingsAdjustmentMode::Checkpoint,
                 amount_minor: 50_000,
@@ -2301,6 +2342,7 @@ mod integration_tests {
             .savings_adjustments
             .push(crate::model::SavingsAdjustment {
                 id: "a2".into(),
+                account_id: crate::accounts::savings_id(),
                 date: "2026-03-05".into(),
                 mode: crate::model::SavingsAdjustmentMode::Delta,
                 amount_minor: 1_000,
@@ -2345,11 +2387,12 @@ mod integration_tests {
             previous_entry_id: None,
             series_version: 1,
             instalment_offset: 0,
-            kind: EntryKind::SavingsDeposit,
+            kind: EntryKind::TransferOut,
             schedule: EntrySchedule::Recurring,
             name: "Auto Save".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "savings".into(),
             amount_minor: 20_000,
             date: "2026-03-01".into(),
@@ -2440,6 +2483,7 @@ mod integration_tests {
             name: "Old Pay".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "income".into(),
             amount_minor: 100_000,
             date: "2023-10-10".into(),
@@ -2465,6 +2509,7 @@ mod integration_tests {
             name: "Pay".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "income".into(),
             amount_minor: 50_000,
             date: "2026-01-05".into(),
@@ -2490,6 +2535,7 @@ mod integration_tests {
             name: "Rent".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "housing".into(),
             amount_minor: 40_000,
             date: "2026-02-05".into(),
@@ -2509,11 +2555,12 @@ mod integration_tests {
             previous_entry_id: None,
             series_version: 1,
             instalment_offset: 0,
-            kind: EntryKind::SavingsWithdrawal,
+            kind: EntryKind::TransferIn,
             schedule: EntrySchedule::OneTime,
             name: "Draw".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "savings".into(),
             amount_minor: 10_000,
             date: "2026-02-06".into(),
@@ -2539,6 +2586,7 @@ mod integration_tests {
             name: "Pay".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "income".into(),
             amount_minor: 80_000,
             date: "2026-03-05".into(),
@@ -2563,6 +2611,7 @@ mod integration_tests {
             name: "Groceries".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "groceries".into(),
             amount_minor: 20_000,
             date: "2026-03-10".into(),
@@ -2649,6 +2698,7 @@ mod integration_tests {
             name: "Bike".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "transport".into(),
             amount_minor: 10_000,
             date: "2026-01-12".into(),
@@ -2674,6 +2724,7 @@ mod integration_tests {
             name: "Internet".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "utilities".into(),
             amount_minor: 3_000,
             date: "2025-11-10".into(),
@@ -2698,6 +2749,7 @@ mod integration_tests {
             name: "Internet".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "utilities".into(),
             amount_minor: 3_500,
             date: "2026-03-10".into(),
@@ -2758,6 +2810,7 @@ mod integration_tests {
             name: "Salary".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "income".into(),
             amount_minor: 200_000,
             date: "2026-01-25".into(),
@@ -2777,11 +2830,12 @@ mod integration_tests {
             previous_entry_id: None,
             series_version: 1,
             instalment_offset: 0,
-            kind: EntryKind::SavingsDeposit,
+            kind: EntryKind::TransferOut,
             schedule: EntrySchedule::OneTime,
             name: "Emergency Fund".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "savings".into(),
             amount_minor: 30_000,
             date: "2026-02-10".into(),
@@ -2891,6 +2945,7 @@ mod integration_tests {
             name: "Dentist".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "health".into(),
             amount_minor: 15_000,
             date: "2026-02-10".into(),
@@ -2915,6 +2970,7 @@ mod integration_tests {
             name: "Tickets".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "other".into(),
             amount_minor: 5_000,
             date: "2026-03-15".into(),
@@ -2935,11 +2991,12 @@ mod integration_tests {
             previous_entry_id: None,
             series_version: 1,
             instalment_offset: 0,
-            kind: EntryKind::SavingsDeposit,
+            kind: EntryKind::TransferOut,
             schedule: EntrySchedule::OneTime,
             name: "Vault".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "savings".into(),
             amount_minor: 50_000,
             date: "2026-03-10".into(),
@@ -3059,6 +3116,7 @@ mod integration_tests {
             name: "PC".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "other".into(),
             amount_minor: 20_000,
             date: "2026-01-12".into(),

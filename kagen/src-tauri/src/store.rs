@@ -1,5 +1,7 @@
 use crate::budget_file::{BUDGET_FILE, OLD_BUDGET_FILE, find_budget, read_budget};
-use kagen_core::accounts::{CHECKING, delete_account, reorder_accounts, upsert_account};
+use kagen_core::accounts::{
+    CHECKING, FIRST_SAVINGS, delete_account, reorder_accounts, savings_id, upsert_account,
+};
 use kagen_core::date::LocalDate;
 use kagen_core::families::{
     delete_family as core_delete_family, reset_families as core_reset_families,
@@ -554,8 +556,10 @@ pub fn compute_insights_view(
 pub fn compute_savings_view(
     data: KagenData,
     today_str: String,
+    account_id: Option<String>,
 ) -> Result<SavingsSummaryView, String> {
-    compute_savings(&data, &today_str)
+    let account = account_id.as_deref().unwrap_or(FIRST_SAVINGS);
+    compute_savings(&data, account, &today_str)
 }
 
 #[tauri::command]
@@ -646,7 +650,10 @@ fn tidy_entry(entry: &mut Entry, data: &KagenData) {
             }
         }
     }
-    if entry.kind.is_savings() {
+    if !entry.kind.is_transfer() {
+        entry.transfer_account_id = savings_id();
+    }
+    if entry.kind.is_transfer() {
         entry.cancel_reminder = None;
         entry.confirm_from = None;
         if entry.category_id.trim().is_empty() {
@@ -670,6 +677,9 @@ pub fn upsert_entry(
     store: State<'_, StoreState>,
     mut entry: Entry,
 ) -> Result<KagenData, String> {
+    if entry.kind.is_transfer() && entry.account_id == entry.transfer_account_id {
+        return Err("Pick two different accounts for this transfer.".to_string());
+    }
     let (data, _, ()) = store.mutate_local(&app, |data, ts| {
         if entry.id.trim().is_empty() {
             if entry.series_id.trim().is_empty() {

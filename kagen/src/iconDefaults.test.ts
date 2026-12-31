@@ -23,7 +23,7 @@ describe("icon defaults", () => {
     const icons = (kind: string) =>
       CATEGORY_ICON_KEYS.filter((icon) => iconDefaults(icon).kind === kind).sort();
     expect(icons("income")).toEqual(["banknote", "briefcase", "coins", "trending-up", "wallet"]);
-    expect(icons("savings_deposit")).toEqual(["piggy-bank"]);
+    expect(icons("transfer_out")).toEqual(["piggy-bank"]);
     expect(icons("expense")).toHaveLength(42);
   });
 

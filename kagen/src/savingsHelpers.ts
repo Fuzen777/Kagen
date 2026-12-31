@@ -7,29 +7,29 @@ import type {
   SavingsSummaryView,
 } from "./types.ts";
 
-export function isSavingsKind(kind: EntryKind): boolean {
-  return kind === "savings_deposit" || kind === "savings_withdrawal";
+export function isTransferKind(kind: EntryKind): boolean {
+  return kind === "transfer_out" || kind === "transfer_in";
 }
 
 export function isCheckingInflow(kind: EntryKind): boolean {
-  return kind === "income" || kind === "savings_withdrawal";
+  return kind === "income" || kind === "transfer_in";
 }
 
 export function isCheckingOutflow(kind: EntryKind): boolean {
-  return kind === "expense" || kind === "savings_deposit";
+  return kind === "expense" || kind === "transfer_out";
 }
 
 export function baseCashflowKind(kind: EntryKind): "expense" | "income" {
-  return kind === "income" || kind === "savings_withdrawal" ? "income" : "expense";
+  return kind === "income" || kind === "transfer_in" ? "income" : "expense";
 }
 
 export function toEntryKind(base: "expense" | "income", isSavings: boolean): EntryKind {
   if (!isSavings) return base;
-  return base === "expense" ? "savings_deposit" : "savings_withdrawal";
+  return base === "expense" ? "transfer_out" : "transfer_in";
 }
 
 export function resolveDefaultSavingsEntryKind(direction?: SavingsDirection): EntryKind {
-  return direction === "withdraw" ? "savings_withdrawal" : "savings_deposit";
+  return direction === "withdraw" ? "transfer_in" : "transfer_out";
 }
 
 export function entryKindToggleLabel(base: "expense" | "income", isSavings: boolean): string {

@@ -1,8 +1,8 @@
 use crate::accounts::{CHECKING, overdraft_limit};
 use crate::date::LocalDate;
 use crate::model::{
-    AccountKind, Category, EntryKind, EntrySchedule, KagenData, PauseRange, PeriodOverride,
-    normalize_optional_text,
+    Account, AccountKind, Category, EntryKind, EntrySchedule, KagenData, PauseRange,
+    PeriodOverride, normalize_optional_text,
 };
 use crate::payments::{
     Confirmation, PaymentBook, confirmation_of, earliest_payment_date, payments_through,
@@ -11,7 +11,7 @@ use crate::periods::{PeriodBounds, RawOccurrence, period_by_id, period_for_date,
 use crate::plans::{continued_rules, is_last_due};
 use crate::recent::{RecentChange, compute_recent};
 use crate::reminders::{CancelReminderView, compute_reminders};
-use crate::savings::build_savings_timeline;
+use crate::savings::{SavingsTimeline, build_savings_timeline};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -37,6 +37,8 @@ pub struct OccurrenceView {
     pub subtitle: Option<String>,
     pub category_id: String,
     pub account_id: String,
+    /// The other side of a transfer.
+    pub transfer_account_id: String,
     pub amount_minor: i64,
     pub date: String,
     pub base_date: String,
@@ -75,11 +77,15 @@ pub struct OccurrenceView {
 impl OccurrenceView {
     /// What it adds to the balance of this account.
     pub fn effect_on(&self, account_id: &str) -> i64 {
+        let own = self.kind.own_effect(self.amount_minor);
+        let mut effect = 0;
         if self.account_id == account_id {
-            self.kind.checking_delta(self.amount_minor)
-        } else {
-            0
+            effect += own;
         }
+        if self.kind.is_transfer() && self.transfer_account_id == account_id {
+            effect -= own;
+        }
+        effect
     }
 
     /// Whether it belongs in the totals. Income that didn't come on its day is left out until it does, so it never makes
@@ -129,7 +135,10 @@ pub struct PeriodSummary {
     pub total_planned_expenses_minor: i64,
     pub total_savings_deposits_minor: i64,
     pub total_savings_withdrawals_minor: i64,
+    /// What savings accounts gain from entries, whichever accounts are included.
     pub net_savings_minor: i64,
+    /// What balance adjustments add to the savings accounts that are included.
+    pub adjustments_minor: i64,
     pub savings_pool_as_of_period_minor: i64,
     pub savings_pool_negative: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -246,6 +255,7 @@ pub(crate) fn occurrence_view(
             .and_then(|o| o.category_id.clone())
             .unwrap_or_else(|| entry.category_id.clone()),
         account_id: entry.account_id.clone(),
+        transfer_account_id: entry.transfer_account_id.clone(),
         amount_minor: ov
             .and_then(|o| o.amount_minor)
             .unwrap_or(entry.amount_minor),
@@ -322,7 +332,7 @@ fn period_real_income_expense(entries: &[OccurrenceView]) -> (i64, i64) {
         match e.kind {
             EntryKind::Income => income += e.amount_minor,
             EntryKind::Expense => expenses += e.amount_minor,
-            EntryKind::SavingsDeposit | EntryKind::SavingsWithdrawal => {}
+            EntryKind::TransferOut | EntryKind::TransferIn => {}
         }
     }
     (income, expenses)
@@ -336,8 +346,8 @@ fn period_savings_totals(entries: &[OccurrenceView]) -> (i64, i64) {
             continue;
         }
         match e.kind {
-            EntryKind::SavingsDeposit => deposits += e.amount_minor,
-            EntryKind::SavingsWithdrawal => withdrawals += e.amount_minor,
+            EntryKind::TransferOut => deposits += e.amount_minor,
+            EntryKind::TransferIn => withdrawals += e.amount_minor,
             EntryKind::Expense | EntryKind::Income => {}
         }
     }
@@ -435,15 +445,18 @@ pub fn compute_period_summary(
 
     let stored = data.periods.iter().find(|p| p.id == bounds.id);
     let mut entries = resolve_period_occurrences(data, &bounds, today_str);
-    let savings_timeline = build_savings_timeline(data, today_str, Some(&bounds.end))?;
-    for e in &mut entries {
-        if e.counts() && e.kind == EntryKind::SavingsWithdrawal {
-            e.savings_pool_negative = savings_timeline.negative_withdrawals.contains(&(
-                e.entry_id.clone(),
-                e.period_id.clone(),
-                e.date.clone(),
-            ));
+    let mut savings: Vec<(&Account, SavingsTimeline)> = Vec::new();
+    for account in &data.accounts {
+        if account.kind == AccountKind::Savings {
+            let timeline = build_savings_timeline(data, &account.id, today_str, Some(&bounds.end))?;
+            savings.push((account, timeline));
         }
+    }
+    for e in entries.iter_mut().filter(|e| e.counts()) {
+        let key = (e.entry_id.clone(), e.period_id.clone(), e.date.clone());
+        e.savings_pool_negative = savings
+            .iter()
+            .any(|(_, timeline)| timeline.negative_withdrawals.contains(&key));
     }
     // As of Today only knows what is dated by then, or everything in a past period.
     let as_of_cutoff = match status {
@@ -452,11 +465,28 @@ pub fn compute_period_summary(
         PeriodStatus::Future => "",
     };
     let suggested = suggested_starting_balances(data, &bounds.id, today_str)?;
+    let day_before = LocalDate::parse(&bounds.start)?.prev_day().format_iso();
     let accounts: Vec<AccountPeriodView> = data
         .accounts
         .iter()
-        .filter(|a| a.kind == AccountKind::Everyday)
         .map(|account| {
+            if let Some((_, timeline)) = savings.iter().find(|(a, _)| a.id == account.id) {
+                let start = timeline.balance_as_of(&day_before);
+                return AccountPeriodView {
+                    account_id: account.id.clone(),
+                    starting_balance_minor: start,
+                    suggested_starting_balance_minor: start,
+                    starting_balance_overridden: false,
+                    as_of_today_minor: if status == PeriodStatus::Future {
+                        start
+                    } else {
+                        timeline.balance_as_of(as_of_cutoff)
+                    },
+                    ending_balance_minor: timeline.balance_as_of(&bounds.end),
+                    overdraft_limit_minor: 0,
+                    included: account.included,
+                };
+            }
             let suggested = suggested.get(&account.id).copied().unwrap_or(0);
             let set = stored.and_then(|p| p.starting_balance_of(&account.id));
             let start = set.unwrap_or(suggested);
@@ -495,11 +525,35 @@ pub fn compute_period_summary(
     let (total_income_minor, total_planned_expenses_minor) = period_real_income_expense(&in_view);
     let (total_savings_deposits_minor, total_savings_withdrawals_minor) =
         period_savings_totals(&in_view);
-    let net_savings_minor = total_savings_deposits_minor - total_savings_withdrawals_minor;
-    let savings_pool_as_of_period_minor = savings_timeline.balance_as_of(&bounds.end);
-    let savings_pool_negative = savings_timeline.has_negative_in_range(&bounds.start, &bounds.end)
-        || savings_pool_as_of_period_minor < 0;
-    let savings_pool_earliest_dip_date = savings_timeline.summary.earliest_dip_date;
+    let adjustments_minor = safe_to_spend_minor
+        - starting_balance_minor
+        - in_view
+            .iter()
+            .filter(|e| e.counts())
+            .map(effect)
+            .sum::<i64>();
+
+    let net_savings_minor = savings
+        .iter()
+        .flat_map(|(account, _)| {
+            entries
+                .iter()
+                .filter(|e| e.counts())
+                .map(|e| e.effect_on(&account.id))
+        })
+        .sum();
+    let savings_pool_as_of_period_minor = savings
+        .iter()
+        .map(|(_, timeline)| timeline.balance_as_of(&bounds.end))
+        .sum();
+    let savings_pool_negative = savings.iter().any(|(_, timeline)| {
+        timeline.has_negative_in_range(&bounds.start, &bounds.end)
+            || timeline.balance_as_of(&bounds.end) < 0
+    });
+    let savings_pool_earliest_dip_date = savings
+        .iter()
+        .filter_map(|(_, timeline)| timeline.summary.earliest_dip_date.clone())
+        .min();
     // Daily balance curve from period start to period end.
     let start_date = LocalDate::parse(&bounds.start)?;
     let end_date = LocalDate::parse(&bounds.end)?;
@@ -513,14 +567,30 @@ pub fn compute_period_summary(
             None => day,
         })
     };
+    // Savings accounts have a balance for each day already, with their adjustments.
+    let everyday_effect = |e: &OccurrenceView| -> i64 {
+        effect(e)
+            - savings
+                .iter()
+                .filter(|(account, _)| account.included)
+                .map(|(account, _)| e.effect_on(&account.id))
+                .sum::<i64>()
+    };
     let mut by_day: HashMap<LocalDate, i64> = HashMap::new();
     for e in entries.iter().filter(|e| e.counts()) {
         if let Some(day) = curve_day(e) {
-            *by_day.entry(day).or_insert(0) += effect(e);
+            *by_day.entry(day).or_insert(0) += everyday_effect(e);
         }
     }
+    let savings_on = |day: &str| -> i64 {
+        savings
+            .iter()
+            .filter(|(account, _)| account.included)
+            .map(|(_, timeline)| timeline.balance_as_of(day))
+            .sum()
+    };
 
-    let mut running = starting_balance_minor;
+    let mut running = starting_balance_minor - savings_on(&day_before);
     let mut balance_curve = Vec::with_capacity(num_days);
     for i in 0..num_days {
         let d = start_date.add_days(i as i64);
@@ -528,11 +598,12 @@ pub fn compute_period_summary(
         if let Some(delta) = by_day.get(&d) {
             running += *delta;
         }
+        let balance_minor = running + savings_on(&ds);
         balance_curve.push(BalancePoint {
             is_today: ds == today_str,
             date: ds,
             day_index: i as u32,
-            balance_minor: running,
+            balance_minor,
         });
     }
 
@@ -608,6 +679,7 @@ pub fn compute_period_summary(
         total_savings_deposits_minor,
         total_savings_withdrawals_minor,
         net_savings_minor,
+        adjustments_minor,
         savings_pool_as_of_period_minor,
         savings_pool_negative,
         savings_pool_earliest_dip_date,
@@ -798,7 +870,7 @@ pub fn compute_insights(
         let entries = resolve_period_occurrences(data, &b, today_str);
         let active_count = entries
             .iter()
-            .filter(|e| e.counts() && !e.kind.is_savings())
+            .filter(|e| e.counts() && !e.kind.is_transfer())
             .count();
         if exclude_empty && active_count == 0 {
             continue;
@@ -867,6 +939,7 @@ pub struct RecurringRuleView {
     pub subtitle: Option<String>,
     pub category_id: String,
     pub account_id: String,
+    pub transfer_account_id: String,
     pub amount_minor: i64,
     pub base_date: String,
     pub frequency_months: Option<u32>,
@@ -1004,6 +1077,7 @@ pub fn compute_recurring_rules(
                 subtitle: normalize_optional_text(entry.subtitle.clone()),
                 category_id: entry.category_id.clone(),
                 account_id: entry.account_id.clone(),
+                transfer_account_id: entry.transfer_account_id.clone(),
                 amount_minor: entry.amount_minor,
                 projected: entry.date.as_str() > today_str,
                 date: entry.date.clone(),
@@ -1037,6 +1111,7 @@ pub fn compute_recurring_rules(
             subtitle: normalize_optional_text(entry.subtitle.clone()),
             category_id: entry.category_id.clone(),
             account_id: entry.account_id.clone(),
+            transfer_account_id: entry.transfer_account_id.clone(),
             amount_minor: entry.amount_minor,
             base_date: entry.date.clone(),
             frequency_months: entry.frequency_months,
@@ -1113,6 +1188,7 @@ pub fn compute_overdue_paused(
             subtitle: normalize_optional_text(entry.subtitle.clone()),
             category_id: entry.category_id.clone(),
             account_id: entry.account_id.clone(),
+            transfer_account_id: entry.transfer_account_id.clone(),
             amount_minor: entry.amount_minor,
             date: entry.date.clone(),
             base_date: entry.date.clone(),

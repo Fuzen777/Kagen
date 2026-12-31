@@ -824,7 +824,7 @@ pub(crate) fn split_rule(
     }
 
     // Carry a pending cancel reminder forward if explicitly patched or anchored at/after split.
-    let (old_reminder, successor_reminder) = if old_snapshot.kind.is_savings() {
+    let (old_reminder, successor_reminder) = if old_snapshot.kind.is_transfer() {
         (None, None)
     } else if let Some(explicit_rem) = patch.cancel_reminder {
         (None, explicit_rem.and_then(normalize_cancel_reminder))
@@ -863,6 +863,7 @@ pub(crate) fn split_rule(
             None => old_snapshot.subtitle,
         },
         account_id: old_snapshot.account_id,
+        transfer_account_id: old_snapshot.transfer_account_id,
         category_id: patch.category_id.unwrap_or(old_snapshot.category_id),
         amount_minor: patch.amount_minor.unwrap_or(old_snapshot.amount_minor),
         date: first_date.format_iso(),
@@ -1306,6 +1307,7 @@ mod pause_tests {
             name: "Rule".into(),
             subtitle: None,
             account_id: crate::accounts::checking_id(),
+            transfer_account_id: crate::accounts::savings_id(),
             category_id: "other".into(),
             amount_minor: 10_000,
             date: "2026-12-10".into(),

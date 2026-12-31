@@ -31,7 +31,7 @@ import {
   baseCashflowKind,
   entryKindToggleLabel,
   estimateSavingsAfterWithdrawal,
-  isSavingsKind,
+  isTransferKind,
   toEntryKind,
 } from "../savingsHelpers.ts";
 import {
@@ -245,7 +245,7 @@ export function EntryModal({
     recoveredDraft?.baseKind ?? baseCashflowKind(initialRawKind),
   );
   const [isSavings, setIsSavings] = useState<boolean>(
-    recoveredDraft?.isSavings ?? isSavingsKind(initialRawKind),
+    recoveredDraft?.isSavings ?? isTransferKind(initialRawKind),
   );
   const kind: EntryKind = toEntryKind(baseKind, isSavings);
   const [schedule, setSchedule] = useState<EntrySchedule>(
@@ -320,7 +320,7 @@ export function EntryModal({
       : null;
   const [categoryId, setCategoryId] = useState(
     recoveredCategoryId ??
-      (isSavingsKind(initialRawKind)
+      (isTransferKind(initialRawKind)
         ? "savings"
         : (editingOccurrence?.categoryId ??
             (initialDraft ? initialValidDraftCategory : initialValidTplCategory))),
@@ -427,7 +427,7 @@ export function EntryModal({
   const [typeLockedByUser, setTypeLockedByUser] = useState(
     isEditing ||
       Boolean(recoveredDraft) ||
-      (!initialDraft && !initialTemplate && isSavingsKind(defaultKind)),
+      (!initialDraft && !initialTemplate && isTransferKind(defaultKind)),
   );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -450,7 +450,7 @@ export function EntryModal({
         : resolveFallbackExpenseCategoryId(activeCategories, incomeCatId),
   );
   const lastNonSavingsCatRef = useRef<string>(
-    !isSavingsKind(initialRawKind) &&
+    !isTransferKind(initialRawKind) &&
       (editingOccurrence?.categoryId ??
         (initialDraft ? initialValidDraftCategory : initialValidTplCategory)) !== "savings"
       ? (editingOccurrence?.categoryId ??
@@ -687,8 +687,8 @@ export function EntryModal({
         ? typeToEntryKind(categoryType(picked), savingsDirection)
         : kind;
     setBaseKind(baseCashflowKind(nextKind));
-    setIsSavings(isSavingsKind(nextKind));
-    if (isSavingsKind(nextKind)) {
+    setIsSavings(isTransferKind(nextKind));
+    if (isTransferKind(nextKind)) {
       setCategoryId("savings");
       setReminderEnabled(false);
       setReminderPanelOpen(false);
@@ -702,7 +702,7 @@ export function EntryModal({
   const applyTemplate = (tplId: string) => {
     const tpl = templates.find((t) => t.id === tplId);
     if (!tpl) return;
-    const tplIsSavings = isSavingsKind(tpl.kind);
+    const tplIsSavings = isTransferKind(tpl.kind);
     setBaseKind(baseCashflowKind(tpl.kind));
     setIsSavings(tplIsSavings);
     setSchedule(tpl.schedule);
@@ -757,7 +757,7 @@ export function EntryModal({
       return;
     }
 
-    const itemIsSavings = isSavingsKind(item.kind);
+    const itemIsSavings = isTransferKind(item.kind);
     setBaseKind(baseCashflowKind(item.kind));
     setIsSavings(itemIsSavings);
     setSchedule(item.schedule);
@@ -1133,7 +1133,7 @@ export function EntryModal({
                         color: "var(--kg-sig-text)",
                       }}
                     >
-                      {kind === "savings_deposit" ? "To Savings" : "From Savings"}
+                      {kind === "transfer_out" ? "To Savings" : "From Savings"}
                     </span>
                   )}
                 </div>
@@ -1773,7 +1773,7 @@ export function EntryModal({
 
           {/* Non-blocking negative Savings Pool warning */}
           {(!isRecurring || scope !== "all_details") &&
-            kind === "savings_withdrawal" &&
+            kind === "transfer_in" &&
             (() => {
               const draftEval = readAmountField(amount, filledAmountMinor, wholeUnitsOnly);
               const draftMinor =
