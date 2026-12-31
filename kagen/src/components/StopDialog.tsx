@@ -27,8 +27,12 @@ export function StopDialog({ target, onStop, onClose }: Props) {
   const isTyping = useRef(false);
 
   const stop = async (until: string) => {
-    // A year typed with five digits is a slip.
-    if (until.length !== 10 || saving) return;
+    if (saving) return;
+    // Nothing typed yet, or a year of five digits.
+    if (until.length !== 10) {
+      setError("Enter a full date.");
+      return;
+    }
     setSaving(true);
     try {
       await onStop(until);
@@ -85,7 +89,7 @@ export function StopDialog({ target, onStop, onClose }: Props) {
               onChange={(event) => {
                 setDate(event.target.value);
                 setError(null);
-                if (!isTyping.current) void stop(event.target.value);
+                if (!isTyping.current && event.target.value) void stop(event.target.value);
               }}
               className="h-9 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
             />
