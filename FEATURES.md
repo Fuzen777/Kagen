@@ -1,5 +1,9 @@
 # Kagen Features
 
+## First Launch
+
+- **Setup Wizard**: The first time Kagen opens, five short steps set the currency and how amounts look, the day periods start, the starting balance and the categories. Any step can be skipped, or all of them with **Skip Setup**. The first page can bring back an existing budget instead, with **Connect Google Drive** or **Import Backup…**, and ends the setup when it finds one. A budget found on Google Drive always wins over what was chosen here, also when it is connected later. **Settings → Data & Backup → Run Setup Again…** goes through it again without ever deleting anything.
+
 ## Core Budgeting
 
 - **Budget Periods**: Periods span `N → next month (N − 1)` (e.g., Dec 5 – Jan 4), and the period bar shows an inclusive `X days left` countdown when viewing the current period. In **Settings**, apply a `Default Period Start Day` with three scope modes (**Current & Future**, **All Periods**, or **Next Period Onward**), including repairing already-stuck bounds. **Adjust Start…**, in the menu that opens from the period's dates, supports **Shift Full Period** (`N → next month N − 1`) and **One-Off Start Only** (keeps the existing end date for early/late starts).

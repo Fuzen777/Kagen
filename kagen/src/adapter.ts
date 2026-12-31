@@ -21,6 +21,7 @@ import type {
   SavingsAdjustment,
   SavingsSummaryView,
   SettingsPatch,
+  SetupChoices,
   SnoozeMode,
   SpikeInfo,
   StartDayScope,
@@ -84,6 +85,18 @@ export const kagenAdapter = {
 
   loadData(): Promise<KagenData> {
     return invoke<KagenData>("load_kagen_data");
+  },
+
+  hasBudget(): Promise<boolean> {
+    return invoke<boolean>("has_budget");
+  },
+
+  completeSetup(
+    choices: SetupChoices,
+    todayStr: string,
+    firstLaunch: boolean,
+  ): Promise<KagenData> {
+    return invoke<KagenData>("complete_setup", { choices, todayStr, firstLaunch });
   },
 
   saveData(data: KagenData): Promise<KagenData> {

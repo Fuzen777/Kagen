@@ -45,6 +45,7 @@ import {
   CloudUpload,
   Download,
   GripVertical,
+  ListChecks,
   Pencil,
   Plus,
   RefreshCw,
@@ -140,6 +141,7 @@ interface Props {
   onSyncNow: () => Promise<void>;
   onExportBackup: () => Promise<void>;
   onImportBackup: (json: string) => Promise<void>;
+  onRunSetup: () => Promise<void>;
   onResetAll: () => Promise<void>;
   updater?: AboutUpdaterProps;
   androidUpdate?: {
@@ -393,13 +395,14 @@ function SortableCategoryRow({
           </>
         ) : (
           <>
+            {/* A tap on the name renames it too, so narrow screens keep that room for the name. */}
             {!isEditing && (
               <button
                 type="button"
                 data-tooltip="Rename Category"
                 aria-label={`Rename Category ${cat.name}`}
                 onClick={() => onStartEdit(cat)}
-                className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+                className="kg-focus hidden sm:flex h-8 w-8 cursor-pointer items-center justify-center rounded text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
               >
                 <Pencil size={13} />
               </button>
@@ -463,6 +466,7 @@ export function SettingsView({
   onSyncNow,
   onExportBackup,
   onImportBackup,
+  onRunSetup,
   onResetAll,
   updater,
   androidUpdate,
@@ -1310,6 +1314,16 @@ export function SettingsView({
               e.target.value = "";
             }}
           />
+
+          <button
+            type="button"
+            onClick={() => void onRunSetup()}
+            data-tooltip="Goes through currency, period, balance and categories. Nothing is deleted."
+            className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 font-medium text-[var(--kg-text-1)] hover:border-[var(--kg-accent)]"
+          >
+            <ListChecks size={14} />
+            <span>Run Setup Again…</span>
+          </button>
 
           {confirmReset ? (
             <div className="flex items-center gap-1.5">

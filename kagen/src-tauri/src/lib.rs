@@ -137,6 +137,8 @@ pub fn run() {
         oauth::list_drive_appdata_readonly,
         oauth::clear_local_session,
         store::load_kagen_data,
+        store::has_budget,
+        store::complete_setup,
         store::save_kagen_data,
         store::compute_dashboard,
         store::compute_insights_view,

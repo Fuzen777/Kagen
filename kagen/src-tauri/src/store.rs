@@ -32,6 +32,7 @@ use kagen_core::reminders::{
     snooze_cancel_reminder as core_snooze_cancel_reminder,
 };
 use kagen_core::savings::{SavingsSummaryView, compute_savings};
+use kagen_core::setup::{SetupChoices, apply_setup, has_content, is_untouched};
 use kagen_core::storage::{parse_budget, serialize_budget};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -209,6 +210,8 @@ pub struct SyncResult {
     pub data: KagenData,
     pub synced_at_ms: u64,
     pub created_remote: bool,
+    /// Google Drive already had a budget with something in it.
+    pub found_budget: bool,
     pub local_revision: u64,
     pub changed_local: bool,
     pub has_pending_changes: bool,
@@ -463,6 +466,29 @@ async fn delete_drive_file(
 #[tauri::command]
 pub fn load_kagen_data(app: AppHandle, store: State<'_, StoreState>) -> Result<KagenData, String> {
     let (data, _) = store.read_snapshot(&app)?;
+    Ok(data)
+}
+
+/// Whether this device has a budget yet. The first launch is the only time it hasn't.
+#[tauri::command]
+pub fn has_budget(app: AppHandle) -> Result<bool, String> {
+    Ok(find_budget(&data_dir(&app)?).is_some())
+}
+
+/// Saves what the setup wizard was told. Always writes the budget, even when every step was skipped, so the wizard
+/// doesn't open again.
+#[tauri::command]
+pub fn complete_setup(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    choices: SetupChoices,
+    today_str: String,
+    first_launch: bool,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, _| {
+        apply_setup(data, choices, &today_str, now_ms(), first_launch)?;
+        Ok((true, ()))
+    })?;
     Ok(data)
 }
 
@@ -1192,6 +1218,7 @@ pub async fn sync_drive_data(
         }
     }
 
+    let found_budget = remote_folded.as_ref().is_some_and(has_content);
     if starts_from_old_file {
         // Merged like any other, but never written to and never cleaned up.
         primary_id = None;
@@ -1213,6 +1240,7 @@ pub async fn sync_drive_data(
                 .max(max_data_timestamp(&local))
                 .max(remote_folded.as_ref().map(max_data_timestamp).unwrap_or(0));
             let merged = match &remote_folded {
+                Some(remote) if has_content(remote) && is_untouched(&local) => remote.clone(),
                 Some(remote) => merge_data(&local, remote, merge_ts),
                 None => local.clone(),
             };
@@ -1268,6 +1296,7 @@ pub async fn sync_drive_data(
         data: final_data,
         synced_at_ms,
         created_remote,
+        found_budget,
         local_revision: final_rev,
         changed_local: any_local_change,
         has_pending_changes,

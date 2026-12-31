@@ -8,6 +8,7 @@ pub mod periods;
 pub mod projections;
 pub mod reminders;
 pub mod savings;
+pub mod setup;
 pub mod storage;
 
 pub use oauth::{

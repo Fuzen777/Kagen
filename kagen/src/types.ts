@@ -448,10 +448,28 @@ export interface SyncMetaStatus {
   hasPendingChanges: boolean;
 }
 
+export interface SetupCategory {
+  id: string;
+  name: string;
+  icon: string;
+}
+
+/** What the setup wizard saves. A skipped step leaves its part out. */
+export interface SetupChoices {
+  currency?: string;
+  currencyFormat?: CurrencyFormat;
+  numberFormat?: NumberFormat;
+  startDay?: number;
+  startingBalanceMinor?: number;
+  categories?: SetupCategory[];
+}
+
 export interface SyncResult {
   data: KagenData;
   syncedAtMs: number;
   createdRemote: boolean;
+  /** Google Drive already had a budget with something in it. */
+  foundBudget: boolean;
   localRevision: number;
   changedLocal: boolean;
   hasPendingChanges: boolean;

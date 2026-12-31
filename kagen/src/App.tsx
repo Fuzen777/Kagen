@@ -66,6 +66,7 @@ import type {
   RecurringRuleView,
   ReminderOsStatus,
   SavingsAdjustment,
+  SetupChoices,
   SavingsSummaryView,
   SettingsPatch,
   SnoozeMode,
@@ -125,6 +126,7 @@ import {
 import { countCategoryReferences } from "./categoryHelpers.ts";
 import { templateDisplayLabel } from "./templateHelpers.ts";
 import { SettingsView } from "./components/SettingsView.tsx";
+import { SetupWizard } from "./components/SetupWizard.tsx";
 import { TemplatesView } from "./components/TemplatesView.tsx";
 import { TemplateEditorModal } from "./components/TemplateEditorModal.tsx";
 import { ViewTabs } from "./components/ViewTabs.tsx";
@@ -213,6 +215,8 @@ function KagenAppInner() {
   }));
   const [androidOfferOpen, setAndroidOfferOpen] = useState(false);
   const [data, setData] = useState<KagenData | null>(null);
+  /** The setup wizard: on a first launch, or opened again from Settings. */
+  const [setup, setSetup] = useState<{ firstLaunch: boolean; balanceMinor: number } | null>(null);
   const [view, setView] = useState<ViewId>("overview");
   const [entriesMode, setEntriesMode] = useState<EntriesMode>("this_period");
   const [entriesInitialCategory, setEntriesInitialCategory] = useState<string>("all");
@@ -340,6 +344,7 @@ function KagenAppInner() {
   const tplModalModeRef = useRef<"create" | "edit">(tplModalMode);
   const tplModalDraftRef = useRef<Partial<Template> | null>(tplModalDraft);
   const modalOpenRef = useRef(modalOpen || adjModalOpen || tplModalOpen);
+  const firstLaunchRef = useRef(false);
   const recoveryTimerRef = useRef<number | null>(null);
   const restoredModalRef = useRef(false);
   const localMutationSeqRef = useRef(0);
@@ -373,8 +378,9 @@ function KagenAppInner() {
   }, [tplModalDraft]);
 
   useEffect(() => {
-    modalOpenRef.current = modalOpen || adjModalOpen || tplModalOpen;
-  }, [modalOpen, adjModalOpen, tplModalOpen]);
+    modalOpenRef.current = modalOpen || adjModalOpen || tplModalOpen || setup !== null;
+    firstLaunchRef.current = setup?.firstLaunch ?? false;
+  }, [modalOpen, adjModalOpen, tplModalOpen, setup]);
 
   useEffect(() => {
     if (!data || view !== "entries" || entriesMode !== "all_history") return;
@@ -600,7 +606,15 @@ function KagenAppInner() {
           // A newer local edit landed while sync was in flight; never clobber React state.
           syncQueuedRef.current = true;
         }
-        if (!silent) {
+        if (firstLaunchRef.current && res.foundBudget) {
+          setSetup(null);
+          notify({
+            tone: "success",
+            title: "Budget Found on Google Drive",
+            message: `It has ${res.data.entries.length} ${res.data.entries.length === 1 ? "entry" : "entries"}.`,
+            opens: { kind: "view", view: "overview" },
+          });
+        } else if (!silent) {
           notify({
             tone: "success",
             title: "Synced With Google Drive",
@@ -655,9 +669,14 @@ function KagenAppInner() {
       kagenAdapter.loadData(),
       kagenAdapter.getSyncMeta().catch(() => null),
       kagenAdapter.getDataLocationInfo().catch(() => null),
+      kagenAdapter.hasBudget().catch(() => true),
     ])
-      .then(async ([info, local, meta, locInfo]) => {
+      .then(async ([info, local, meta, locInfo, hasBudget]) => {
         if (!active) return;
+        if (!hasBudget) {
+          firstLaunchRef.current = true;
+          setSetup({ firstLaunch: true, balanceMinor: 0 });
+        }
         setRuntime(info);
         if (locInfo) setDataLocationInfo(locInfo);
         if (meta) {
@@ -1437,6 +1456,42 @@ function KagenAppInner() {
     );
   };
 
+  const handleImportBackup = async (json: string) => {
+    try {
+      const next = await kagenAdapter.importBackupJson(json);
+      await commitData(next, todayIso());
+      setSetup(null);
+      notify({
+        tone: "success",
+        title: "Backup Imported",
+        message: `Your budget now has ${next.entries.length} entries.`,
+        opens: { kind: "view", view: "overview" },
+      });
+    } catch (err) {
+      notify({
+        tone: "error",
+        title: "Import Failed",
+        message: String(err),
+        ttlMs: null,
+        opens: { kind: "settings", section: "sec-set-backup" },
+      });
+    }
+  };
+
+  const openSetupAgain = async () => {
+    if (!data) return;
+    const dash = await refreshProjections(data, todayIso());
+    setSetup({ firstLaunch: false, balanceMinor: dash?.summary.startingBalanceMinor ?? 0 });
+  };
+
+  const finishSetup = async (choices: SetupChoices) => {
+    const firstLaunch = setup?.firstLaunch ?? false;
+    const next = await kagenAdapter.completeSetup(choices, todayIso(), firstLaunch);
+    await commitData(next, todayIso());
+    setView("overview");
+    setSetup(null);
+  };
+
   const handleExportBackup = async () => {
     try {
       const json = await kagenAdapter.exportBackupJson();
@@ -2160,26 +2215,8 @@ function KagenAppInner() {
         }}
         onSyncNow={triggerSyncClick}
         onExportBackup={handleExportBackup}
-        onImportBackup={async (json) => {
-          try {
-            const next = await kagenAdapter.importBackupJson(json);
-            await commitData(next, todayIso());
-            notify({
-              tone: "success",
-              title: "Backup Imported",
-              message: `Your budget now has ${next.entries.length} entries.`,
-              opens: { kind: "view", view: "overview" },
-            });
-          } catch (err) {
-            notify({
-              tone: "error",
-              title: "Import Failed",
-              message: String(err),
-              ttlMs: null,
-              opens: { kind: "settings", section: "sec-set-backup" },
-            });
-          }
-        }}
+        onImportBackup={handleImportBackup}
+        onRunSetup={openSetupAgain}
         onResetAll={async () => {
           const next = await kagenAdapter.resetAllData();
           await commitData(next, todayIso());
@@ -2438,6 +2475,46 @@ function KagenAppInner() {
     view === "savings"
       ? resolveDefaultSavingsEntryKind(data?.settings.defaultSavingsDirection)
       : "expense";
+
+  if (setup && data) {
+    return (
+      <div className="kg-window kg-backdrop-scope flex h-full w-full flex-col overflow-hidden text-[var(--kg-text-1)]">
+        {isDesktop ? (
+          <TitleBar
+            height={44}
+            className="border-b border-[var(--kg-border-soft)] bg-[var(--kg-title-bar)]"
+            left={
+              <div className="flex items-baseline gap-2 pl-4 whitespace-nowrap">
+                <span className="text-[15px] font-semibold tracking-tight">Kagen</span>
+                {devPill}
+                <span className="text-xs text-[var(--kg-text-3)]" lang="ja">
+                  加減
+                </span>
+              </div>
+            }
+            right={<ThemeButton theme={themePref} onChange={setThemePref} />}
+          />
+        ) : (
+          <div className="kg-safe-top shrink-0" />
+        )}
+        <SetupWizard
+          data={data}
+          appIcon={identity.icon}
+          firstLaunch={setup.firstLaunch}
+          currentBalanceMinor={setup.balanceMinor}
+          drive={{
+            connected: Boolean(runtime?.signed_in),
+            busy: connectingDrive || syncing,
+            failed: lastSyncError !== null,
+          }}
+          onConnectDrive={() => void triggerSyncClick()}
+          onImport={handleImportBackup}
+          onFinish={finishSetup}
+          onCancel={() => setSetup(null)}
+        />
+      </div>
+    );
+  }
 
   return (
     <div

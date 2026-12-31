@@ -28,6 +28,7 @@
 - **Entries header**: Three rows before the list on desktop. First the period bar, the mode switcher and **Add Entry**, then the totals strip, then search, **Filters** and **Sort**. On a phone the first row wraps.
   - **Filters** unfolds a panel in place with every filter, and counts the active ones. While it is closed, each active filter is a removable signature-tinted chip. It is closed each time Entries opens.
   - The same bar serves **This Period**, **All History** and **Recurring Rules** (`EntryFilterBar`), each with its own filters.
+- **Setup wizard**: Fills the window under a title bar with only the name, the theme button and the window buttons. The kit's wizard steps (onboarding pace) sit over one centered question per page. A bar docked at the bottom has **Skip** on the left, then **Back** and the primary button on the right. Categories are chips with a gold check, and the count is above them.
 - **Period bar**: The dates open a menu with **Go to Current Period** and **Adjust Start…**. Away from the current period, one more button goes straight back to it.
 
 ## Color Tokens
