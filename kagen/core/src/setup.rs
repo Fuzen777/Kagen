@@ -245,8 +245,10 @@ mod tests {
         let mut data = KagenData::empty();
         apply_setup(&mut data, SetupChoices::default(), TODAY, NOW, true).unwrap();
         assert_eq!(data, KagenData::empty());
-        let mut bad = SetupChoices::default();
-        bad.start_day = Some(31);
+        let bad = SetupChoices {
+            start_day: Some(31),
+            ..SetupChoices::default()
+        };
         assert!(apply_setup(&mut data, bad, TODAY, NOW, true).is_err());
     }
 
