@@ -1,15 +1,15 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   ArrowUpDown,
   Bell,
   ChevronDown,
   ChevronRight,
-  Layers,
+  ChevronsDownUp,
+  ChevronsUpDown,
   List,
   PauseCircle,
   Plus,
-  Search,
   SlidersHorizontal,
   TrendingUp,
 } from "lucide-react";
@@ -40,13 +40,22 @@ import {
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 import { isCheckingInflow, isSavingsKind } from "../savingsHelpers.ts";
 import { useTouchContextMenu } from "../touchContextMenu.ts";
+import {
+  SCHEDULE_FILTER_OPTIONS,
+  TYPE_FILTER_OPTIONS,
+  categoryFilterOptions,
+} from "../filterBarHelpers.ts";
 import { BalanceCurve } from "./BalanceCurve.tsx";
 import { EntriesHistoryPanel } from "./EntriesHistoryPanel.tsx";
+import { EntryFilterBar } from "./EntryFilterBar.tsx";
 import { RecurringRulesPanel } from "./RecurringRulesPanel.tsx";
 import { StartingBalanceEditor } from "./StartingBalanceEditor.tsx";
 
 interface Props {
   summary: PeriodSummary;
+  /** Which period is shown. Only This Period has one. */
+  periodBar: ReactNode;
+  periodStartEditor: ReactNode;
   mode: EntriesMode;
   onChangeMode: (next: EntriesMode) => void;
   recurringRules: RecurringRuleView[];
@@ -77,6 +86,8 @@ interface Props {
 
 export function EntriesView({
   summary,
+  periodBar,
+  periodStartEditor,
   mode,
   onChangeMode,
   recurringRules,
@@ -133,10 +144,6 @@ export function EntriesView({
       return next;
     });
   };
-
-  const hasCombinedFilter = typeFilter !== "all" && scheduleFilter !== "all";
-  const hasAnyFilter =
-    typeFilter !== "all" || scheduleFilter !== "all" || categoryFilter !== "all";
 
   const showAdjustmentRow =
     summary.startingBalanceOverridden &&
@@ -397,6 +404,53 @@ export function EntriesView({
 
   return (
     <div className="space-y-3">
+      {/* Period, Entries Mode Switcher and Add Entry */}
+      <div className="flex flex-wrap items-center gap-2">
+        {mode === "this_period" && periodBar}
+        <div
+          role="group"
+          aria-label="Entries View Mode"
+          className="inline-flex gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] p-0.5 text-xs"
+        >
+          {(
+            [
+              { id: "this_period", label: "This Period" },
+              { id: "all_history", label: "All History" },
+              { id: "recurring_rules", label: "Recurring Rules", count: activeRuleCount },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              aria-pressed={mode === tab.id}
+              onClick={() => onChangeMode(tab.id)}
+              className={`kg-focus inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3 font-medium ${
+                mode === tab.id
+                  ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
+                  : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+              }`}
+            >
+              <span>{tab.label}</span>
+              {"count" in tab && tab.count > 0 && (
+                <span className="rounded bg-[var(--kg-page)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-3)]">
+                  {tab.count}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenAdd}
+          className="kg-focus ml-auto hidden h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--kg-sig-fill)] px-3 text-xs font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] md:inline-flex"
+        >
+          <Plus size={14} />
+          <span>Add Entry</span>
+        </button>
+      </div>
+      {mode === "this_period" && periodStartEditor}
+
       {/* Overdue Paused One-Time Entries Queue */}
       {overduePaused.length > 0 && (
         <section
@@ -530,53 +584,6 @@ export function EntriesView({
         </section>
       )}
 
-      {/* Shared Entries Mode Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div
-          role="group"
-          aria-label="Entries View Mode"
-          className="inline-flex gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] p-0.5 text-xs"
-        >
-          {(
-            [
-              { id: "this_period", label: "This Period" },
-              { id: "all_history", label: "All History" },
-              { id: "recurring_rules", label: "Recurring Rules", count: activeRuleCount },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              aria-pressed={mode === tab.id}
-              onClick={() => onChangeMode(tab.id)}
-              className={`kg-focus inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3 font-medium ${
-                mode === tab.id
-                  ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
-                  : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-              }`}
-            >
-              <span>{tab.label}</span>
-              {"count" in tab && tab.count > 0 && (
-                <span className="rounded bg-[var(--kg-page)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-3)]">
-                  {tab.count}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-
-        {mode !== "this_period" && (
-          <button
-            type="button"
-            onClick={onOpenAdd}
-            className="kg-focus hidden h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--kg-sig-fill)] px-3 text-xs font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] md:inline-flex"
-          >
-            <Plus size={14} />
-            <span>Add Entry</span>
-          </button>
-        )}
-      </div>
-
       {mode === "all_history" ? (
         <EntriesHistoryPanel
           history={entriesHistory}
@@ -607,8 +614,8 @@ export function EntriesView({
         id="sec-en-summary"
         className="scroll-mt-4 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] px-3.5 py-2.5"
       >
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs tabular-nums">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs tabular-nums">
+          <div className="contents">
             <div>
               <span className="text-[var(--kg-text-3)]">Start </span>
               <span
@@ -687,14 +694,15 @@ export function EntriesView({
               aria-expanded={showCurve}
               onClick={handleToggleCurve}
               data-tooltip={showCurve ? "Hide Balance Curve" : "Show Balance Curve"}
-              className={`kg-focus inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] font-medium ${
+              aria-label={showCurve ? "Hide Balance Curve" : "Show Balance Curve"}
+              className={`kg-focus ml-auto inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] font-medium ${
                 showCurve
                   ? "border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
                   : "border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
               }`}
             >
               <TrendingUp size={12} />
-              <span>Curve</span>
+              <span className="hidden sm:inline">Curve</span>
               <ChevronDown
                 size={12}
                 className={`transition-transform duration-150 ${showCurve ? "rotate-180" : ""}`}
@@ -719,159 +727,78 @@ export function EntriesView({
         )}
       </section>
 
-      {/* Search & Controls */}
-      <div id="sec-en-search" className="flex scroll-mt-4 flex-wrap items-center gap-2">
-        <div className="relative min-w-[180px] flex-1">
-          <Search
-            size={14}
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--kg-text-3)]"
-          />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search Entries…"
-            className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] pr-3 pl-9 text-xs text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
-          />
-        </div>
-
-        <select
-          value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-          aria-label="Filter by Category"
-          className="h-9 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-xs text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
-        >
-          <option value="all">All Categories</option>
-          {categories
-            .filter((c) => !c.archived)
-            .map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-        </select>
-
-        <button
-          type="button"
-          aria-pressed={groupByCategory}
-          onClick={() => onToggleGroup(!groupByCategory)}
-          className={`kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium ${
-            groupByCategory
-              ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
-              : "border border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
-          }`}
-        >
-          <Layers size={14} />
-          <span>Group</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={cycleSort}
-          data-tooltip="Cycle Sort (Date / Amount / Name)"
-          className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-xs font-medium text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
-        >
-          <ArrowUpDown size={14} />
-          <span>Sort: {sortMode[0].toUpperCase() + sortMode.slice(1)}</span>
-        </button>
-      </div>
-
-      {/* Orthogonal Type + Schedule Filter Groups */}
-      <div className="space-y-1.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="min-w-[54px] text-[10px] font-semibold tracking-wider text-[var(--kg-text-3)] uppercase">
-              Type
-            </span>
-            {(
-              [
-                { id: "all", label: "All" },
-                { id: "expense", label: "Expenses" },
-                { id: "income", label: "Income" },
-                { id: "savings", label: "Savings" },
-              ] as const
-            ).map((chip) => (
-              <button
-                key={chip.id}
-                type="button"
-                aria-pressed={typeFilter === chip.id}
-                onClick={() => setTypeFilter(chip.id)}
-                className={`kg-focus h-8 cursor-pointer rounded-md px-2.5 text-xs font-medium ${
-                  typeFilter === chip.id
-                    ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
-                    : "border border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
-                }`}
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2">
+      <EntryFilterBar
+        id="sec-en-search"
+        search={search}
+        onSearch={setSearch}
+        searchPlaceholder="Search Entries…"
+        count={filtered.length}
+        countLabel={`${filtered.length} ${filtered.length === 1 ? "entry" : "entries"}`}
+        groups={[
+          {
+            id: "type",
+            label: "Type",
+            control: "segments",
+            options: TYPE_FILTER_OPTIONS,
+            value: typeFilter,
+            onChange: (next) => setTypeFilter(next as EntryTypeFilter),
+          },
+          {
+            id: "schedule",
+            label: "Schedule",
+            control: "segments",
+            options: SCHEDULE_FILTER_OPTIONS,
+            value: scheduleFilter,
+            onChange: (next) => setScheduleFilter(next as EntryScheduleFilter),
+          },
+          {
+            id: "category",
+            label: "Category",
+            control: "select",
+            options: categoryFilterOptions(categories, categoryFilter),
+            value: categoryFilter,
+            onChange: setCategoryFilter,
+          },
+        ]}
+        panelExtra={
+          <label className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 text-[var(--kg-text-2)]">
+            <input
+              type="checkbox"
+              className="accent-[var(--kg-sig-fill)]"
+              checked={groupByCategory}
+              onChange={(e) => onToggleGroup(e.target.checked)}
+            />
+            <span>Group by Category</span>
+          </label>
+        }
+        actions={
+          <>
             {groupByCategory && visibleGroupIds.length > 0 && (
               <button
                 type="button"
                 onClick={handleToggleAllGroups}
-                className="kg-focus h-8 cursor-pointer rounded-md border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-xs font-medium text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
+                data-tooltip={allCollapsed ? "Expand All" : "Collapse All"}
+                aria-label={allCollapsed ? "Expand All" : "Collapse All"}
+                className="kg-focus flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
               >
-                {allCollapsed ? "Expand All" : "Collapse All"}
+                {allCollapsed ? <ChevronsUpDown size={14} /> : <ChevronsDownUp size={14} />}
               </button>
             )}
-            <span className="text-xs tabular-nums text-[var(--kg-text-3)]">
-              {filtered.length} {filtered.length === 1 ? "entry" : "entries"}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="min-w-[54px] text-[10px] font-semibold tracking-wider text-[var(--kg-text-3)] uppercase">
-            Schedule
-          </span>
-          {(
-            [
-              { id: "all", label: "All" },
-              { id: "one_time", label: "One-Time" },
-              { id: "recurring", label: "Recurring" },
-              { id: "instalment", label: "Instalments" },
-            ] as const
-          ).map((chip) => (
-            <button
-              key={chip.id}
-              type="button"
-              aria-pressed={scheduleFilter === chip.id}
-              onClick={() => setScheduleFilter(chip.id)}
-              className={`kg-focus h-8 cursor-pointer rounded-md px-2.5 text-xs font-medium ${
-                scheduleFilter === chip.id
-                  ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
-                  : "border border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
-              }`}
-            >
-              {chip.label}
-            </button>
-          ))}
-          {hasCombinedFilter && (
-            <span
-              className="ml-1 text-[11px] font-medium"
-              style={{ color: "var(--kg-sig-text)" }}
-            >
-              Combined Filter Active
-            </span>
-          )}
-          {hasAnyFilter && (
             <button
               type="button"
-              onClick={() => {
-                setTypeFilter("all");
-                setScheduleFilter("all");
-                setCategoryFilter("all");
-              }}
-              className="kg-focus h-7 cursor-pointer rounded-md px-2 text-[11px] font-medium text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+              onClick={cycleSort}
+              data-tooltip="Cycle Sort (Date / Amount / Name)"
+              className="kg-focus inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-xs font-medium text-[var(--kg-text-2)] hover:border-[var(--kg-accent)] hover:text-[var(--kg-text-1)]"
             >
-              Clear Filters
+              <ArrowUpDown size={14} />
+              <span>
+                <span className="hidden sm:inline">Sort: </span>
+                {sortMode[0].toUpperCase() + sortMode.slice(1)}
+              </span>
             </button>
-          )}
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Balance Adjustment Event (Excluded from Entry Counts & Totals) */}
       {showAdjustmentRow && (

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useTouchContextMenu } from "../touchContextMenu.ts";
-import { Bell, ChevronRight, History, Search } from "lucide-react";
+import { Bell, ChevronRight, History } from "lucide-react";
 import { filterHistoryPeriods } from "../entriesModeHelpers.ts";
 import type {
   EntryScheduleFilter,
@@ -11,6 +11,12 @@ import { exactMoneyTooltip, fmtMoney } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { isCheckingInflow, isSavingsKind } from "../savingsHelpers.ts";
 import type { Category, EntriesHistoryView, OccurrenceView } from "../types.ts";
+import {
+  SCHEDULE_FILTER_OPTIONS,
+  TYPE_FILTER_OPTIONS,
+  categoryFilterOptions,
+} from "../filterBarHelpers.ts";
+import { EntryFilterBar } from "./EntryFilterBar.tsx";
 
 interface Props {
   history: EntriesHistoryView | null;
@@ -75,129 +81,49 @@ export function EntriesHistoryPanel({
 
   return (
     <div id="sec-en-history" className="scroll-mt-4 space-y-3">
-      {/* Search & Controls */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[180px] flex-1">
-          <Search
-            size={14}
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[var(--kg-text-3)]"
-          />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search Across All Periods…"
-            className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] pr-3 pl-9 text-xs text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
-          />
-        </div>
-
-        <select
-          value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-          aria-label="Filter History by Category"
-          className="h-9 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-xs text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
-        >
-          <option value="all">All Categories</option>
-          {categories
-            .filter((c) => !c.archived)
-            .map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-        </select>
-
-        <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-xs text-[var(--kg-text-2)]">
-          <input
-            type="checkbox"
-            checked={includeFuture}
-            onChange={(e) => onToggleIncludeFuture(e.target.checked)}
-          />
-          <span>Include Future</span>
-        </label>
-      </div>
-
-      {/* Orthogonal Type + Schedule Filter Groups */}
-      <div className="space-y-1.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="min-w-[54px] text-[10px] font-semibold tracking-wider text-[var(--kg-text-3)] uppercase">
-              Type
-            </span>
-            {(
-              [
-                { id: "all", label: "All" },
-                { id: "expense", label: "Expenses" },
-                { id: "income", label: "Income" },
-                { id: "savings", label: "Savings" },
-              ] as const
-            ).map((chip) => (
-              <button
-                key={chip.id}
-                type="button"
-                aria-pressed={typeFilter === chip.id}
-                onClick={() => setTypeFilter(chip.id)}
-                className={`kg-focus h-8 cursor-pointer rounded-md px-2.5 text-xs font-medium ${
-                  typeFilter === chip.id
-                    ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
-                    : "border border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
-                }`}
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
-
-          <span className="text-xs tabular-nums text-[var(--kg-text-3)]">
-            {filtered.totalMatches}{" "}
-            {filtered.totalMatches === 1 ? "entry" : "entries"} ·{" "}
-            {filtered.periods.length}{" "}
-            {filtered.periods.length === 1 ? "period" : "periods"}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="min-w-[54px] text-[10px] font-semibold tracking-wider text-[var(--kg-text-3)] uppercase">
-            Schedule
-          </span>
-          {(
-            [
-              { id: "all", label: "All" },
-              { id: "one_time", label: "One-Time" },
-              { id: "recurring", label: "Recurring" },
-              { id: "instalment", label: "Instalments" },
-            ] as const
-          ).map((chip) => (
-            <button
-              key={chip.id}
-              type="button"
-              aria-pressed={scheduleFilter === chip.id}
-              onClick={() => setScheduleFilter(chip.id)}
-              className={`kg-focus h-8 cursor-pointer rounded-md px-2.5 text-xs font-medium ${
-                scheduleFilter === chip.id
-                  ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
-                  : "border border-[var(--kg-border)] bg-[var(--kg-control)] text-[var(--kg-text-2)] hover:text-[var(--kg-text-1)]"
-              }`}
-            >
-              {chip.label}
-            </button>
-          ))}
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={() => {
-                setTypeFilter("all");
-                setScheduleFilter("all");
-                setCategoryFilter("all");
-                setSearch("");
-              }}
-              className="kg-focus h-7 cursor-pointer rounded-md px-2 text-[11px] font-medium text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-            >
-              Clear Filters
-            </button>
-          )}
-        </div>
-      </div>
+      <EntryFilterBar
+        search={search}
+        onSearch={setSearch}
+        searchPlaceholder="Search Across All Periods…"
+        count={filtered.totalMatches}
+        countLabel={`${filtered.totalMatches} in ${filtered.periods.length} ${
+          filtered.periods.length === 1 ? "period" : "periods"
+        }`}
+        groups={[
+          {
+            id: "type",
+            label: "Type",
+            control: "segments",
+            options: TYPE_FILTER_OPTIONS,
+            value: typeFilter,
+            onChange: (next) => setTypeFilter(next as EntryTypeFilter),
+          },
+          {
+            id: "schedule",
+            label: "Schedule",
+            control: "segments",
+            options: SCHEDULE_FILTER_OPTIONS,
+            value: scheduleFilter,
+            onChange: (next) => setScheduleFilter(next as EntryScheduleFilter),
+          },
+          {
+            id: "category",
+            label: "Category",
+            control: "select",
+            options: categoryFilterOptions(categories, categoryFilter),
+            value: categoryFilter,
+            onChange: setCategoryFilter,
+          },
+        ]}
+        toggles={[
+          {
+            id: "future",
+            label: "Include Future",
+            checked: includeFuture,
+            onChange: onToggleIncludeFuture,
+          },
+        ]}
+      />
 
       {/* Results */}
       {loading && !history ? (

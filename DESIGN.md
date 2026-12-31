@@ -25,6 +25,11 @@
     - **Narrow window**: The top row is the title bar, with the update button, Sync, `Templates`, `Settings`, the bell, the theme button and the window buttons. At `360 px` it is full, so the name shortens or hides first and no button ever does.
   - **Android landscape** (`>= 768 px` wide, short height): The system navigation bar auto-hides (swipe to reveal), the sidebar defaults collapsed, sits on the left or right as chosen in Settings, and widens by the camera cutout inset on its side, only its section list scrolls (header, **Add Entry**, and footer stay pinned), and top tabs remain available.
 
+- **Entries header**: Three rows before the list on desktop. First the period bar, the mode switcher and **Add Entry**, then the totals strip, then search, **Filters** and **Sort**. On a phone the first row wraps.
+  - **Filters** unfolds a panel in place with every filter, and counts the active ones. While it is closed, each active filter is a removable signature-tinted chip. It is closed each time Entries opens.
+  - The same bar serves **This Period**, **All History** and **Recurring Rules** (`EntryFilterBar`), each with its own filters.
+- **Period bar**: The dates open a menu with **Go to Current Period** and **Adjust Start…**. Away from the current period, one more button goes straight back to it.
+
 ## Color Tokens
 
 All UI components consume CSS custom properties from `kagen/src/index.css` — never raw hex values.

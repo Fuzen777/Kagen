@@ -1617,6 +1617,104 @@ function KagenAppInner() {
     });
   }, []);
 
+  const periodBar = dashboard && (
+    <PeriodBar
+      label={dashboard.summary.label}
+      status={dashboard.summary.status}
+      daysLeft={
+        dashboard.summary.status === "current"
+          ? computeInclusiveDaysLeft(todayIso(), dashboard.summary.end)
+          : null
+      }
+      onPrev={() => {
+        if (data) void refreshProjections(data, dashboard.prevPeriodId);
+      }}
+      onNext={() => {
+        if (data) void refreshProjections(data, dashboard.nextPeriodId);
+      }}
+      onJumpToday={() => {
+        if (data) void refreshProjections(data, todayIso());
+      }}
+      onNudgeStart={() => {
+        setNudgeDraft(dashboard.summary.start);
+        setNudgeOpen((v) => !v);
+      }}
+    />
+  );
+
+  const periodStartEditor = nudgeOpen && dashboard && (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 py-2.5 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[var(--kg-text-2)]">New Start Date:</span>
+        <input
+          type="date"
+          value={nudgeDraft}
+          onChange={(e) => setNudgeDraft(e.target.value)}
+          className="h-8 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 tabular-nums text-[var(--kg-text-1)] outline-none"
+        />
+        <div
+          role="group"
+          aria-label="Adjust Start Mode"
+          className="inline-flex gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-0.5"
+        >
+          {(
+            [
+              { id: "shift_full_period", label: "Shift Full Period" },
+              { id: "one_off_start_only", label: "One-Off Start Only" },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              aria-pressed={nudgeMode === opt.id}
+              onClick={() => setNudgeMode(opt.id)}
+              className={`kg-focus h-7 cursor-pointer rounded-md px-2 text-[11px] font-medium ${
+                nudgeMode === opt.id
+                  ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
+                  : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={async () => {
+            try {
+              const next = await kagenAdapter.applyNudgePeriodStart(
+                dashboard.summary.periodId,
+                nudgeDraft,
+                nudgeMode,
+              );
+              setNudgeOpen(false);
+              await commitData(next, nudgeDraft);
+              notify({ tone: "success", title: "Period Start Adjusted" });
+            } catch (err) {
+              notify({
+                tone: "error",
+                title: "Could Not Adjust Start",
+                message: String(err),
+              });
+            }
+          }}
+          className="kg-focus h-8 cursor-pointer rounded-md bg-[var(--kg-sig-fill)] px-3 font-medium text-white"
+        >
+          Apply
+        </button>
+        <button
+          type="button"
+          onClick={() => setNudgeOpen(false)}
+          className="kg-focus h-8 cursor-pointer rounded-md px-2 text-[var(--kg-text-3)] hover:text-[var(--kg-text-1)]"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+
   const mainContent =
     !data || !runtime || !dashboard ? (
       <div className="flex h-full items-center justify-center p-6 text-xs text-[var(--kg-text-3)]">
@@ -1670,6 +1768,8 @@ function KagenAppInner() {
       <EntriesView
         key={`entries-${entriesInitialCategory}`}
         summary={dashboard.summary}
+        periodBar={periodBar}
+        periodStartEditor={periodStartEditor}
         mode={entriesMode}
         onChangeMode={setEntriesMode}
         recurringRules={recurringRules}
@@ -2456,120 +2556,8 @@ function KagenAppInner() {
           className="kg-scroll kg-safe-side min-w-0 flex-1 overflow-y-auto bg-[var(--kg-content)] p-3 pb-8 sm:p-5 sm:pb-8 md:pb-5"
         >
           <div className="mx-auto max-w-[960px] space-y-4">
-            {dashboard &&
-              (view === "overview" ||
-                (view === "entries" && entriesMode === "this_period")) && (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <PeriodBar
-                  label={dashboard.summary.label}
-                  status={dashboard.summary.status}
-                  daysLeft={
-                    dashboard.summary.status === "current"
-                      ? computeInclusiveDaysLeft(todayIso(), dashboard.summary.end)
-                      : null
-                  }
-                  onPrev={() => {
-                    if (data) void refreshProjections(data, dashboard.prevPeriodId);
-                  }}
-                  onNext={() => {
-                    if (data) void refreshProjections(data, dashboard.nextPeriodId);
-                  }}
-                  onJumpToday={() => {
-                    if (data) void refreshProjections(data, todayIso());
-                  }}
-                  onNudgeStart={() => {
-                    setNudgeDraft(dashboard.summary.start);
-                    setNudgeOpen((v) => !v);
-                  }}
-                />
-                {view === "entries" && (
-                  <button
-                    type="button"
-                    onClick={openAdd}
-                    className="kg-focus hidden h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--kg-sig-fill)] px-3 text-xs font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] md:inline-flex"
-                  >
-                    <Plus size={14} />
-                    <span>Add Entry</span>
-                  </button>
-                )}
-              </div>
-            )}
-
-            {nudgeOpen &&
-              dashboard &&
-              (view === "overview" ||
-                (view === "entries" && entriesMode === "this_period")) && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] px-3 py-2.5 text-xs">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[var(--kg-text-2)]">New Start Date:</span>
-                  <input
-                    type="date"
-                    value={nudgeDraft}
-                    onChange={(e) => setNudgeDraft(e.target.value)}
-                    className="h-8 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 tabular-nums text-[var(--kg-text-1)] outline-none"
-                  />
-                  <div
-                    role="group"
-                    aria-label="Adjust Start Mode"
-                    className="inline-flex gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-0.5"
-                  >
-                    {(
-                      [
-                        { id: "shift_full_period", label: "Shift Full Period" },
-                        { id: "one_off_start_only", label: "One-Off Start Only" },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        aria-pressed={nudgeMode === opt.id}
-                        onClick={() => setNudgeMode(opt.id)}
-                        className={`kg-focus h-7 cursor-pointer rounded-md px-2 text-[11px] font-medium ${
-                          nudgeMode === opt.id
-                            ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
-                            : "text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        const next = await kagenAdapter.applyNudgePeriodStart(
-                          dashboard.summary.periodId,
-                          nudgeDraft,
-                          nudgeMode,
-                        );
-                        setNudgeOpen(false);
-                        await commitData(next, nudgeDraft);
-                        notify({ tone: "success", title: "Period Start Adjusted" });
-                      } catch (err) {
-                        notify({
-                          tone: "error",
-                          title: "Could Not Adjust Start",
-                          message: String(err),
-                        });
-                      }
-                    }}
-                    className="kg-focus h-8 cursor-pointer rounded-md bg-[var(--kg-sig-fill)] px-3 font-medium text-white"
-                  >
-                    Apply
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNudgeOpen(false)}
-                    className="kg-focus h-8 cursor-pointer rounded-md px-2 text-[var(--kg-text-3)] hover:text-[var(--kg-text-1)]"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            )}
+            {view === "overview" && periodBar}
+            {view === "overview" && periodStartEditor}
 
             {mainContent}
           </div>
