@@ -1199,8 +1199,8 @@ dependencies = [
 
 [[package]]
 name = "fuzen-launch"
-version = "0.10.25"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.25#8eb9351ff390e8373cda2e1e75fd863fea776370"
+version = "0.12.0"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.12.0#161c9f9aad1d4320bbdb029a90a2ab8cf15d9ad4"
 dependencies = [
  "serde",
  "serde_json",
@@ -1991,7 +1991,7 @@ dependencies = [
 
 [[package]]
 name = "kagen"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "chrono",
  "fuzen-launch",
@@ -2015,7 +2015,7 @@ dependencies = [
 
 [[package]]
 name = "kagen-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3923,8 +3923,8 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-backdrop"
-version = "0.10.25"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.25#8eb9351ff390e8373cda2e1e75fd863fea776370"
+version = "0.12.0"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.12.0#161c9f9aad1d4320bbdb029a90a2ab8cf15d9ad4"
 dependencies = [
  "serde",
  "tauri",
@@ -3936,16 +3936,16 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-dev"
-version = "0.10.25"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.25#8eb9351ff390e8373cda2e1e75fd863fea776370"
+version = "0.12.0"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.12.0#161c9f9aad1d4320bbdb029a90a2ab8cf15d9ad4"
 dependencies = [
  "tauri",
 ]
 
 [[package]]
 name = "tauri-plugin-fuzen-title-bar"
-version = "0.10.25"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.25#8eb9351ff390e8373cda2e1e75fd863fea776370"
+version = "0.12.0"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.12.0#161c9f9aad1d4320bbdb029a90a2ab8cf15d9ad4"
 dependencies = [
  "serde",
  "tauri",
@@ -3955,8 +3955,8 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-updater"
-version = "0.10.25"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.25#8eb9351ff390e8373cda2e1e75fd863fea776370"
+version = "0.12.0"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.12.0#161c9f9aad1d4320bbdb029a90a2ab8cf15d9ad4"
 dependencies = [
  "fuzen-launch",
  "serde",
