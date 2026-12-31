@@ -4,7 +4,7 @@ A paycheck-to-paycheck budgeting app for everyday month-to-month living, built w
 
 ## Structure
 
-- `kagen/core/` (`kagen-core`) — pure, OS-free Rust domain logic (WASM-ready): exact minor-unit money math, clamped local `YYYY-MM-DD` date math, schema v1, period engine, occurrences, per-period overrides & skips, **Edit Forward** splitting, balance curve with interpolated zero-crossings, category deltas, Radar, Insights, and two-way merge engine.
+- `kagen/core/` (`kagen-core`) — pure, OS-free Rust domain logic (WASM-ready): exact minor-unit money math, clamped local `YYYY-MM-DD` date math, schema v1, period engine, occurrences, per-period overrides & skips, **Edit Forward** splitting, balance curve with interpolated zero-crossings, category deltas, Radar, Insights, accounts and transfers, and two-way merge engine.
 - `kagen/src-tauri/` — Tauri 2 shell for Windows and Android: atomic local `kagen-budget.json` storage, two-way Google Drive `appDataFolder` sync (`kagen-budget.json`, isolated from legacy `Budget App`), OAuth (desktop loopback + Android deep-link + silent refresh via `rustls-tls`), import/export, and desktop-only `tauri-plugin-fuzen-title-bar` + `tauri-plugin-fuzen-backdrop` + `tauri-plugin-fuzen-updater` (pinned to `Fuzen-Kit` tags).
 - `kagen/src/` — React 19 + TypeScript + Tailwind v4 UI consuming `@fuzen/ui` and `lucide-react` through `src/adapter.ts`.
 

@@ -14,13 +14,13 @@ export type SettingsSection =
 export type NotificationRoute =
   | { kind: "entry"; entryId: string; period: string }
   | { kind: "adjustment"; adjustmentId: string }
-  | { kind: "view"; view: "overview" | "entries" | "savings" | "templates" }
+  | { kind: "view"; view: "overview" | "entries" | "accounts" | "templates" }
   | { kind: "settings"; section: SettingsSection };
 
 const VIEW_LABELS = {
   overview: "Overview",
   entries: "Entries",
-  savings: "Savings",
+  accounts: "Accounts",
   templates: "Templates",
 } as const;
 
@@ -30,7 +30,7 @@ export function toTarget(route: NotificationRoute): NotificationTarget {
     case "entry":
       return { id: `entry|${route.entryId}|${route.period}`, label: "Entries" };
     case "adjustment":
-      return { id: `adjustment|${route.adjustmentId}`, label: "Savings" };
+      return { id: `adjustment|${route.adjustmentId}`, label: "Accounts" };
     case "view":
       return { id: `view|${route.view}`, label: VIEW_LABELS[route.view] };
     case "settings":

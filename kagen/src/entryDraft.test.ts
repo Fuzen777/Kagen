@@ -89,6 +89,8 @@ describe("buildDuplicateDraft & buildTemplateDraftFromEntry", () => {
       baseInst,
     );
     expect(tplDraft).toEqual({
+      accountId: null,
+      transferAccountId: null,
       label: null,
       kind: "expense",
       schedule: "instalment",

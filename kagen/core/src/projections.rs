@@ -408,6 +408,20 @@ pub fn suggested_starting_balances(
     Ok(running)
 }
 
+/// Whether an account was added in this period: it has nothing before it. Checking always had a before.
+fn is_new_account(data: &KagenData, account_id: &str, period_start: &str) -> bool {
+    account_id != CHECKING
+        && !data.entries.iter().any(|e| {
+            e.date.as_str() < period_start
+                && (e.account_id == account_id
+                    || (e.kind.is_transfer() && e.transfer_account_id == account_id))
+        })
+        && !data
+            .periods
+            .iter()
+            .any(|p| p.start.as_str() < period_start && p.starting_balance_of(account_id).is_some())
+}
+
 /// The same for Checking alone.
 pub fn suggested_starting_balance(
     data: &KagenData,
@@ -487,8 +501,12 @@ pub fn compute_period_summary(
                     included: account.included,
                 };
             }
-            let suggested = suggested.get(&account.id).copied().unwrap_or(0);
             let set = stored.and_then(|p| p.starting_balance_of(&account.id));
+            // What a new account opens with is no gap: nothing came before it.
+            let suggested = set
+                .filter(|_| is_new_account(data, &account.id, &bounds.start))
+                .or(suggested.get(&account.id).copied())
+                .unwrap_or(0);
             let start = set.unwrap_or(suggested);
             let sum = |rows: &mut dyn Iterator<Item = &OccurrenceView>| -> i64 {
                 rows.filter(|e| e.counts())

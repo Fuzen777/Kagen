@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
+import { flowSign } from "../accounts.ts";
 import { fmtMoney } from "../format.ts";
 import { entryLabel } from "../notificationTargets.ts";
 import { shortDate } from "../periodHelpers.ts";
-import { isCheckingInflow } from "../savingsHelpers.ts";
 import type { Entry, OccurrenceView } from "../types.ts";
 import { LastPaymentBadge } from "./LastPaymentBadge.tsx";
 
@@ -63,7 +63,7 @@ export function PlanPreview({ plan, currency, preview }: Props) {
               </span>
             </span>
             <span className="shrink-0 font-semibold tabular-nums text-[var(--kg-text-1)]">
-              {isCheckingInflow(row.kind) ? "+" : "−"}
+              {flowSign(row)}
               {fmtMoney(row.amountMinor, currency)}
             </span>
           </li>

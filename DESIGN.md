@@ -19,8 +19,8 @@
 - **Option C — Split Title Bar & Collapsible Sidebar (Tsundoku-Inspired Hybrid)**
   - **Desktop (`>= 768 px`)**: Seamless two-column split `TitleBar` (`44 px`):
     - **Left collapsible sidebar** (`w-56` expanded ↔ `w-14` collapsed strip, 200 ms width transition honoring `prefers-reduced-motion`, device-local state): **Kagen** with muted **加減** + collapse/expand button, primary **Add Entry** button, active-view section jump list, and pinned footer ordered **Sync → Templates → Settings**.
-    - **Right main column**: Horizontal `ViewTabs` (`Overview`, `Entries`, `Insights`) with gliding underline, right-aligned `NotificationBell` (with `NotificationHistoryDrawer`) + `ThemeButton` (`Auto` / `Dark` / `Light` cycle) + window controls, above the Bento main workspace.
-  - **Phone and narrow window (`< 768 px`)**: One layout for both. A single top row, single-column stacked cards, and a bottom bar with the four tabs (`Overview`, `Entries`, `Savings`, `Insights`) around a round gold `+` **Add Entry** button that rises above it. The tabs are never repeated at the top.
+    - **Right main column**: Horizontal `ViewTabs` (`Overview`, `Entries`, `Accounts`, `Insights`) with gliding underline, right-aligned `NotificationBell` (with `NotificationHistoryDrawer`) + `ThemeButton` (`Auto` / `Dark` / `Light` cycle) + window controls, above the Bento main workspace.
+  - **Phone and narrow window (`< 768 px`)**: One layout for both. A single top row, single-column stacked cards, and a bottom bar with the four tabs (`Overview`, `Entries`, `Accounts`, `Insights`) around a round gold `+` **Add Entry** button that rises above it. The tabs are never repeated at the top.
     - **Phone**: The top row is a sticky header with `Kagen`, the update indicator when applicable, Sync, `Templates` and `Settings`.
     - **Narrow window**: The top row is the title bar, with the update button, Sync, `Templates`, `Settings`, the bell, the theme button and the window buttons. At `360 px` it is full, so the name shortens or hides first and no button ever does.
   - **Android landscape** (`>= 768 px` wide, short height): The system navigation bar auto-hides (swipe to reveal), the sidebar defaults collapsed, sits on the left or right as chosen in Settings, and widens by the camera cutout inset on its side, only its section list scrolls (header, **Add Entry**, and footer stay pinned), and top tabs remain available.
@@ -29,6 +29,7 @@
   - **Filters** unfolds a panel in place with every filter, and counts the active ones. While it is closed, each active filter is a removable signature-tinted chip. It is closed each time Entries opens.
   - The same bar serves **This Period**, **All History** and **Recurring Rules** (`EntryFilterBar`), each with its own filters.
 - **Setup wizard**: Fills the window under a title bar with only the name, the theme button and the window buttons. The kit's wizard steps (onboarding pace) sit over one centered question per page. A bar docked at the bottom has **Skip** on the left, then **Back** and the primary button on the right. Categories are chips with a gold check, and the count is above them.
+- **Accounts**: Cards in a grid, everyday ones neutral and savings ones gold (Signature wash and border). The savings account that is open has a ring, and its curve and history follow below. The `…` button and a right-click open the same menu.
 - **Period bar**: The dates open a menu with **Go to Current Period** and **Adjust Start…**. Away from the current period, one more button goes straight back to it.
 
 ## Color Tokens

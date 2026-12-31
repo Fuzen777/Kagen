@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
+import { flowSign } from "../accounts.ts";
 import { exactMoneyTooltip, fmtMoney } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { confirmLabel } from "../paymentHelpers.ts";
-import { isCheckingInflow } from "../savingsHelpers.ts";
 import type { Category, OccurrenceView } from "../types.ts";
 import { ConfirmationBadge } from "./ConfirmationBadge.tsx";
 import { PausedBadge } from "./PausedBadge.tsx";
@@ -96,7 +96,7 @@ export function NeedsAttention(props: Props) {
                 className="font-medium text-[var(--kg-text-1)]"
                 data-tooltip={exactMoneyTooltip(occ.amountMinor, currency, wholeUnitsOnly)}
               >
-                {isCheckingInflow(occ.kind) ? "+" : "−"}
+                {flowSign(occ)}
                 {fmtMoney(occ.amountMinor, currency, wholeUnitsOnly)}
               </span>
             </div>

@@ -525,7 +525,7 @@ mod tests {
             end_date: Some(Some("2027-01-14".into())),
             total_months: None,
             cancel_reminder: Some(None),
-            confirm_from: None,
+            ..EntryPatch::default()
         };
         let edit = |data: &mut KagenData, amount, at| {
             edit_entry_forward(

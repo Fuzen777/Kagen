@@ -11,6 +11,8 @@ export interface EntrySuggestion {
   name: string;
   subtitle: string | null;
   categoryId: string;
+  accountId?: string;
+  transferAccountId?: string;
   amountMinor: number | null;
   frequencyMonths: number | null;
   totalMonths: number | null;
@@ -41,6 +43,8 @@ function entryToSuggestion(entry: Entry): EntrySuggestion {
     name: entry.name.trim(),
     subtitle,
     categoryId: entry.categoryId,
+    accountId: entry.accountId,
+    transferAccountId: entry.transferAccountId,
     amountMinor: entry.amountMinor,
     frequencyMonths: entry.schedule === "recurring" ? (entry.frequencyMonths ?? 1) : null,
     totalMonths: entry.schedule === "instalment" ? fullTotalMonths : null,

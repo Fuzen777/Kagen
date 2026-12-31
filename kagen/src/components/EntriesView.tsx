@@ -12,12 +12,22 @@ import {
   TrendingUp,
 } from "lucide-react";
 import type {
+  Account,
   Category,
   EntriesHistoryView,
   OccurrenceView,
   PeriodSummary,
   RecurringRuleView,
 } from "../types.ts";
+import {
+  accountFilterOptions,
+  flowDirection,
+  flowSign,
+  hasAccountChoice,
+  rowAccountName,
+  transferLabel,
+  transferTotal,
+} from "../accounts.ts";
 import { balanceTone, exactMoneyTooltip, fmtMoney, todayIso } from "../format.ts";
 import { findTodayIndex, sumStillToPay } from "../todayBar.ts";
 import type { EntriesMode } from "../entriesModeHelpers.ts";
@@ -37,7 +47,7 @@ import {
   type EntryTypeFilter,
 } from "../entryFilterHelpers.ts";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
-import { isCheckingInflow, isTransferKind } from "../savingsHelpers.ts";
+import { isTransferKind } from "../savingsHelpers.ts";
 import { confirmLabel, countsInTotals } from "../paymentHelpers.ts";
 import { useTouchContextMenu } from "../touchContextMenu.ts";
 import {
@@ -55,7 +65,7 @@ import { NeedsAttention } from "./NeedsAttention.tsx";
 import { PausedBadge } from "./PausedBadge.tsx";
 import { RecurringRulesPanel } from "./RecurringRulesPanel.tsx";
 import { RollingMoney } from "./RollingMoney.tsx";
-import { StartingBalanceEditor } from "./StartingBalanceEditor.tsx";
+import { StartingBalances } from "./StartingBalances.tsx";
 import { TodayBar } from "./TodayBar.tsx";
 
 interface Props {
@@ -83,10 +93,12 @@ interface Props {
   groupByCategory: boolean;
   sortMode: string;
   initialCategoryFilter?: string;
+  accounts: readonly Account[];
+  initialAccountFilter?: string;
   onToggleGroup: (next: boolean) => void;
   onChangeSort: (next: string) => void;
-  onSaveStartingBalance: (minor: number) => void;
-  onResetStartingBalance: () => void;
+  onSaveStartingBalance: (minor: number, accountId: string) => void;
+  onResetStartingBalance: (accountId: string) => void;
   onOpenAdjustSavings: (date: string) => void;
   onOpenAdd: () => void;
   onEditOccurrence: (occ: OccurrenceView) => void;
@@ -117,6 +129,8 @@ export function EntriesView({
   groupByCategory,
   sortMode,
   initialCategoryFilter = "all",
+  accounts,
+  initialAccountFilter = "all",
   onToggleGroup,
   onChangeSort,
   onSaveStartingBalance,
@@ -131,6 +145,7 @@ export function EntriesView({
   const [typeFilter, setTypeFilter] = useState<EntryTypeFilter>("all");
   const [scheduleFilter, setScheduleFilter] = useState<EntryScheduleFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState(initialCategoryFilter);
+  const [accountFilter, setAccountFilter] = useState(initialAccountFilter);
   const [editingAdjustment, setEditingAdjustment] = useState(false);
   const [collapsedCats, setCollapsedCats] = useState<Set<string>>(() =>
     readCollapsedCategories(),
@@ -138,14 +153,7 @@ export function EntriesView({
   const [showCurve, setShowCurve] = useState<boolean>(() => readEntriesCurveOpen());
 
   const safeTone = balanceTone(summary.safeToSpendMinor, summary.overdraftLimitMinor);
-  const hasSavingsTransfers =
-    summary.totalSavingsDepositsMinor > 0 || summary.totalSavingsWithdrawalsMinor > 0;
-  const savingsMetricLabel =
-    summary.totalSavingsWithdrawalsMinor === 0
-      ? "To Savings"
-      : summary.totalSavingsDepositsMinor === 0
-        ? "From Savings"
-        : "Net Savings";
+  const transfers = transferTotal(summary);
 
   const handleToggleCurve = () => {
     setShowCurve((prev) => {
@@ -161,6 +169,7 @@ export function EntriesView({
     typeFilter === "all" &&
     scheduleFilter === "all" &&
     categoryFilter === "all" &&
+    accountFilter === "all" &&
     !search.trim();
 
   const catMap = useMemo(
@@ -173,6 +182,7 @@ export function EntriesView({
       typeFilter,
       scheduleFilter,
       categoryFilter,
+      accountFilter,
       search,
       catMap,
     });
@@ -184,7 +194,7 @@ export function EntriesView({
       rows.sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));
     }
     return rows;
-  }, [summary.entries, typeFilter, scheduleFilter, categoryFilter, search, sortMode, catMap]);
+  }, [summary.entries, typeFilter, scheduleFilter, categoryFilter, accountFilter, search, sortMode, catMap]);
 
   // Sorted any other way, or grouped, today isn't a place in the list.
   const today = todayIso();
@@ -270,7 +280,7 @@ export function EntriesView({
                     color: "var(--kg-sig-text)",
                   }}
                 >
-                  {e.kind === "transfer_out" ? "To Savings" : "From Savings"}
+                  {transferLabel(e)}
                 </span>
               )}
               {isFlagged && (
@@ -331,7 +341,8 @@ export function EntriesView({
               )}
             </div>
             <div className="truncate text-[var(--kg-text-3)]">
-              {cat?.name ?? e.categoryId} · <span className="tabular-nums">{e.date}</span>
+              {cat?.name ?? e.categoryId} · {rowAccountName(e) && `${rowAccountName(e)} · `}
+              <span className="tabular-nums">{e.date}</span>
               {e.dueDate && <span className="tabular-nums"> · Due {e.dueDate}</span>}
               {e.projected ? " · Projected" : ""}
             </div>
@@ -353,7 +364,7 @@ export function EntriesView({
           }
           data-tooltip={exactMoneyTooltip(e.amountMinor, currency, wholeUnitsOnly)}
         >
-          {isCheckingInflow(e.kind) ? "+" : "−"}
+          {flowSign(e)}
           {fmtMoney(e.amountMinor, currency, wholeUnitsOnly)}
         </span>
       </button>
@@ -507,6 +518,7 @@ export function EntriesView({
           loading={historyLoading}
           includeFuture={historyIncludeFuture}
           onToggleIncludeFuture={onToggleHistoryIncludeFuture}
+          accounts={accounts}
           categories={categories}
           currency={currency}
           wholeUnitsOnly={wholeUnitsOnly}
@@ -516,6 +528,7 @@ export function EntriesView({
       ) : mode === "recurring_rules" ? (
         <RecurringRulesPanel
           rules={recurringRules}
+          accounts={accounts}
           categories={categories}
           currency={currency}
           wholeUnitsOnly={wholeUnitsOnly}
@@ -560,15 +573,27 @@ export function EntriesView({
                 className="font-medium text-[var(--kg-text-1)]"
               />
             </div>
-            {hasSavingsTransfers && (
+            {transfers && (
               <div>
-                <span className="text-[var(--kg-text-3)]">{savingsMetricLabel} </span>
+                <span className="text-[var(--kg-text-3)]">{transfers.label} </span>
                 <RollingMoney
-                  minor={summary.netSavingsMinor}
+                  minor={transfers.minor}
                   currency={currency}
                   wholeUnitsOnly={wholeUnitsOnly}
                   signed
                   className="font-medium text-[var(--kg-sig-text)]"
+                />
+              </div>
+            )}
+            {summary.adjustmentsMinor !== 0 && (
+              <div>
+                <span className="text-[var(--kg-text-3)]">Adjustments </span>
+                <RollingMoney
+                  minor={summary.adjustmentsMinor}
+                  currency={currency}
+                  wholeUnitsOnly={wholeUnitsOnly}
+                  signed
+                  className="font-medium text-[var(--kg-amber)]"
                 />
               </div>
             )}
@@ -654,6 +679,18 @@ export function EntriesView({
             value: categoryFilter,
             onChange: setCategoryFilter,
           },
+          ...(hasAccountChoice(accounts)
+            ? [
+                {
+                  id: "account",
+                  label: "Account",
+                  control: "select" as const,
+                  options: accountFilterOptions(accounts, accountFilter),
+                  value: accountFilter,
+                  onChange: setAccountFilter,
+                },
+              ]
+            : []),
         ]}
         panelExtra={
           <label className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 text-[var(--kg-text-2)]">
@@ -759,22 +796,13 @@ export function EntriesView({
           </button>
 
           {editingAdjustment && (
-            <StartingBalanceEditor
-              key={`adj-${summary.periodId}-${summary.startingBalanceMinor}`}
-              suggestedMinor={summary.suggestedStartingBalanceMinor}
-              currentMinor={summary.startingBalanceMinor}
-              overridden={summary.startingBalanceOverridden}
+            <StartingBalances
+              summary={summary}
               currency={currency}
               wholeUnitsOnly={wholeUnitsOnly}
-              onSave={(minor) => {
-                onSaveStartingBalance(minor);
-                setEditingAdjustment(false);
-              }}
-              onResetAuto={() => {
-                onResetStartingBalance();
-                setEditingAdjustment(false);
-              }}
-              onCancel={() => setEditingAdjustment(false)}
+              onSave={onSaveStartingBalance}
+              onReset={onResetStartingBalance}
+              onClose={() => setEditingAdjustment(false)}
             />
           )}
         </div>
@@ -809,7 +837,7 @@ export function EntriesView({
             const net = rows
               .filter(countsInTotals)
               .reduce(
-                (acc, r) => acc + (isCheckingInflow(r.kind) ? r.amountMinor : -r.amountMinor),
+                (acc, r) => acc + flowDirection(r) * r.amountMinor,
                 0,
               );
             return (

@@ -54,7 +54,7 @@ export const TYPE_FILTER_OPTIONS = [
   { id: "all", label: "All" },
   { id: "expense", label: "Expenses" },
   { id: "income", label: "Income" },
-  { id: "savings", label: "Savings" },
+  { id: "savings", label: "Transfers" },
 ] as const satisfies readonly FilterOption[];
 
 export const SCHEDULE_FILTER_OPTIONS = [

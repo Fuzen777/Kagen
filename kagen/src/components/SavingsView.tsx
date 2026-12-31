@@ -9,7 +9,9 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
+import { transferLabel } from "../accounts.ts";
 import { exactMoneyTooltip, fmtMoney, todayIso } from "../format.ts";
+import { isTransferKind } from "../savingsHelpers.ts";
 import type {
   OccurrenceView,
   SavingsAdjustment,
@@ -18,6 +20,8 @@ import type {
 import { SavingsCurve } from "./SavingsCurve.tsx";
 
 interface Props {
+  /** The account's name, when there are several to tell apart. */
+  title: string;
   savings: SavingsSummaryView | null;
   currency: string;
   wholeUnitsOnly?: boolean;
@@ -31,6 +35,7 @@ interface Props {
 type HistoryFilter = "all" | "deposit" | "withdrawal" | "adjustment";
 
 export function SavingsView({
+  title,
   savings,
   currency,
   wholeUnitsOnly = false,
@@ -52,7 +57,7 @@ export function SavingsView({
   if (!savings) {
     return (
       <div className="flex items-center justify-center rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-8 text-xs text-[var(--kg-text-3)]">
-        Loading Savings Pool…
+        Loading…
       </div>
     );
   }
@@ -75,7 +80,7 @@ export function SavingsView({
             <AlertTriangle size={16} className="mt-0.5 shrink-0 text-[var(--kg-red)]" />
             <div className="min-w-0 space-y-0.5">
               <div className="font-semibold text-[var(--kg-red)]">
-                Savings Pool Goes Negative
+                {title} Goes Below Zero
               </div>
               <p className="text-[var(--kg-text-1)] tabular-nums">
                 {savings.earliestDipDate
@@ -108,7 +113,7 @@ export function SavingsView({
         </div>
       )}
 
-      {/* Savings Pool Hero + Growth Curve */}
+      {/* Balance and growth curve */}
       <section
         id="sec-sav-pool"
         className="scroll-mt-4 space-y-4 rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-4 sm:p-5"
@@ -116,7 +121,7 @@ export function SavingsView({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-[var(--kg-text-3)]">Savings Pool</span>
+              <span className="text-xs font-medium text-[var(--kg-text-3)]">{title}</span>
               <span
                 className="rounded px-2 py-0.5 text-[11px] font-medium"
                 style={
@@ -439,7 +444,11 @@ export function SavingsView({
                             color: "var(--kg-sig-text)",
                           }}
                         >
-                          {isDeposit ? "To Savings" : "From Savings"}
+                          {isTransferKind(occ.kind)
+                            ? transferLabel(occ)
+                            : isDeposit
+                              ? "Income"
+                              : "Expense"}
                         </span>
                         {isFlagged && (
                           <span
@@ -449,12 +458,12 @@ export function SavingsView({
                               color: "var(--kg-red)",
                             }}
                           >
-                            Pool Negative
+                            Below Zero
                           </span>
                         )}
                       </div>
                       <div className="truncate tabular-nums text-[var(--kg-text-3)]">
-                        {item.date} · Pool:{" "}
+                        {item.date} · Balance:{" "}
                         <span
                           style={
                             item.balanceAfterMinor < 0

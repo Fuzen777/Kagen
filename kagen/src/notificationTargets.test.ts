@@ -17,7 +17,7 @@ describe("notification targets", () => {
     const routes: NotificationRoute[] = [
       { kind: "entry", entryId: "ab12-2", period: "2027-01-05" },
       { kind: "adjustment", adjustmentId: "adj-1" },
-      { kind: "view", view: "savings" },
+      { kind: "view", view: "accounts" },
       { kind: "settings", section: "sec-set-sync" },
     ];
     expect(routes.map((route) => parseTarget(toTarget(route)))).toEqual(routes);

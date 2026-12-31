@@ -76,7 +76,7 @@ describe("modalRecovery", () => {
       {
         version: MODAL_RECOVERY_VERSION,
         savedAt: 1002,
-        view: "savings",
+        view: "accounts",
         periodId: "2026-12-01",
         modal: "savings_adjustment",
         mode: "edit",
@@ -164,7 +164,7 @@ describe("modalRecovery", () => {
         JSON.stringify({
           version: 1,
           savedAt: 1,
-          view: "savings",
+          view: "accounts",
           periodId: "2026-12-01",
           modal: "savings_adjustment",
           mode: "edit",

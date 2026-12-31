@@ -14,6 +14,9 @@ interface Props {
   open: boolean;
   currency: string;
   wholeUnitsOnly?: boolean;
+  /** The savings account it is for, and its name when there are several. */
+  accountId: string;
+  accountLabel?: string | null;
   savings: SavingsSummaryView | null;
   editingAdjustment?: SavingsAdjustment | null;
   initialDate?: string | null;
@@ -28,6 +31,8 @@ export function SavingsAdjustmentModal({
   open,
   currency,
   wholeUnitsOnly = false,
+  accountId,
+  accountLabel = null,
   savings,
   editingAdjustment = null,
   initialDate = null,
@@ -60,8 +65,8 @@ export function SavingsAdjustmentModal({
 
   useEffect(() => {
     if (!open || !onDraftChange) return;
-    onDraftChange({ mode, date, amount, note });
-  }, [open, onDraftChange, mode, date, amount, note]);
+    onDraftChange({ mode, date, amount, note, accountId });
+  }, [open, onDraftChange, mode, date, amount, note, accountId]);
 
   useEffect(() => {
     if (!open) return;
@@ -117,6 +122,7 @@ export function SavingsAdjustmentModal({
     try {
       await onSave({
         id: editingAdjustment?.id ?? "",
+        accountId,
         date: date.trim(),
         mode,
         amountMinor: evalRes.minor,
@@ -146,6 +152,7 @@ export function SavingsAdjustmentModal({
           <div>
             <h2 className="text-sm font-semibold text-[var(--kg-text-1)]">
               {isEditing ? "Edit Savings Adjustment" : "Adjust Savings Balance"}
+              {accountLabel && ` · ${accountLabel}`}
             </h2>
             <p className="text-xs text-[var(--kg-text-3)]">
               Does not affect checking Safe to Spend or Insights.

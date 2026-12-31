@@ -1,3 +1,4 @@
+import { isOnAccount } from "./accounts.ts";
 import { isTransferKind } from "./savingsHelpers.ts";
 import type { Category, OccurrenceView } from "./types.ts";
 
@@ -8,13 +9,22 @@ export interface EntryFilterCriteria {
   typeFilter: EntryTypeFilter;
   scheduleFilter: EntryScheduleFilter;
   categoryFilter: string;
+  /** Every account when left out. */
+  accountFilter?: string;
   search: string;
   catMap: Readonly<Record<string, Category>>;
 }
 
 export function filterEntries(
   entries: readonly OccurrenceView[],
-  { typeFilter, scheduleFilter, categoryFilter, search, catMap }: EntryFilterCriteria,
+  {
+    typeFilter,
+    scheduleFilter,
+    categoryFilter,
+    accountFilter = "all",
+    search,
+    catMap,
+  }: EntryFilterCriteria,
 ): OccurrenceView[] {
   let rows = [...entries];
 
@@ -32,6 +42,10 @@ export function filterEntries(
 
   if (categoryFilter !== "all") {
     rows = rows.filter((e) => e.categoryId === categoryFilter);
+  }
+
+  if (accountFilter !== "all") {
+    rows = rows.filter((e) => isOnAccount(e, accountFilter));
   }
 
   const q = search.trim().toLowerCase();

@@ -239,3 +239,8 @@ button,
     transform: scale(0.99);
   }
 }
+
+/* Fuzen-Kit 0.12 cuts the bottom of letters such as g in a closed select. Fixed there after 0.13.4. */
+.fui-select-value {
+  line-height: 1.4;
+}

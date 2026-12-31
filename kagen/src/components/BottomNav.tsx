@@ -44,7 +44,7 @@ export function BottomNav({ current, onSelect, onAdd, savingsAlert = false }: Pr
             >
               <span className="relative">
                 <Icon size={17} />
-                {tab.id === "savings" && savingsAlert && (
+                {tab.id === "accounts" && savingsAlert && (
                   <span
                     aria-label="Savings pool goes negative"
                     className="absolute -top-0.5 -right-1 h-1.5 w-1.5 rounded-full bg-[var(--kg-red)]"

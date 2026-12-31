@@ -51,6 +51,7 @@ import {
   type ThemePreference,
 } from "./theme.ts";
 import type {
+  Account,
   CancelReminderView,
   Category,
   DashboardPayload,
@@ -112,6 +113,8 @@ import { PaymentDateDialog, type PaymentDateTarget } from "./components/PaymentD
 import { PayEarlyDialog } from "./components/PayEarlyDialog.tsx";
 import { StopDialog, type StopTarget } from "./components/StopDialog.tsx";
 import { PauseDialog, type PauseTarget } from "./components/PauseDialog.tsx";
+import { AccountsView } from "./components/AccountsView.tsx";
+import { AccountDialog, type AccountForm } from "./components/AccountDialog.tsx";
 import { SavingsView } from "./components/SavingsView.tsx";
 import { SavingsAdjustmentModal } from "./components/SavingsAdjustmentModal.tsx";
 import { InsightsView } from "./components/InsightsView.tsx";
@@ -147,6 +150,16 @@ import {
   type SidebarSide,
 } from "./mobileLayout.ts";
 import { resolveDefaultSavingsEntryKind } from "./savingsHelpers.ts";
+import {
+  CHECKING_ID,
+  FIRST_SAVINGS_ID,
+  accountName,
+  everydayAccounts,
+  isAccountUsed,
+  mainAccountId,
+  savingsAccounts,
+  setKnownAccounts,
+} from "./accounts.ts";
 import {
   readLastAndroidCheckAt,
   saveLastAndroidCheckAt,
@@ -184,7 +197,7 @@ function readReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-type ViewId = "overview" | "entries" | "savings" | "insights" | "templates" | "settings";
+type ViewId = "overview" | "entries" | "accounts" | "insights" | "templates" | "settings";
 
 interface EntryWindow {
   /** The action the editor was opened for, when it starts with only what that needs. */
@@ -237,7 +250,11 @@ function KagenAppInner() {
   const [periodId, setPeriodId] = useState<string>(todayIso());
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
   const [insights, setInsights] = useState<InsightsData | null>(null);
-  const [savings, setSavings] = useState<SavingsSummaryView | null>(null);
+  const [savingsByAccount, setSavingsByAccount] = useState<Record<string, SavingsSummaryView>>({});
+  const [openSavingsId, setOpenSavingsId] = useState(FIRST_SAVINGS_ID);
+  const [accountDialog, setAccountDialog] = useState<{ account: Account | null } | null>(null);
+  const [entriesInitialAccount, setEntriesInitialAccount] = useState("all");
+  const [adjAccountId, setAdjAccountId] = useState(FIRST_SAVINGS_ID);
   const [recurringRules, setRecurringRules] = useState<RecurringRuleView[]>([]);
   const [historyIncludeFuture, setHistoryIncludeFuture] = useState(false);
   const [historyState, setHistoryState] = useState<{
@@ -308,6 +325,18 @@ function KagenAppInner() {
   });
   setActiveCategoryTheme(resolvedTheme);
   const families = data?.settings.colorsByFamily ? data.families : null;
+  setKnownAccounts(data?.accounts ?? []);
+  const savingsList = savingsAccounts(data?.accounts ?? []);
+  /** The one shown in the Accounts tab: the last one opened, or the first. */
+  const openSavings =
+    savingsList.find((account) => account.id === openSavingsId)?.id ??
+    savingsList[0]?.id ??
+    FIRST_SAVINGS_ID;
+  const savings = savingsByAccount[openSavings] ?? null;
+  const mainId = mainAccountId(data?.accounts ?? [], data?.settings.mainAccountId ?? "");
+  const hasDippingSavings = savingsList.some(
+    (account) => savingsByAccount[account.id]?.hasInconsistency,
+  );
   setFamilyColorSource(families && ((category) => familyOf(category, families)?.color ?? null));
 
   useEffect(() => {
@@ -405,9 +434,10 @@ function KagenAppInner() {
       pauseTarget !== null ||
       payEarlyTarget !== null ||
       paymentDateTarget !== null ||
-      stopTarget !== null;
+      stopTarget !== null ||
+      accountDialog !== null;
     firstLaunchRef.current = setup?.firstLaunch ?? false;
-  }, [modalOpen, adjModalOpen, tplModalOpen, setup, pauseTarget, payEarlyTarget, paymentDateTarget, stopTarget]);
+  }, [modalOpen, adjModalOpen, tplModalOpen, setup, pauseTarget, payEarlyTarget, paymentDateTarget, stopTarget, accountDialog]);
 
   useEffect(() => {
     if (!data || view !== "entries" || entriesMode !== "all_history") return;
@@ -581,17 +611,20 @@ function KagenAppInner() {
     ): Promise<DashboardPayload | null> => {
       const seq = ++projSeqRef.current;
       const today = todayIso();
+      const savingsIds = nextData.accounts
+        .filter((account) => account.kind === "savings")
+        .map((account) => account.id);
       const [dash, ins, sav, rules] = await Promise.all([
         kagenAdapter.computeDashboard(nextData, targetPeriodId, today),
         kagenAdapter.computeInsights(nextData, today),
-        kagenAdapter.computeSavings(nextData, today),
+        Promise.all(savingsIds.map((id) => kagenAdapter.computeSavings(nextData, today, id))),
         kagenAdapter.computeRecurringRules(nextData, today),
       ]);
       if (seq !== projSeqRef.current) return null;
       periodIdRef.current = dash.summary.periodId;
       setDashboard(dash);
       setInsights(ins);
-      setSavings(sav);
+      setSavingsByAccount(Object.fromEntries(savingsIds.map((id, index) => [id, sav[index]])));
       setRecurringRules(rules);
       setPeriodId(dash.summary.periodId);
       return dash;
@@ -946,8 +979,9 @@ function KagenAppInner() {
     [refreshProjections, scheduleDriveSync],
   );
 
-  const openNewAdjustment = useCallback((initialDate?: string) => {
+  const openNewAdjustment = useCallback((initialDate?: string, accountId = FIRST_SAVINGS_ID) => {
     cancelAndClearRecovery();
+    setAdjAccountId(accountId);
     setAdjRecoveredDraft(null);
     setEditingAdj(null);
     setAdjInitialDate(initialDate ?? todayIso());
@@ -957,6 +991,7 @@ function KagenAppInner() {
 
   const openEditAdjustment = useCallback((adj: SavingsAdjustment) => {
     cancelAndClearRecovery();
+    setAdjAccountId(adj.accountId ?? FIRST_SAVINGS_ID);
     setAdjRecoveredDraft(null);
     setEditingAdj(adj);
     setAdjInitialDate(adj.date);
@@ -1703,6 +1738,83 @@ function KagenAppInner() {
     );
   };
 
+  const saveStartingBalance = async (minor: number | null, accountId: string) => {
+    if (!dashboard) return;
+    await commitData(
+      await kagenAdapter.applyPeriodStartingBalance(
+        dashboard.summary.periodId,
+        minor,
+        true,
+        accountId,
+      ),
+    );
+  };
+
+  /** Keeps what every everyday account carried over from the period before. */
+  const confirmStartingBalances = async () => {
+    if (!dashboard || !data) return;
+    const everyday = new Set(everydayAccounts(data.accounts).map((account) => account.id));
+    let next = data;
+    for (const view of dashboard.summary.accounts) {
+      if (!everyday.has(view.accountId)) continue;
+      next = await kagenAdapter.applyPeriodStartingBalance(
+        dashboard.summary.periodId,
+        view.suggestedStartingBalanceMinor,
+        true,
+        view.accountId,
+      );
+    }
+    await commitData(next);
+  };
+
+  const changeAccount = async (change: Promise<KagenData>) => {
+    try {
+      await commitData(await change);
+    } catch (err) {
+      notify({
+        tone: "error",
+        title: "Couldn't Change the Account",
+        message: String(err),
+        opens: { kind: "view", view: "accounts" },
+      });
+    }
+  };
+
+  const saveAccount = async ({ account, isMain, balanceMinor }: AccountForm) => {
+    if (!data) return;
+    let next = await kagenAdapter.upsertAccount(account);
+    const added = next.accounts.find((item) => !data.accounts.some((old) => old.id === item.id));
+    const id = account.id || added?.id;
+    if (id && isMain && id !== mainId) {
+      next = await kagenAdapter.saveSettingsPatch({ mainAccountId: id });
+    }
+    if (added && balanceMinor !== 0) {
+      const today = todayIso();
+      if (added.kind === "savings") {
+        next = await kagenAdapter.upsertSavingsAdjustment({
+          id: "",
+          accountId: added.id,
+          date: today,
+          // Not a checkpoint, which would absorb what is moved into it later the same day.
+          mode: "delta",
+          amountMinor: balanceMinor,
+          note: "Opening Balance",
+          updatedAt: 0,
+        });
+      } else {
+        const current = await kagenAdapter.computeDashboard(next, today, today);
+        next = await kagenAdapter.applyPeriodStartingBalance(
+          current.summary.periodId,
+          balanceMinor,
+          current.summary.startingBalanceConfirmed,
+          added.id,
+        );
+      }
+    }
+    if (added?.kind === "savings") setOpenSavingsId(added.id);
+    await commitData(next);
+  };
+
   const handleImportBackup = async (json: string) => {
     try {
       const next = await kagenAdapter.importBackupJson(json);
@@ -2150,22 +2262,9 @@ function KagenAppInner() {
         currency={data.settings.currency}
         wholeUnitsOnly={data.settings.wholeUnitsOnly}
         checkinDismissed={data.uiState.balancePromptDismissedPeriod === dashboard.summary.periodId}
-        onConfirmStartingBalance={async (minor) => {
-          const next = await kagenAdapter.applyPeriodStartingBalance(
-            dashboard.summary.periodId,
-            minor,
-            true,
-          );
-          await commitData(next);
-        }}
-        onResetStartingBalance={async () => {
-          const next = await kagenAdapter.applyPeriodStartingBalance(
-            dashboard.summary.periodId,
-            null,
-            true,
-          );
-          await commitData(next);
-        }}
+        onConfirmStartingBalances={() => void confirmStartingBalances()}
+        onSaveStartingBalance={(minor, accountId) => void saveStartingBalance(minor, accountId)}
+        onResetStartingBalance={(accountId) => void saveStartingBalance(null, accountId)}
         onDismissCheckin={async () => {
           const next = await kagenAdapter.saveUiStatePatch({
             balancePromptDismissedPeriod: dashboard.summary.periodId,
@@ -2173,7 +2272,7 @@ function KagenAppInner() {
           await commitData(next);
         }}
         onOpenAdd={openAdd}
-        onOpenSavings={() => navigateToView("savings")}
+        onOpenSavings={() => navigateToView("accounts")}
         onViewCategoryInEntries={handleViewCategoryInEntries}
         onEditOccurrence={(occ) => openEdit(occ)}
         onMarkReminderCancelled={(rem) => void handleMarkReminderCancelled(rem)}
@@ -2184,7 +2283,7 @@ function KagenAppInner() {
       />
     ) : view === "entries" ? (
       <EntriesView
-        key={`entries-${entriesInitialCategory}`}
+        key={`entries-${entriesInitialCategory}-${entriesInitialAccount}`}
         summary={dashboard.summary}
         periodBar={periodBar}
         periodStartEditor={periodStartEditor}
@@ -2216,38 +2315,67 @@ function KagenAppInner() {
           const next = await kagenAdapter.saveUiStatePatch({ entriesSort: sort });
           await commitData(next);
         }}
-        onSaveStartingBalance={async (minor) => {
-          const next = await kagenAdapter.applyPeriodStartingBalance(
-            dashboard.summary.periodId,
-            minor,
-            true,
-          );
-          await commitData(next);
-        }}
-        onResetStartingBalance={async () => {
-          const next = await kagenAdapter.applyPeriodStartingBalance(
-            dashboard.summary.periodId,
-            null,
-            true,
-          );
-          await commitData(next);
-        }}
+        accounts={data.accounts}
+        initialAccountFilter={entriesInitialAccount}
+        onSaveStartingBalance={(minor, accountId) => void saveStartingBalance(minor, accountId)}
+        onResetStartingBalance={(accountId) => void saveStartingBalance(null, accountId)}
         onOpenAdjustSavings={(date) => openNewAdjustment(date)}
         onOpenAdd={openAdd}
         onEditOccurrence={(occ) => openEdit(occ)}
         menuHandlers={menuHandlers}
       />
-    ) : view === "savings" ? (
-      <SavingsView
-        savings={savings}
+    ) : view === "accounts" ? (
+      <AccountsView
+        accounts={data.accounts}
+        today={dashboard.accountsToday}
+        periodEnd={dashboard.currentPeriodEnd}
+        mainAccountId={mainId}
+        openAccountId={openSavings}
+        dippingIds={
+          new Set(
+            savingsList
+              .filter((account) => savingsByAccount[account.id]?.hasInconsistency)
+              .map((account) => account.id),
+          )
+        }
+        unusedIds={
+          new Set(
+            data.accounts
+              .filter((account) => !isAccountUsed(data, account.id))
+              .map((account) => account.id),
+          )
+        }
         currency={data.settings.currency}
         wholeUnitsOnly={data.settings.wholeUnitsOnly}
-        onOpenAddAdjustment={(initialDate) => openNewAdjustment(initialDate)}
-        onEditAdjustment={(adj) => openEditAdjustment(adj)}
-        onEditOccurrence={(occ) => openEdit(occ)}
-        onOpenAddEntry={openAdd}
-        menuHandlers={menuHandlers}
-      />
+        onOpenSavings={setOpenSavingsId}
+        onShowEntries={(id) => {
+          setEntriesInitialCategory("all");
+          setEntriesInitialAccount(id);
+          setEntriesMode("this_period");
+          navigateToView("entries");
+        }}
+        onAdd={() => setAccountDialog({ account: null })}
+        onEdit={(account) => setAccountDialog({ account })}
+        onChange={(account) => void changeAccount(kagenAdapter.upsertAccount(account))}
+        onSetMain={(id) =>
+          void changeAccount(kagenAdapter.saveSettingsPatch({ mainAccountId: id }))
+        }
+        onReorder={(ids) => void changeAccount(kagenAdapter.reorderAccounts(ids))}
+        onDelete={(account) => void changeAccount(kagenAdapter.deleteAccount(account.id))}
+      >
+        <SavingsView
+          key={openSavings}
+          title={accountName(openSavings)}
+          savings={savings}
+          currency={data.settings.currency}
+          wholeUnitsOnly={data.settings.wholeUnitsOnly}
+          onOpenAddAdjustment={(initialDate) => openNewAdjustment(initialDate, openSavings)}
+          onEditAdjustment={(adj) => openEditAdjustment(adj)}
+          onEditOccurrence={(occ) => openEdit(occ)}
+          onOpenAddEntry={openAdd}
+          menuHandlers={menuHandlers}
+        />
+      </AccountsView>
     ) : view === "insights" ? (
       <InsightsView
         insights={insights}
@@ -2261,6 +2389,7 @@ function KagenAppInner() {
       />
     ) : view === "templates" ? (
       <TemplatesView
+        mainAccountId={mainId}
         templates={data.templates}
         categories={data.categories}
         currency={data.settings.currency}
@@ -2548,8 +2677,9 @@ function KagenAppInner() {
       await afterNextPaint();
       handleSelectChapter(route.section);
     } else if (route.kind === "adjustment") {
-      navigateToView("savings");
+      navigateToView("accounts");
       const adjustment = data.savingsAdjustments.find((item) => item.id === route.adjustmentId);
+      if (adjustment) setOpenSavingsId(adjustment.accountId ?? FIRST_SAVINGS_ID);
       if (adjustment) openEditAdjustment(adjustment);
     } else {
       setEntriesMode("this_period");
@@ -2571,8 +2701,8 @@ function KagenAppInner() {
       ? "Overview"
       : view === "entries"
         ? "Entries"
-        : view === "savings"
-          ? "Savings"
+        : view === "accounts"
+          ? "Accounts"
           : view === "insights"
             ? "Insights"
             : view === "templates"
@@ -2627,9 +2757,11 @@ function KagenAppInner() {
         },
       ];
     }
-    if (view === "savings") {
+    if (view === "accounts") {
       return [
-        { id: "sec-sav-pool", label: "Savings Pool" },
+        { id: "sec-acc-everyday", label: "Everyday" },
+        { id: "sec-acc-savings", label: "Savings" },
+        { id: "sec-sav-pool", label: `${accountName(openSavings)} Balance` },
         ...(savings && savings.history.length > 0
           ? [{ id: "sec-sav-curve", label: "Growth Curve" }]
           : []),
@@ -2670,7 +2802,7 @@ function KagenAppInner() {
       { id: "sec-set-backup", label: "Data & Backup" },
       { id: "sec-set-about", label: "About" },
     ];
-  }, [view, entriesMode, dashboard, insights, savings, recurringRules, entriesHistory, data?.templates.length, data?.categories.length]);
+  }, [view, entriesMode, dashboard, insights, savings, openSavings, recurringRules, entriesHistory, data?.templates.length, data?.categories.length]);
 
   const SidebarToggleIcon =
     sidebarSide === "right"
@@ -2725,7 +2857,7 @@ function KagenAppInner() {
     );
 
   const defaultAddKind: EntryKind =
-    view === "savings"
+    view === "accounts"
       ? resolveDefaultSavingsEntryKind(data?.settings.defaultSavingsDirection)
       : "expense";
 
@@ -2929,7 +3061,7 @@ function KagenAppInner() {
                   <ViewTabs
                     current={view}
                     entryCount={dashboard?.summary.entries.length}
-                    savingsAlert={Boolean(savings?.hasInconsistency)}
+                    savingsAlert={hasDippingSavings}
                     onSelect={navigateToView}
                   />
                 </div>
@@ -3017,7 +3149,7 @@ function KagenAppInner() {
               <ViewTabs
                 current={view}
                 entryCount={dashboard?.summary.entries.length}
-                savingsAlert={Boolean(savings?.hasInconsistency)}
+                savingsAlert={hasDippingSavings}
                 onSelect={navigateToView}
               />
               {isAndroid &&
@@ -3078,7 +3210,7 @@ function KagenAppInner() {
 
         <BottomNav
           current={view}
-          savingsAlert={Boolean(savings?.hasInconsistency)}
+          savingsAlert={hasDippingSavings}
           onSelect={navigateToView}
           onAdd={openAdd}
         />
@@ -3132,7 +3264,10 @@ function KagenAppInner() {
           categories={data.categories}
           templates={data.templates}
           historyEntries={data.entries}
-          savings={savings}
+          accounts={data.accounts}
+          mainAccountId={mainId}
+          savingsAccountId={view === "accounts" ? openSavings : savingsList[0]?.id}
+          savingsByAccount={savingsByAccount}
           editingOccurrence={editingOcc}
           editingBaseEntry={editingBaseEntry}
           seriesEntries={editingSeriesEntries}
@@ -3238,7 +3373,9 @@ function KagenAppInner() {
           open={adjModalOpen}
           currency={data.settings.currency}
           wholeUnitsOnly={data.settings.wholeUnitsOnly}
-          savings={savings}
+          accountId={adjAccountId}
+          accountLabel={savingsList.length > 1 ? accountName(adjAccountId) : null}
+          savings={savingsByAccount[adjAccountId] ?? null}
           editingAdjustment={editingAdj}
           initialDate={adjInitialDate}
           recoveredDraft={adjRecoveredDraft}
@@ -3277,7 +3414,7 @@ function KagenAppInner() {
               tone: "info",
               title: "Savings Adjustment Deleted",
               message: deleted && `The one on ${deleted.date}.`,
-              opens: { kind: "view", view: "savings" },
+              opens: { kind: "view", view: "accounts" },
             });
           }}
         />
@@ -3292,6 +3429,7 @@ function KagenAppInner() {
           initialTemplate={tplModalDraft}
           currency={data.settings.currency}
           wholeUnitsOnly={data.settings.wholeUnitsOnly}
+          accounts={data.accounts}
           categories={data.categories}
           savingsDirection={data.settings.defaultSavingsDirection}
           recoveredDraft={tplRecoveredDraft}
@@ -3347,6 +3485,24 @@ function KagenAppInner() {
             )
           }
           onOpenExternal={(url) => void kagenAdapter.openExternal(url)}
+        />
+      )}
+
+      {accountDialog && data && (
+        <AccountDialog
+          account={accountDialog.account}
+          isMain={accountDialog.account?.id === mainId}
+          overdraftMinor={
+            accountDialog.account?.id === CHECKING_ID
+              ? data.settings.allowedOverdraftMinor
+              : (accountDialog.account?.overdraftMinor ?? 0)
+          }
+          currency={data.settings.currency}
+          onSave={async (form) => {
+            await saveAccount(form);
+            setAccountDialog(null);
+          }}
+          onClose={() => setAccountDialog(null)}
         />
       )}
 

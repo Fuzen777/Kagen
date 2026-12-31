@@ -10,7 +10,7 @@ export const MODAL_RECOVERY_VERSION = 1;
 export type RecoveryViewId =
   | "overview"
   | "entries"
-  | "savings"
+  | "accounts"
   | "insights"
   | "templates"
   | "settings";
@@ -55,6 +55,8 @@ export interface EntryModalDraftSnapshot {
   moreOpen?: boolean;
   /** The subscription a new plan takes over from. */
   changingPlanId?: string;
+  accountId?: string;
+  transferAccountId?: string;
 }
 
 export interface EntryEditingTarget {
@@ -68,6 +70,7 @@ export interface SavingsAdjustmentModalDraftSnapshot {
   date: string;
   amount: string;
   note: string;
+  accountId?: string;
 }
 
 export interface TemplateModalDraftSnapshot {
@@ -83,6 +86,9 @@ export interface TemplateModalDraftSnapshot {
   totalMonths: string;
   startPaused?: boolean;
   requireConfirmation?: boolean;
+  /** The main account when null. */
+  accountId?: string | null;
+  transferAccountId?: string;
 }
 
 interface SnapshotBase {
@@ -132,7 +138,7 @@ type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const VALID_VIEWS = new Set<string>([
   "overview",
   "entries",
-  "savings",
+  "accounts",
   "insights",
   "templates",
   "settings",
@@ -201,7 +207,9 @@ function isValidEntryDraft(value: unknown): value is EntryModalDraftSnapshot {
     (value.shortWindow === undefined ||
       (isString(value.shortWindow) && VALID_SHORT_WINDOWS.has(value.shortWindow))) &&
     (value.moreOpen === undefined || isBoolean(value.moreOpen)) &&
-    (value.changingPlanId === undefined || isString(value.changingPlanId))
+    (value.changingPlanId === undefined || isString(value.changingPlanId)) &&
+    (value.accountId === undefined || isString(value.accountId)) &&
+    (value.transferAccountId === undefined || isString(value.transferAccountId))
   );
 }
 
@@ -223,7 +231,8 @@ function isValidAdjustmentDraft(
     VALID_ADJ_MODES.has(value.mode) &&
     isString(value.date) &&
     isString(value.amount) &&
-    isString(value.note)
+    isString(value.note) &&
+    (value.accountId === undefined || isString(value.accountId))
   );
 }
 
@@ -243,7 +252,9 @@ function isValidTemplateDraft(value: unknown): value is TemplateModalDraftSnapsh
     isString(value.frequencyMonths) &&
     isString(value.totalMonths) &&
     (value.startPaused === undefined || isBoolean(value.startPaused)) &&
-    (value.requireConfirmation === undefined || isBoolean(value.requireConfirmation))
+    (value.requireConfirmation === undefined || isBoolean(value.requireConfirmation)) &&
+    (value.accountId === undefined || value.accountId === null || isString(value.accountId)) &&
+    (value.transferAccountId === undefined || isString(value.transferAccountId))
   );
 }
 

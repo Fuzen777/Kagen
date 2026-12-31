@@ -73,6 +73,7 @@ import type {
 import type { SidebarSide } from "../mobileLayout.ts";
 import type { ResolvedTheme, ThemePreference } from "../theme.ts";
 import type { AndroidUpdateState } from "../androidUpdate.ts";
+import { CHECKING_ID, accountName, everydayAccounts } from "../accounts.ts";
 import { appIdentity } from "../identity.ts";
 import {
   CURRENCY_FORMAT_OPTIONS,
@@ -510,6 +511,8 @@ export function SettingsView({
   const [confirmDeleteCatId, setConfirmDeleteCatId] = useState<string | null>(null);
   const fallbackCatName = data.categories.find((c) => c.id === "other")?.name ?? "Other";
 
+  // With several everyday accounts, the others have their own limit in the Accounts tab.
+  const checkingName = everydayAccounts(data.accounts).length > 1 ? accountName(CHECKING_ID) : null;
   const [confirmReset, setConfirmReset] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -716,7 +719,7 @@ export function SettingsView({
 
           <div className="space-y-1.5">
             <label htmlFor="s-overdraft" className="block font-medium text-[var(--kg-text-2)]">
-              Allowed Overdraft ({currency})
+              Allowed Overdraft{checkingName ? ` for ${checkingName}` : ""} ({currency})
             </label>
             <InstantAmount
               id="s-overdraft"
@@ -835,12 +838,12 @@ export function SettingsView({
 
           <div className="space-y-1.5 sm:col-span-2">
             <span className="block font-medium text-[var(--kg-text-2)]">
-              Default New Entry on Savings Tab
+              Default Transfer on Accounts Tab
             </span>
             <div className="flex flex-wrap items-center gap-3">
               <div
                 role="group"
-                aria-label="Default New Entry on Savings Tab"
+                aria-label="Default Transfer on Accounts Tab"
                 className="inline-flex gap-0.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-0.5"
               >
                 {(
@@ -868,8 +871,8 @@ export function SettingsView({
                 })}
               </div>
               <p className="text-[var(--kg-text-3)]">
-                Controls whether <strong>Add Entry</strong> opened from the <strong>Savings</strong>{" "}
-                tab starts as a Deposit into Savings or a Withdrawal back to checking.
+                Whether <strong>Add Entry</strong>, opened from the <strong>Accounts</strong> tab, starts as
+                a deposit into the savings account that is open or a withdrawal from it.
               </p>
             </div>
           </div>

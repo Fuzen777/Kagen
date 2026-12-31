@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { CircleCheck, PauseCircle, PiggyBank, Trash2, X } from "lucide-react";
-import type { Category, EntryKind, EntrySchedule, SavingsDirection, Template } from "../types.ts";
+import { FIRST_SAVINGS_ID, hasAccountChoice } from "../accounts.ts";
+import type {
+  Account,
+  Category,
+  EntryKind,
+  EntrySchedule,
+  SavingsDirection,
+  Template,
+} from "../types.ts";
 import { categoryType, typeToEntryKind } from "../categoryTypes.ts";
 import { minorToInput, readAmountField } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
@@ -12,6 +20,7 @@ import {
 } from "../savingsHelpers.ts";
 import { isTemplateValid } from "../templateHelpers.ts";
 import type { TemplateModalDraftSnapshot } from "../modalRecovery.ts";
+import { AccountPicker, type AccountChoice } from "./AccountPicker.tsx";
 import { AmountInput } from "./AmountInput.tsx";
 import { OptionToggle } from "./OptionToggle.tsx";
 
@@ -22,6 +31,7 @@ interface Props {
   currency: string;
   wholeUnitsOnly?: boolean;
   categories: Category[];
+  accounts: readonly Account[];
   savingsDirection?: SavingsDirection;
   recoveredDraft?: TemplateModalDraftSnapshot | null;
   onDraftChange?: (draft: TemplateModalDraftSnapshot) => void;
@@ -37,6 +47,7 @@ export function TemplateEditorModal({
   currency,
   wholeUnitsOnly = false,
   categories,
+  accounts,
   savingsDirection,
   recoveredDraft = null,
   onDraftChange,
@@ -110,6 +121,14 @@ export function TemplateEditorModal({
         ? String(initialTemplate.totalMonths)
         : "",
   );
+  const [account, setAccount] = useState<AccountChoice>(() => {
+    const source = recoveredDraft ?? initialTemplate;
+    return {
+      accountId: source?.accountId ?? null,
+      transferAccountId: source?.transferAccountId ?? FIRST_SAVINGS_ID,
+    };
+  });
+  const hasChoice = hasAccountChoice(accounts);
   const [startPaused, setStartPaused] = useState<boolean>(
     recoveredDraft?.startPaused ?? Boolean(initialTemplate?.startPaused),
   );
@@ -139,6 +158,7 @@ export function TemplateEditorModal({
       totalMonths,
       startPaused,
       requireConfirmation,
+      ...account,
     });
   }, [
     open,
@@ -155,6 +175,7 @@ export function TemplateEditorModal({
     totalMonths,
     startPaused,
     requireConfirmation,
+    account,
   ]);
 
   useEffect(() => {
@@ -219,6 +240,8 @@ export function TemplateEditorModal({
           : null,
       startPaused,
       requireConfirmation: requireConfirmation && !isSavings,
+      accountId: account.accountId,
+      transferAccountId: isSavings ? account.transferAccountId : null,
       updatedAt: 0,
     };
 
@@ -335,9 +358,11 @@ export function TemplateEditorModal({
                 style={{ color: isSavings ? "var(--kg-sig-text)" : "var(--kg-text-3)" }}
               />
               <span className="font-medium text-[var(--kg-text-1)]">
-                {baseKind === "expense"
-                  ? "Transfer into Savings Pool"
-                  : "Draw from Savings Pool"}
+                {hasChoice
+                  ? "Transfer Between Accounts"
+                  : baseKind === "expense"
+                    ? "Transfer into Savings"
+                    : "Draw from Savings"}
               </span>
             </label>
           </div>
@@ -520,6 +545,16 @@ export function TemplateEditorModal({
               ))}
             </div>
           </div>
+          )}
+
+          {hasChoice && (
+            <AccountPicker
+              accounts={accounts}
+              kind={kind}
+              value={account}
+              onChange={setAccount}
+              allowMain
+            />
           )}
 
           {!isSavings && (

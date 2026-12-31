@@ -79,7 +79,7 @@ export function ViewTabs({ current, onSelect, entryCount, savingsAlert = false }
                   {entryCount}
                 </span>
               )}
-              {tab.id === "savings" && savingsAlert && (
+              {tab.id === "accounts" && savingsAlert && (
                 <span
                   aria-label="Savings pool goes negative"
                   className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--kg-red)]"

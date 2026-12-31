@@ -100,6 +100,8 @@ export interface PeriodRecord {
   end: string;
   startingBalanceMinor: number | null;
   startingBalanceConfirmed: boolean;
+  /** The starting balance someone set for accounts other than Checking. */
+  otherBalances?: Record<string, number>;
   updatedAt: number;
 }
 
@@ -428,6 +430,9 @@ export interface DashboardPayload {
   overduePaused: OccurrenceView[];
   /** Payments whose day has passed without being confirmed. */
   overdueUnconfirmed: OccurrenceView[];
+  /** Every account over the period of today, whichever one is shown. */
+  accountsToday: AccountPeriodView[];
+  currentPeriodEnd: string;
   prevPeriodId: string;
   nextPeriodId: string;
 }
@@ -582,6 +587,8 @@ export interface EntryPatch {
   totalMonths?: number | null;
   cancelReminder?: CancelReminder | null;
   confirmFrom?: string | null;
+  accountId?: string;
+  transferAccountId?: string;
 }
 
 export interface OverridePatch {

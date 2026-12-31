@@ -8,8 +8,15 @@ import {
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 import { exactMoneyTooltip, fmtMoney } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
-import { isCheckingInflow, isTransferKind } from "../savingsHelpers.ts";
-import type { Category, OccurrenceView, RecurringRuleView } from "../types.ts";
+import {
+  accountFilterOptions,
+  flowSign,
+  hasAccountChoice,
+  rowAccountName,
+  transferLabel,
+} from "../accounts.ts";
+import { isTransferKind } from "../savingsHelpers.ts";
+import type { Account, Category, OccurrenceView, RecurringRuleView } from "../types.ts";
 import { RULE_FILTER_OPTIONS, categoryFilterOptions } from "../filterBarHelpers.ts";
 import { EntryFilterBar } from "./EntryFilterBar.tsx";
 import { PausedBadge } from "./PausedBadge.tsx";
@@ -17,6 +24,7 @@ import { PausedBadge } from "./PausedBadge.tsx";
 interface Props {
   rules: RecurringRuleView[];
   categories: Category[];
+  accounts: readonly Account[];
   currency: string;
   wholeUnitsOnly?: boolean;
   onOpenAdd: () => void;
@@ -28,6 +36,7 @@ interface Props {
 export function RecurringRulesPanel({
   rules,
   categories,
+  accounts,
   currency,
   wholeUnitsOnly = false,
   onOpenAdd,
@@ -38,6 +47,7 @@ export function RecurringRulesPanel({
   const { getTriggerProps } = useTouchContextMenu();
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [accountFilter, setAccountFilter] = useState("all");
   const [ruleFilter, setRuleFilter] = useState<RecurringRuleFilter>("all");
   const [showEnded, setShowEnded] = useState(false);
 
@@ -53,9 +63,10 @@ export function RecurringRulesPanel({
         showEnded,
         search,
         categoryFilter,
+        accountFilter,
         catMap,
       }),
-    [rules, ruleFilter, showEnded, search, categoryFilter, catMap],
+    [rules, ruleFilter, showEnded, search, categoryFilter, accountFilter, catMap],
   );
 
   return (
@@ -83,6 +94,18 @@ export function RecurringRulesPanel({
             value: categoryFilter,
             onChange: setCategoryFilter,
           },
+          ...(hasAccountChoice(accounts)
+            ? [
+                {
+                  id: "account",
+                  label: "Account",
+                  control: "select" as const,
+                  options: accountFilterOptions(accounts, accountFilter),
+                  value: accountFilter,
+                  onChange: setAccountFilter,
+                },
+              ]
+            : []),
         ]}
         toggles={[
           { id: "ended", label: "Show Ended", checked: showEnded, onChange: setShowEnded },
@@ -164,7 +187,7 @@ export function RecurringRulesPanel({
                             color: "var(--kg-sig-text)",
                           }}
                         >
-                          {rule.kind === "transfer_out" ? "To Savings" : "From Savings"}
+                          {transferLabel(rule)}
                         </span>
                       )}
                       {rule.schedule === "recurring" && (
@@ -216,7 +239,7 @@ export function RecurringRulesPanel({
                       )}
                     </div>
                     <div className="truncate text-[var(--kg-text-3)]">
-                      {cat?.name ?? rule.categoryId} ·{" "}
+                      {cat?.name ?? rule.categoryId} · {rowAccountName(rule) && `${rowAccountName(rule)} · `}
                       <span className="tabular-nums">
                         {rule.ended
                           ? rule.latestDate
@@ -247,7 +270,7 @@ export function RecurringRulesPanel({
                   style={isSavings ? { color: "var(--kg-sig-text)" } : undefined}
                   data-tooltip={exactMoneyTooltip(rule.amountMinor, currency, wholeUnitsOnly)}
                 >
-                  {isCheckingInflow(rule.kind) ? "+" : "−"}
+                  {flowSign(rule)}
                   {fmtMoney(rule.amountMinor, currency, wholeUnitsOnly)}
                 </span>
               </button>

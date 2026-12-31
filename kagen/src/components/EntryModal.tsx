@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import type {
+  Account,
   CancelReminder,
   Category,
   Entry,
@@ -46,6 +47,14 @@ import {
   inferAutoCategory,
   type EntrySuggestion,
 } from "../entrySuggestions.ts";
+import {
+  CHECKING_ID,
+  FIRST_SAVINGS_ID,
+  accountName,
+  hasAccountChoice,
+  transferLabel,
+  transferSides,
+} from "../accounts.ts";
 import { exactMoneyTooltip, fmtMoney, minorToInput, readAmountField, todayIso } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { entryLabel } from "../notificationTargets.ts";
@@ -71,6 +80,7 @@ import {
   resolveFallbackExpenseCategoryId,
   resolveIncomeCategoryId,
 } from "../leadingSign.ts";
+import { AccountPicker, type AccountChoice } from "./AccountPicker.tsx";
 import { AmountInput } from "./AmountInput.tsx";
 import { EndsField } from "./EndsField.tsx";
 import { OptionToggle } from "./OptionToggle.tsx";
@@ -92,6 +102,7 @@ type Field =
   | "reminder"
   | "instalments"
   | "category"
+  | "account"
   | "confirmation"
   | "paused";
 
@@ -118,7 +129,11 @@ interface Props {
   categories: Category[];
   templates: Template[];
   historyEntries?: Entry[];
-  savings?: SavingsSummaryView | null;
+  accounts: readonly Account[];
+  mainAccountId: string;
+  /** The savings account transfers use until another one is picked. */
+  savingsAccountId?: string;
+  savingsByAccount?: Readonly<Record<string, SavingsSummaryView>>;
   editingOccurrence: OccurrenceView | null;
   editingBaseEntry: Entry | null;
   seriesEntries: Entry[];
@@ -172,7 +187,10 @@ export function EntryModal({
   categories,
   templates,
   historyEntries = [],
-  savings = null,
+  accounts,
+  mainAccountId,
+  savingsAccountId = FIRST_SAVINGS_ID,
+  savingsByAccount = {},
   editingOccurrence,
   editingBaseEntry,
   seriesEntries,
@@ -325,6 +343,22 @@ export function EntryModal({
         : (editingOccurrence?.categoryId ??
             (initialDraft ? initialValidDraftCategory : initialValidTplCategory))),
   );
+  const [account, setAccount] = useState<AccountChoice>(() => {
+    const source = recoveredDraft ?? editingBaseEntry ?? initialDraft ?? initialTemplate;
+    return {
+      accountId: source?.accountId ?? (isEditing ? CHECKING_ID : mainAccountId),
+      transferAccountId:
+        source?.transferAccountId ?? (isEditing ? FIRST_SAVINGS_ID : savingsAccountId),
+    };
+  });
+  const hasChoice = hasAccountChoice(accounts);
+  /** The savings account this moves money to or from, whose balance is shown beside it. */
+  const sides = useMemo(
+    () => transferSides({ kind, ...account, accountId: account.accountId ?? undefined }),
+    [kind, account],
+  );
+  const poolId = savingsByAccount[sides.to] ? sides.to : sides.from;
+  const pool = savingsByAccount[poolId] ?? null;
   const [frequencyMonths, setFrequencyMonths] = useState(
     recoveredDraft !== null
       ? recoveredDraft.frequencyMonths
@@ -487,6 +521,8 @@ export function EntryModal({
       shortWindow: shortWindow ?? undefined,
       moreOpen,
       changingPlanId: changingPlan?.id,
+      accountId: account.accountId ?? undefined,
+      transferAccountId: account.transferAccountId,
     });
   }, [
     open,
@@ -517,6 +553,7 @@ export function EntryModal({
     shortWindow,
     moreOpen,
     changingPlan,
+    account,
   ]);
 
   useEffect(() => {
@@ -736,6 +773,10 @@ export function EntryModal({
     }
     setPaused(Boolean(tpl.startPaused));
     setRequireConfirmation(Boolean(tpl.requireConfirmation));
+    setAccount({
+      accountId: tpl.accountId ?? mainAccountId,
+      transferAccountId: tpl.transferAccountId ?? savingsAccountId,
+    });
     const target = determineTemplateFocusTarget(tpl);
     if (target) {
       window.requestAnimationFrame(() => {
@@ -769,6 +810,10 @@ export function EntryModal({
         ? minorToInput(item.amountMinor, wholeUnitsOnly)
         : "",
     );
+    setAccount({
+      accountId: item.accountId ?? CHECKING_ID,
+      transferAccountId: item.transferAccountId ?? FIRST_SAVINGS_ID,
+    });
     if (item.schedule === "recurring") {
       setFrequencyMonths(String(item.frequencyMonths ?? 1));
     }
@@ -824,6 +869,8 @@ export function EntryModal({
       name: name.trim(),
       subtitle: subtitle.trim() || null,
       categoryId: isSavings ? "savings" : categoryId,
+      accountId: account.accountId ?? mainAccountId,
+      transferAccountId: account.transferAccountId,
       amountMinor,
       date,
       frequencyMonths:
@@ -961,6 +1008,8 @@ export function EntryModal({
             totalMonths:
               schedule === "instalment" ? Math.max(2, Number(totalMonths) || 2) : null,
             cancelReminder: builtCancelReminder,
+            accountId: account.accountId ?? mainAccountId,
+            transferAccountId: account.transferAccountId,
             // Left out when it stays as it is, so the day it started from is kept.
             ...(requireConfirmation === Boolean(editingBaseEntry?.confirmFrom)
               ? {}
@@ -984,6 +1033,8 @@ export function EntryModal({
           totalMonths:
             schedule === "instalment" ? Math.max(2, Number(totalMonths) || 2) : null,
           instalmentOffset: 0,
+          accountId: account.accountId ?? mainAccountId,
+          transferAccountId: account.transferAccountId,
           cancelReminder: builtCancelReminder,
           paused: schedule === "one_time" ? paused : false,
           pauseRanges:
@@ -1133,7 +1184,7 @@ export function EntryModal({
                         color: "var(--kg-sig-text)",
                       }}
                     >
-                      {kind === "transfer_out" ? "To Savings" : "From Savings"}
+                      {transferLabel(editingOccurrence)}
                     </span>
                   )}
                 </div>
@@ -1400,6 +1451,8 @@ export function EntryModal({
             <>
               <div className="space-y-1.5">
                 <span className="block font-medium text-[var(--kg-text-2)]">Type</span>
+                {/* With several accounts, From and To say which way the money goes. */}
+                {!(isSavings && hasChoice) && (
                 <div className="grid grid-cols-2 gap-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-1">
                   {(["expense", "income"] as const).map((k) => (
                     <button
@@ -1420,6 +1473,7 @@ export function EntryModal({
                     </button>
                   ))}
                 </div>
+                )}
                 <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-xs hover:border-[var(--kg-accent)]">
                   <span className="flex min-w-0 items-center gap-2">
                     <input
@@ -1457,24 +1511,25 @@ export function EntryModal({
                       style={{ color: isSavings ? "var(--kg-sig-text)" : "var(--kg-text-3)" }}
                     />
                     <span className="truncate font-medium text-[var(--kg-text-1)]">
-                      {baseKind === "expense"
-                        ? "Transfer into Savings Pool"
-                        : "Draw from Savings Pool"}
+                      {hasChoice
+                        ? "Transfer Between Accounts"
+                        : baseKind === "expense"
+                          ? "Transfer into Savings"
+                          : "Draw from Savings"}
                     </span>
                   </span>
-                  <span className="shrink-0 tabular-nums text-[var(--kg-text-3)]">
-                    Pool:{" "}
-                    <span
-                      style={{
-                        color:
-                          (savings?.asOfTodayMinor ?? 0) < 0
-                            ? "var(--kg-red)"
-                            : "var(--kg-sig-text)",
-                      }}
-                    >
-                      {fmtMoney(savings?.asOfTodayMinor ?? 0, currency, wholeUnitsOnly)}
+                  {pool && (!hasChoice || isSavings) && (
+                    <span className="shrink-0 tabular-nums text-[var(--kg-text-3)]">
+                      {accountName(poolId)}:{" "}
+                      <span
+                        style={{
+                          color: pool.asOfTodayMinor < 0 ? "var(--kg-red)" : "var(--kg-sig-text)",
+                        }}
+                      >
+                        {fmtMoney(pool.asOfTodayMinor, currency, wholeUnitsOnly)}
+                      </span>
                     </span>
-                  </span>
+                  )}
                 </label>
               </div>
 
@@ -1771,9 +1826,10 @@ export function EntryModal({
             </div>
           )}
 
-          {/* Non-blocking negative Savings Pool warning */}
+          {/* Doesn't stop anyone: a savings account may go below zero */}
           {(!isRecurring || scope !== "all_details") &&
-            kind === "transfer_in" &&
+            isSavings &&
+            savingsByAccount[sides.from] &&
             (() => {
               const draftEval = readAmountField(amount, filledAmountMinor, wholeUnitsOnly);
               const draftMinor =
@@ -1782,7 +1838,7 @@ export function EntryModal({
                   : 0;
               if (draftMinor <= 0) return null;
               const est = estimateSavingsAfterWithdrawal(
-                savings,
+                savingsByAccount[sides.from],
                 date,
                 draftMinor,
                 editingOccurrence,
@@ -1799,7 +1855,7 @@ export function EntryModal({
                 >
                   <AlertTriangle size={14} className="mt-0.5 shrink-0" />
                   <span>
-                    This withdrawal dips your Savings Pool to{" "}
+                    This transfer takes {accountName(sides.from)} down to{" "}
                     <strong className="tabular-nums">
                       {fmtMoney(est.afterBalanceMinor, currency, wholeUnitsOnly)}
                     </strong>{" "}
@@ -2117,6 +2173,10 @@ export function EntryModal({
                 className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
               />
             </div>
+          )}
+
+          {hasChoice && (!isRecurring || scope === "forward") && shows("account") && (
+            <AccountPicker accounts={accounts} kind={kind} value={account} onChange={setAccount} />
           )}
 
           {/* Category Picker (hidden for Savings transfers) */}

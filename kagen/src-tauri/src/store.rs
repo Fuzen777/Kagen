@@ -32,8 +32,8 @@ use kagen_core::plans::{
     stop_options, undo_plan_change,
 };
 use kagen_core::projections::{
-    EntriesHistoryView, InsightsView, OccurrenceView, PeriodSummary, RadarView, RecurringRuleView,
-    compute_entries_history, compute_insights, compute_insights_for_ui_state,
+    AccountPeriodView, EntriesHistoryView, InsightsView, OccurrenceView, PeriodSummary, RadarView,
+    RecurringRuleView, compute_entries_history, compute_insights, compute_insights_for_ui_state,
     compute_overdue_paused, compute_period_summary, compute_radar, compute_recurring_rules,
 };
 use kagen_core::reminders::{
@@ -156,6 +156,9 @@ pub struct DashboardPayload {
     pub radar: RadarView,
     pub overdue_paused: Vec<OccurrenceView>,
     pub overdue_unconfirmed: Vec<OccurrenceView>,
+    /// Every account over the period of today, whichever one is shown.
+    pub accounts_today: Vec<AccountPeriodView>,
+    pub current_period_end: String,
     pub prev_period_id: String,
     pub next_period_id: String,
 }
@@ -528,6 +531,12 @@ pub fn compute_dashboard(
     let radar = compute_radar(&data, &bounds.id, &today_str)?;
     let overdue_paused = compute_overdue_paused(&data, &today_str)?;
     let overdue_unconfirmed = compute_overdue(&data, &today_str)?;
+    let current = period_for_date(&today_str, &data)?;
+    let accounts_today = if current.id == bounds.id {
+        summary.accounts.clone()
+    } else {
+        compute_period_summary(&data, &current.id, &today_str)?.accounts
+    };
     let prev = shift_period(&bounds.id, -1, &data)?;
     let next = shift_period(&bounds.id, 1, &data)?;
     Ok(DashboardPayload {
@@ -535,6 +544,8 @@ pub fn compute_dashboard(
         radar,
         overdue_paused,
         overdue_unconfirmed,
+        accounts_today,
+        current_period_end: current.end,
         prev_period_id: prev.id,
         next_period_id: next.id,
     })

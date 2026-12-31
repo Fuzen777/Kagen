@@ -18,6 +18,7 @@ import type {
   RadarView,
   SnoozeMode,
 } from "../types.ts";
+import { flowSign, transferTotal } from "../accounts.ts";
 import { balanceTone, exactMoneyTooltip, fmtMoney } from "../format.ts";
 import {
   computeBudgetUsage,
@@ -34,7 +35,7 @@ import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryCo
 import { BalanceCurve } from "./BalanceCurve.tsx";
 import { PausedBadge } from "./PausedBadge.tsx";
 import { RollingMoney } from "./RollingMoney.tsx";
-import { StartingBalanceEditor } from "./StartingBalanceEditor.tsx";
+import { StartingBalances } from "./StartingBalances.tsx";
 
 interface Props {
   summary: PeriodSummary;
@@ -44,8 +45,10 @@ interface Props {
   currency: string;
   wholeUnitsOnly?: boolean;
   checkinDismissed: boolean;
-  onConfirmStartingBalance: (minor: number) => void;
-  onResetStartingBalance: () => void;
+  /** Keeps what every account carried over. */
+  onConfirmStartingBalances: () => void;
+  onSaveStartingBalance: (minor: number, accountId: string) => void;
+  onResetStartingBalance: (accountId: string) => void;
   onDismissCheckin: () => void;
   onOpenAdd: () => void;
   onOpenSavings: () => void;
@@ -70,7 +73,8 @@ export function OverviewView({
   currency,
   wholeUnitsOnly = false,
   checkinDismissed,
-  onConfirmStartingBalance,
+  onConfirmStartingBalances,
+  onSaveStartingBalance,
   onResetStartingBalance,
   onDismissCheckin,
   onOpenAdd,
@@ -143,6 +147,7 @@ export function OverviewView({
   const effectiveRadarSeg: RadarSegment =
     radarSeg === "reminders" && radar.reminders.length === 0 ? "upcoming" : radarSeg;
 
+  const transfers = transferTotal(summary);
   const tone = balanceTone(summary.safeToSpendMinor, summary.overdraftLimitMinor);
   const usage = computeBudgetUsage(summary);
   const usageColor =
@@ -249,9 +254,7 @@ export function OverviewView({
             }
             data-tooltip={exactMoneyTooltip(item.amountMinor, currency, wholeUnitsOnly)}
           >
-            {item.kind === "income" || item.kind === "transfer_in"
-              ? "+"
-              : "−"}
+            {flowSign(item)}
             {fmtMoney(item.amountMinor, currency, wholeUnitsOnly)}
           </span>
         </button>
@@ -350,22 +353,13 @@ export function OverviewView({
       {showCheckin &&
         (editingStart ? (
           <div className="rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] p-2">
-            <StartingBalanceEditor
-              key={`checkin-${summary.periodId}-${summary.startingBalanceMinor}`}
-              suggestedMinor={summary.suggestedStartingBalanceMinor}
-              currentMinor={summary.startingBalanceMinor}
-              overridden={summary.startingBalanceOverridden}
+            <StartingBalances
+              summary={summary}
               currency={currency}
               wholeUnitsOnly={wholeUnitsOnly}
-              onSave={(minor) => {
-                onConfirmStartingBalance(minor);
-                setEditingStart(false);
-              }}
-              onResetAuto={() => {
-                onResetStartingBalance();
-                setEditingStart(false);
-              }}
-              onCancel={() => setEditingStart(false)}
+              onSave={onSaveStartingBalance}
+              onReset={onResetStartingBalance}
+              onClose={() => setEditingStart(false)}
             />
           </div>
         ) : (
@@ -387,7 +381,7 @@ export function OverviewView({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => onConfirmStartingBalance(summary.suggestedStartingBalanceMinor)}
+                onClick={onConfirmStartingBalances}
                 className="kg-focus h-8 cursor-pointer rounded-md border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 font-medium text-[var(--kg-text-1)] hover:border-[var(--kg-accent)]"
               >
                 Confirm
@@ -507,18 +501,25 @@ export function OverviewView({
                 />
               </div>
             </div>
-            {(summary.totalSavingsDepositsMinor > 0 || summary.totalSavingsWithdrawalsMinor > 0) && (
+            {transfers && (
               <div>
-                <div className="text-[var(--kg-text-3)]">
-                  {summary.totalSavingsWithdrawalsMinor === 0
-                    ? "To Savings"
-                    : summary.totalSavingsDepositsMinor === 0
-                      ? "From Savings"
-                      : "Savings Net"}
-                </div>
+                <div className="text-[var(--kg-text-3)]">{transfers.label}</div>
                 <div className="mt-0.5 font-medium" style={{ color: "var(--kg-sig-text)" }}>
                   <RollingMoney
-                    minor={summary.netSavingsMinor}
+                    minor={transfers.minor}
+                    currency={currency}
+                    wholeUnitsOnly={wholeUnitsOnly}
+                    signed
+                  />
+                </div>
+              </div>
+            )}
+            {summary.adjustmentsMinor !== 0 && (
+              <div>
+                <div className="text-[var(--kg-text-3)]">Adjustments</div>
+                <div className="mt-0.5 font-medium text-[var(--kg-amber)]">
+                  <RollingMoney
+                    minor={summary.adjustmentsMinor}
                     currency={currency}
                     wholeUnitsOnly={wholeUnitsOnly}
                     signed
@@ -530,22 +531,13 @@ export function OverviewView({
         </div>
 
         {editingHeroStart && (
-          <StartingBalanceEditor
-            key={`hero-${summary.periodId}-${summary.startingBalanceMinor}`}
-            suggestedMinor={summary.suggestedStartingBalanceMinor}
-            currentMinor={summary.startingBalanceMinor}
-            overridden={summary.startingBalanceOverridden}
+          <StartingBalances
+            summary={summary}
             currency={currency}
             wholeUnitsOnly={wholeUnitsOnly}
-            onSave={(minor) => {
-              onConfirmStartingBalance(minor);
-              setEditingHeroStart(false);
-            }}
-            onResetAuto={() => {
-              onResetStartingBalance();
-              setEditingHeroStart(false);
-            }}
-            onCancel={() => setEditingHeroStart(false)}
+            onSave={onSaveStartingBalance}
+            onReset={onResetStartingBalance}
+            onClose={() => setEditingHeroStart(false)}
           />
         )}
 
@@ -605,7 +597,7 @@ export function OverviewView({
           </div>
         )}
 
-        {/* Clickable Savings Pool Glance Pill */}
+        {/* What the savings accounts hold. Opens the Accounts tab. */}
         <button
           type="button"
           onClick={onOpenSavings}
@@ -632,7 +624,7 @@ export function OverviewView({
                   : "var(--kg-sig-text)",
               }}
             />
-            <span className="font-medium text-[var(--kg-text-1)]">Savings Pool</span>
+            <span className="font-medium text-[var(--kg-text-1)]">Savings</span>
             <span
               className="font-semibold tabular-nums"
               style={{
@@ -655,7 +647,7 @@ export function OverviewView({
                   color: "var(--kg-red)",
                 }}
               >
-                {summary.savingsPoolAsOfPeriodMinor < 0 ? "Negative Pool" : "Dips Below 0"}
+                {summary.savingsPoolAsOfPeriodMinor < 0 ? "Negative Balance" : "Dips Below 0"}
               </span>
             )}
           </div>

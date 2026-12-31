@@ -6,6 +6,8 @@ export interface EntryDraft {
   name: string;
   subtitle: string | null;
   categoryId: string;
+  accountId?: string;
+  transferAccountId?: string;
   amountMinor: number;
   date: string;
   frequencyMonths: number | null;
@@ -38,6 +40,8 @@ export function buildDuplicateDraft(
     name: occ.name,
     subtitle: occ.subtitle ?? baseEntry?.subtitle ?? null,
     categoryId: occ.categoryId,
+    accountId: occ.accountId,
+    transferAccountId: occ.transferAccountId,
     amountMinor: occ.amountMinor,
     date: clampDateToPeriod(today, periodStart, periodEnd),
     frequencyMonths:
@@ -66,6 +70,8 @@ export function buildTemplateDraftFromEntry(
     name: occ.name,
     subtitle: occ.subtitle ?? baseEntry?.subtitle ?? null,
     categoryId: occ.categoryId,
+    accountId: occ.accountId ?? null,
+    transferAccountId: occ.transferAccountId ?? null,
     amountMinor: occ.amountMinor > 0 ? occ.amountMinor : null,
     frequencyMonths:
       occ.schedule === "recurring"

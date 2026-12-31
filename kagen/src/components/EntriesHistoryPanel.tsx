@@ -10,8 +10,15 @@ import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryCo
 import { exactMoneyTooltip, fmtMoney, todayIso } from "../format.ts";
 import { findTodayIndex, sumStillToPay } from "../todayBar.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
-import { isCheckingInflow, isTransferKind } from "../savingsHelpers.ts";
-import type { Category, EntriesHistoryView, OccurrenceView } from "../types.ts";
+import {
+  accountFilterOptions,
+  flowSign,
+  hasAccountChoice,
+  rowAccountName,
+  transferLabel,
+} from "../accounts.ts";
+import { isTransferKind } from "../savingsHelpers.ts";
+import type { Account, Category, EntriesHistoryView, OccurrenceView } from "../types.ts";
 import {
   SCHEDULE_FILTER_OPTIONS,
   TYPE_FILTER_OPTIONS,
@@ -30,6 +37,7 @@ interface Props {
   includeFuture: boolean;
   onToggleIncludeFuture: (next: boolean) => void;
   categories: Category[];
+  accounts: readonly Account[];
   currency: string;
   wholeUnitsOnly?: boolean;
   onEditOccurrence: (occ: OccurrenceView) => void;
@@ -42,6 +50,7 @@ export function EntriesHistoryPanel({
   includeFuture,
   onToggleIncludeFuture,
   categories,
+  accounts,
   currency,
   wholeUnitsOnly = false,
   onEditOccurrence,
@@ -52,6 +61,7 @@ export function EntriesHistoryPanel({
   const [typeFilter, setTypeFilter] = useState<EntryTypeFilter>("all");
   const [scheduleFilter, setScheduleFilter] = useState<EntryScheduleFilter>("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [accountFilter, setAccountFilter] = useState("all");
   const [collapsedPeriods, setCollapsedPeriods] = useState<Set<string>>(() => new Set());
 
   const catMap = useMemo(
@@ -65,15 +75,17 @@ export function EntriesHistoryPanel({
       typeFilter,
       scheduleFilter,
       categoryFilter,
+      accountFilter,
       search,
       catMap,
     });
-  }, [history, typeFilter, scheduleFilter, categoryFilter, search, catMap]);
+  }, [history, typeFilter, scheduleFilter, categoryFilter, accountFilter, search, catMap]);
 
   const hasFilters =
     typeFilter !== "all" ||
     scheduleFilter !== "all" ||
     categoryFilter !== "all" ||
+    accountFilter !== "all" ||
     search.trim().length > 0;
 
   const togglePeriod = (periodId: string) => {
@@ -136,9 +148,7 @@ export function EntriesHistoryPanel({
                     color: "var(--kg-sig-text)",
                   }}
                 >
-                  {e.kind === "transfer_out"
-                    ? "To Savings"
-                    : "From Savings"}
+                  {transferLabel(e)}
                 </span>
               )}
               {e.skipped && (
@@ -188,7 +198,7 @@ export function EntriesHistoryPanel({
                 )}
             </div>
             <div className="truncate text-[11px] text-[var(--kg-text-3)]">
-              {cat?.name ?? e.categoryId} ·{" "}
+              {cat?.name ?? e.categoryId} · {rowAccountName(e) && `${rowAccountName(e)} · `}
               <span className="tabular-nums">{e.date}</span>
               {e.dueDate && <span className="tabular-nums"> · Due {e.dueDate}</span>}
             </div>
@@ -212,7 +222,7 @@ export function EntriesHistoryPanel({
             wholeUnitsOnly,
           )}
         >
-          {isCheckingInflow(e.kind) ? "+" : "−"}
+          {flowSign(e)}
           {fmtMoney(e.amountMinor, currency, wholeUnitsOnly)}
         </span>
       </button>
@@ -256,6 +266,18 @@ export function EntriesHistoryPanel({
             value: categoryFilter,
             onChange: setCategoryFilter,
           },
+          ...(hasAccountChoice(accounts)
+            ? [
+                {
+                  id: "account",
+                  label: "Account",
+                  control: "select" as const,
+                  options: accountFilterOptions(accounts, accountFilter),
+                  value: accountFilter,
+                  onChange: setAccountFilter,
+                },
+              ]
+            : []),
         ]}
         toggles={[
           {

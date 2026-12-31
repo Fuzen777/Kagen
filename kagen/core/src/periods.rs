@@ -66,6 +66,8 @@ pub struct EntryPatch {
     pub cancel_reminder: Option<Option<CancelReminder>>,
     #[serde(default, deserialize_with = "deserialize_double_option")]
     pub confirm_from: Option<Option<String>>,
+    pub account_id: Option<String>,
+    pub transfer_account_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -698,6 +700,12 @@ pub fn edit_entry_forward(
         if let Some(from) = patch.confirm_from {
             target.confirm_from = from;
         }
+        if let Some(account) = patch.account_id {
+            target.account_id = account;
+        }
+        if let Some(account) = patch.transfer_account_id {
+            target.transfer_account_id = account;
+        }
         target.updated_at = now_ms;
         return Ok(target.clone());
     }
@@ -739,6 +747,14 @@ fn keeps_its_payments(
             .is_none_or(|v| *v == rule.category_id)
         && patch.amount_minor.is_none_or(|v| v == rule.amount_minor)
         && patch.confirm_from.is_none()
+        && patch
+            .account_id
+            .as_ref()
+            .is_none_or(|v| *v == rule.account_id)
+        && patch
+            .transfer_account_id
+            .as_ref()
+            .is_none_or(|v| *v == rule.transfer_account_id)
         && patch
             .frequency_months
             .is_none_or(|v| v.max(1) == rule.frequency_months.unwrap_or(1).max(1))
@@ -862,8 +878,10 @@ pub(crate) fn split_rule(
             Some(sub) => normalize_optional_text(sub),
             None => old_snapshot.subtitle,
         },
-        account_id: old_snapshot.account_id,
-        transfer_account_id: old_snapshot.transfer_account_id,
+        account_id: patch.account_id.unwrap_or(old_snapshot.account_id),
+        transfer_account_id: patch
+            .transfer_account_id
+            .unwrap_or(old_snapshot.transfer_account_id),
         category_id: patch.category_id.unwrap_or(old_snapshot.category_id),
         amount_minor: patch.amount_minor.unwrap_or(old_snapshot.amount_minor),
         date: first_date.format_iso(),

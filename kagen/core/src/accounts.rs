@@ -394,6 +394,24 @@ mod tests {
     }
 
     #[test]
+    fn what_a_new_account_opens_with_is_no_gap() {
+        let mut data = budget(true);
+        upsert_account(&mut data, account("cash", true), 6).unwrap();
+        ensure_period_record(&mut data, "2027-01-01", 6)
+            .unwrap()
+            .set_starting_balance_of("cash", Some(50_000));
+        let summary = january(&data);
+        assert_eq!(summary.starting_balance_minor, 161_000);
+        assert_eq!(summary.starting_balance_adjustment_minor, 0);
+        // The same in a later period is one.
+        ensure_period_record(&mut data, "2027-02-01", 7)
+            .unwrap()
+            .set_starting_balance_of("cash", Some(40_000));
+        let february = compute_period_summary(&data, "2027-02-01", TODAY).unwrap();
+        assert_eq!(february.starting_balance_adjustment_minor, -10_000);
+    }
+
+    #[test]
     fn starting_balances_follow_their_period() {
         for scope in [StartDayScope::AllPeriods, StartDayScope::CurrentAndFuture] {
             let mut data = budget(true);

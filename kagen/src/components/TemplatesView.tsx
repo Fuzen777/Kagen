@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
 import { LayoutTemplate, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import type { Category, Template } from "../types.ts";
+import { transferLabel } from "../accounts.ts";
 import { exactMoneyTooltip, fmtMoney } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { templateDisplayLabel } from "../templateHelpers.ts";
 
 interface Props {
   templates: Template[];
+  mainAccountId: string;
   categories: Category[];
   currency: string;
   wholeUnitsOnly?: boolean;
@@ -18,6 +20,7 @@ interface Props {
 
 export function TemplatesView({
   templates,
+  mainAccountId,
   categories,
   currency,
   wholeUnitsOnly = false,
@@ -156,7 +159,11 @@ export function TemplatesView({
                           className="rounded px-1.5 py-0.5 text-[11px] font-medium"
                           style={{ backgroundColor: "var(--kg-sig-soft)", color: "var(--kg-sig-text)" }}
                         >
-                          {tpl.kind === "transfer_out" ? "To Savings" : "From Savings"}
+                          {transferLabel({
+                            kind: tpl.kind,
+                            accountId: tpl.accountId ?? mainAccountId,
+                            transferAccountId: tpl.transferAccountId ?? undefined,
+                          })}
                         </span>
                       )}
                       {tpl.schedule === "instalment" && tpl.totalMonths && (

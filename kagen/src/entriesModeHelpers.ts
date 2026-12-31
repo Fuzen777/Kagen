@@ -1,3 +1,4 @@
+import { isOnAccount } from "./accounts.ts";
 import { filterEntries, type EntryFilterCriteria } from "./entryFilterHelpers.ts";
 import type {
   Category,
@@ -37,14 +38,24 @@ export interface RecurringRuleFilterCriteria {
   showEnded: boolean;
   search: string;
   categoryFilter: string;
+  /** Every account when left out. */
+  accountFilter?: string;
   catMap: Readonly<Record<string, Category>>;
 }
 
 export function filterRecurringRules(
   rules: readonly RecurringRuleView[],
-  { filter, showEnded, search, categoryFilter, catMap }: RecurringRuleFilterCriteria,
+  {
+    filter,
+    showEnded,
+    search,
+    categoryFilter,
+    accountFilter = "all",
+    catMap,
+  }: RecurringRuleFilterCriteria,
 ): RecurringRuleView[] {
   let rows = showEnded ? [...rules] : rules.filter((r) => !r.ended);
+  if (accountFilter !== "all") rows = rows.filter((r) => isOnAccount(r, accountFilter));
 
   if (filter === "monthly") {
     rows = rows.filter(
