@@ -180,6 +180,8 @@ export interface PeriodOverride {
   updatedAt: number;
 }
 
+export type CategoryType = "expense" | "income" | "savings";
+
 export interface Category {
   id: string;
   name: string;
@@ -187,6 +189,8 @@ export interface Category {
   color?: string | null;
   /** Absent until a family is picked: the icon's default one counts then. */
   familyId?: string | null;
+  /** Absent until it is set: the icon's default type counts then. */
+  defaultType?: CategoryType | null;
   sortOrder: number;
   archived: boolean;
   updatedAt: number;

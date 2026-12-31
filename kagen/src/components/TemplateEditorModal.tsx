@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PauseCircle, PiggyBank, Trash2, X } from "lucide-react";
-import type { Category, EntryKind, EntrySchedule, Template } from "../types.ts";
+import type { Category, EntryKind, EntrySchedule, SavingsDirection, Template } from "../types.ts";
+import { categoryType, typeToEntryKind } from "../categoryTypes.ts";
 import { minorToInput, readAmountField } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import {
@@ -20,6 +21,7 @@ interface Props {
   currency: string;
   wholeUnitsOnly?: boolean;
   categories: Category[];
+  savingsDirection?: SavingsDirection;
   recoveredDraft?: TemplateModalDraftSnapshot | null;
   onDraftChange?: (draft: TemplateModalDraftSnapshot) => void;
   onClose: () => void;
@@ -34,6 +36,7 @@ export function TemplateEditorModal({
   currency,
   wholeUnitsOnly = false,
   categories,
+  savingsDirection,
   recoveredDraft = null,
   onDraftChange,
   onClose,
@@ -108,6 +111,10 @@ export function TemplateEditorModal({
   );
   const [startPaused, setStartPaused] = useState<boolean>(
     recoveredDraft?.startPaused ?? Boolean(initialTemplate?.startPaused),
+  );
+  // Until the type is chosen by hand, a new template's follows its category.
+  const [typeLockedByUser, setTypeLockedByUser] = useState(
+    mode === "edit" || recoveredDraft !== null,
   );
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -205,7 +212,7 @@ export function TemplateEditorModal({
           ? Math.min(60, Math.floor(parsedTotal))
           : null,
       startPaused,
-      updatedAt: Date.now(),
+      updatedAt: 0,
     };
 
     if (!isTemplateValid(draft)) {
@@ -282,7 +289,10 @@ export function TemplateEditorModal({
                   key={k}
                   type="button"
                   aria-pressed={baseKind === k}
-                  onClick={() => setBaseKind(k)}
+                  onClick={() => {
+                    setBaseKind(k);
+                    setTypeLockedByUser(true);
+                  }}
                   className={`kg-focus h-8 cursor-pointer rounded-md font-medium ${
                     baseKind === k
                       ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
@@ -299,6 +309,7 @@ export function TemplateEditorModal({
                 checked={isSavings}
                 onChange={(e) => {
                   const checked = e.target.checked;
+                  setTypeLockedByUser(true);
                   setIsSavings(checked);
                   if (checked) {
                     if (categoryId && categoryId !== "savings") {
@@ -482,8 +493,14 @@ export function TemplateEditorModal({
                   aria-pressed={categoryId === cat.id}
                   onClick={() => {
                     const nextCat = categoryId === cat.id ? "" : cat.id;
+                    const nextKind =
+                      nextCat && !typeLockedByUser
+                        ? typeToEntryKind(categoryType(cat), savingsDirection)
+                        : kind;
+                    setBaseKind(baseCashflowKind(nextKind));
+                    setIsSavings(isSavingsKind(nextKind));
                     setCategoryId(nextCat);
-                    lastNonSavingsCatRef.current = nextCat;
+                    if (!isSavingsKind(nextKind)) lastNonSavingsCatRef.current = nextCat;
                   }}
                   className={`kg-focus flex h-10 cursor-pointer items-center justify-center rounded-lg border ${
                     categoryId === cat.id

@@ -21,9 +21,11 @@ import type {
   EntrySchedule,
   OccurrenceView,
   OverridePatch,
+  SavingsDirection,
   SavingsSummaryView,
   Template,
 } from "../types.ts";
+import { categoryType, firstExpenseCategoryId, typeToEntryKind } from "../categoryTypes.ts";
 import {
   baseCashflowKind,
   entryKindToggleLabel,
@@ -71,6 +73,8 @@ interface Props {
   initialTemplate?: Template | null;
   initialDraft?: EntryDraft | null;
   defaultKind?: EntryKind;
+  /** What a Savings entry starts as: a deposit, unless Settings says otherwise. */
+  savingsDirection?: SavingsDirection;
   initialScope?: EditScope;
   focusAmount?: boolean;
   initialConfirmDelete?: boolean;
@@ -113,6 +117,7 @@ export function EntryModal({
   initialTemplate = null,
   initialDraft = null,
   defaultKind = "expense",
+  savingsDirection,
   initialScope,
   focusAmount = false,
   initialConfirmDelete = false,
@@ -141,7 +146,7 @@ export function EntryModal({
   const hasHistory = isEditing && seriesEntries.length > 1;
 
   const activeCategories = categories.filter((c) => !c.archived);
-  const defaultCat = activeCategories[0]?.id ?? "other";
+  const defaultCat = firstExpenseCategoryId(activeCategories);
 
   const initialSeriesTotalMonths =
     (editingBaseEntry?.instalmentOffset ?? 0) + (editingBaseEntry?.totalMonths ?? 4);
@@ -313,6 +318,12 @@ export function EntryModal({
       Boolean(initialTemplate?.categoryId),
   );
   const [autoCategoryActive, setAutoCategoryActive] = useState(false);
+  // Until the type is chosen by hand, it follows the category. Add Entry from the Savings tab already chose it.
+  const [typeLockedByUser, setTypeLockedByUser] = useState(
+    isEditing ||
+      Boolean(recoveredDraft) ||
+      (!initialDraft && !initialTemplate && isSavingsKind(defaultKind)),
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
@@ -475,6 +486,26 @@ export function EntryModal({
 
   if (!open) return null;
 
+  /** Picks a category, by hand or from the title, along with the type it stands for. */
+  const pickCategory = (nextId: string) => {
+    const picked = activeCategories.find((c) => c.id === nextId);
+    const nextKind =
+      picked && !typeLockedByUser
+        ? typeToEntryKind(categoryType(picked), savingsDirection)
+        : kind;
+    setBaseKind(baseCashflowKind(nextKind));
+    setIsSavings(isSavingsKind(nextKind));
+    if (isSavingsKind(nextKind)) {
+      setCategoryId("savings");
+      setReminderEnabled(false);
+      setReminderPanelOpen(false);
+      return;
+    }
+    setCategoryId(nextId);
+    if (nextId !== "savings") lastNonSavingsCatRef.current = nextId;
+    if (nextKind === "expense" && nextId !== incomeCatId) lastExpenseCatRef.current = nextId;
+  };
+
   const applyTemplate = (tplId: string) => {
     const tpl = templates.find((t) => t.id === tplId);
     if (!tpl) return;
@@ -581,29 +612,13 @@ export function EntryModal({
 
     const trimmed = next.trim();
     setDropdownOpen(trimmed.length > 0);
-    if (!categoryLockedByUser && kind === "expense" && !isSavings) {
-      if (!trimmed) {
-        if (autoCategoryActive) {
-          setCategoryId(defaultCat);
-          lastExpenseCatRef.current =
-            defaultCat !== incomeCatId
-              ? defaultCat
-              : resolveFallbackExpenseCategoryId(activeCategories, incomeCatId);
-          setAutoCategoryActive(false);
-        }
-        return;
-      }
-      const inferred = inferAutoCategory(trimmed, historyEntries, activeCategories);
-      if (inferred) {
-        setCategoryId(inferred);
-        if (inferred !== incomeCatId) {
-          lastExpenseCatRef.current = inferred;
-        }
-        setAutoCategoryActive(true);
-      } else if (autoCategoryActive) {
-        setCategoryId(defaultCat);
-        setAutoCategoryActive(false);
-      }
+    if (!categoryLockedByUser && (!typeLockedByUser || kind === "expense")) {
+      const inferred = trimmed
+        ? inferAutoCategory(trimmed, historyEntries, activeCategories)
+        : null;
+      if (inferred) pickCategory(inferred);
+      else if (autoCategoryActive) pickCategory(defaultCat);
+      setAutoCategoryActive(inferred !== null);
     }
   };
 
@@ -1084,7 +1099,10 @@ export function EntryModal({
                       key={k}
                       type="button"
                       aria-pressed={baseKind === k}
-                      onClick={() => setBaseKind(k)}
+                      onClick={() => {
+                        setBaseKind(k);
+                        setTypeLockedByUser(true);
+                      }}
                       className={`kg-focus h-8 cursor-pointer rounded-md font-medium ${
                         baseKind === k
                           ? "border border-[var(--kg-accent)] bg-[var(--kg-active)] text-[var(--kg-text-1)]"
@@ -1102,6 +1120,7 @@ export function EntryModal({
                       checked={isSavings}
                       onChange={(e) => {
                         const checked = e.target.checked;
+                        setTypeLockedByUser(true);
                         setIsSavings(checked);
                         if (checked) {
                           if (categoryId && categoryId !== "savings") {
@@ -1406,6 +1425,7 @@ export function EntryModal({
                       categories,
                     });
                     setAmount(res.nextValue);
+                    if (res.nextValue !== raw) setTypeLockedByUser(true);
                     if (res.flippedTo) {
                       setBaseKind(res.nextKind === "income" ? "income" : "expense");
                       setCategoryId(res.nextCategoryId);
@@ -1771,15 +1791,9 @@ export function EntryModal({
                   aria-label={cat.name}
                   aria-pressed={categoryId === cat.id}
                   onClick={() => {
-                    setCategoryId(cat.id);
+                    pickCategory(cat.id);
                     setCategoryLockedByUser(true);
                     setAutoCategoryActive(false);
-                    if (cat.id !== "savings") {
-                      lastNonSavingsCatRef.current = cat.id;
-                    }
-                    if (kind === "expense" && cat.id !== incomeCatId) {
-                      lastExpenseCatRef.current = cat.id;
-                    }
                   }}
                   className={`kg-focus flex h-10 cursor-pointer items-center justify-center rounded-lg border ${
                     categoryId === cat.id

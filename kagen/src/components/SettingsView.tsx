@@ -28,6 +28,7 @@ import {
   type AboutUpdaterProps,
   SegmentedControl,
   ToggleSwitch,
+  useContextMenu,
 } from "@fuzen/ui/react";
 import type { BackdropChoice, BackdropSupport } from "@fuzen/ui/tauri/react";
 import {
@@ -38,6 +39,7 @@ import {
   Bell,
   Check,
   CheckCircle2,
+  ChevronDown,
   Cloud,
   CloudOff,
   CloudUpload,
@@ -59,6 +61,7 @@ import {
 import type {
   Category,
   CategoryFamily,
+  CategoryType,
   DataLocationInfo,
   KagenData,
   ReminderOsStatus,
@@ -90,6 +93,7 @@ import {
 } from "../icons.tsx";
 import { describeDriveSyncState, type DriveSyncState } from "../syncState.ts";
 import { currencyOptions } from "../currencies.ts";
+import { CATEGORY_TYPE_LABELS, categoryType, categoryTypeChoices } from "../categoryTypes.ts";
 import { familyOf } from "../families.ts";
 import { FamiliesSection, FamilyButton } from "./FamiliesSection.tsx";
 import { InstantAmount, InstantNumber } from "./InstantFields.tsx";
@@ -163,6 +167,7 @@ interface SortableCategoryRowProps {
   /** Set while categories take their family's color. */
   families: readonly CategoryFamily[] | null;
   onPickFamily: (cat: Category, family: CategoryFamily) => void;
+  onPickType: (cat: Category, type: CategoryType) => void;
   displayColor: string | null;
   isEditing: boolean;
   editDraft: string;
@@ -209,6 +214,7 @@ function SortableCategoryRow({
   cat,
   families,
   onPickFamily,
+  onPickType,
   displayColor,
   isEditing,
   editDraft,
@@ -227,6 +233,7 @@ function SortableCategoryRow({
   onConfirmDelete,
   onCancelDelete,
 }: SortableCategoryRowProps) {
+  const { openContextMenu } = useContextMenu();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: cat.id,
   });
@@ -327,16 +334,41 @@ function SortableCategoryRow({
             </button>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => onStartEdit(cat)}
-            data-tooltip="Click to Rename"
-            className={`kg-focus min-w-0 flex-1 cursor-pointer truncate rounded px-1.5 py-1 text-left font-medium hover:bg-[var(--kg-control)] ${
-              cat.archived ? "text-[var(--kg-text-3)] line-through" : "text-[var(--kg-text-1)]"
-            }`}
-          >
-            {cat.name}
-          </button>
+          <div className="min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => onStartEdit(cat)}
+              data-tooltip="Click to Rename"
+              className={`kg-focus block w-full cursor-pointer truncate rounded px-1.5 py-0.5 text-left font-medium hover:bg-[var(--kg-control)] ${
+                cat.archived ? "text-[var(--kg-text-3)] line-through" : "text-[var(--kg-text-1)]"
+              }`}
+            >
+              {cat.name}
+            </button>
+            <button
+              type="button"
+              data-tooltip="Type of New Entries in This Category"
+              aria-label={`Change Default Type of ${cat.name}`}
+              aria-haspopup="menu"
+              onClick={(event) => {
+                const box = event.currentTarget.getBoundingClientRect();
+                openContextMenu(
+                  { x: box.left, y: box.bottom + 4 },
+                  categoryTypeChoices(cat).map((type) => ({
+                    id: type,
+                    label: CATEGORY_TYPE_LABELS[type],
+                    checked: type === categoryType(cat),
+                    onSelect: () => onPickType(cat, type),
+                  })),
+                  { ariaLabel: "Default Types" },
+                );
+              }}
+              className="kg-focus inline-flex cursor-pointer items-center gap-0.5 rounded px-1.5 py-0.5 text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+            >
+              <span>{CATEGORY_TYPE_LABELS[categoryType(cat)]}</span>
+              <ChevronDown size={11} />
+            </button>
+          </div>
         )}
       </div>
 
@@ -1139,6 +1171,9 @@ export function SettingsView({
                     families={families}
                     onPickFamily={(target, family) =>
                       void onUpsertCategory({ ...target, familyId: family.id })
+                    }
+                    onPickType={(target, type) =>
+                      void onUpsertCategory({ ...target, defaultType: type })
                     }
                     displayColor={displayColor}
                     isEditing={editingCatId === cat.id}

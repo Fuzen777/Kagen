@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 /// Raise this with every change to what is stored: an app with a lower number then refuses the budget instead of saving
 /// it without what it doesn't know. `storage` converts older budgets.
-pub const SCHEMA_VERSION: u32 = 3;
+pub const SCHEMA_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -319,6 +319,14 @@ impl PeriodOverride {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CategoryType {
+    Expense,
+    Income,
+    Savings,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Category {
@@ -330,6 +338,9 @@ pub struct Category {
     /// Absent until a family is picked: the icon's default one counts then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub family_id: Option<String>,
+    /// What picking this category makes of a new entry. Absent until it is set: the icon's default one counts then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_type: Option<CategoryType>,
     pub sort_order: u32,
     pub archived: bool,
     pub updated_at: u64,
@@ -533,6 +544,7 @@ pub fn default_categories(updated_at: u64) -> Vec<Category> {
             icon: (*icon).to_string(),
             color: default_category_color(id).map(str::to_string),
             family_id: None,
+            default_type: None,
             sort_order: i as u32,
             archived: false,
             updated_at,
@@ -559,6 +571,7 @@ pub fn ensure_savings_category(data: &mut KagenData, updated_at: u64) {
         icon: "piggy-bank".to_string(),
         color: default_category_color("savings").map(str::to_string),
         family_id: None,
+        default_type: None,
         sort_order: next_sort,
         archived: false,
         updated_at,

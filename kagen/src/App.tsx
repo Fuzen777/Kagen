@@ -2789,6 +2789,7 @@ function KagenAppInner() {
           }
           open={modalOpen}
           defaultKind={defaultAddKind}
+          savingsDirection={data.settings.defaultSavingsDirection}
           currency={data.settings.currency}
           wholeUnitsOnly={data.settings.wholeUnitsOnly}
           activePeriodId={editingOcc?.periodId ?? dashboard.summary.periodId}
@@ -2951,6 +2952,7 @@ function KagenAppInner() {
           currency={data.settings.currency}
           wholeUnitsOnly={data.settings.wholeUnitsOnly}
           categories={data.categories}
+          savingsDirection={data.settings.defaultSavingsDirection}
           recoveredDraft={tplRecoveredDraft}
           onDraftChange={handleTplDraftChange}
           onClose={closeTplModal}

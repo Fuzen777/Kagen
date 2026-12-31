@@ -826,7 +826,20 @@ mod integration_tests {
         }"#;
         let parsed: crate::model::Category = serde_json::from_str(legacy_cat).unwrap();
         assert_eq!(parsed.color, None);
-        assert_eq!(parsed.family_id, None);
+        assert_eq!(
+            (parsed.family_id.clone(), parsed.default_type),
+            (None, None)
+        );
+        let typed = crate::model::Category {
+            default_type: Some(crate::model::CategoryType::Income),
+            ..parsed
+        };
+        let stored = serde_json::to_string(&typed).unwrap();
+        assert!(stored.contains(r#""defaultType":"income""#));
+        assert_eq!(
+            serde_json::from_str::<crate::model::Category>(&stored).unwrap(),
+            typed
+        );
 
         let mut local = KagenData::empty();
         if let Some(cat) = local.categories.iter_mut().find(|c| c.id == "groceries") {
@@ -1664,6 +1677,7 @@ mod integration_tests {
             icon: "sparkles".into(),
             color: None,
             family_id: None,
+            default_type: None,
             sort_order: 99,
             archived: false,
             updated_at: 100,
