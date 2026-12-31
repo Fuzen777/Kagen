@@ -24,6 +24,8 @@ export interface AmountInputProps {
   allowNegative?: boolean;
   wholeUnitsOnly?: boolean;
   autoFocus?: boolean;
+  /** Off where the value saves by itself, so scrolling past the field never changes it. */
+  stepOnHover?: boolean;
   inputRef?: React.RefObject<HTMLInputElement | null>;
   className?: string;
 }
@@ -66,6 +68,7 @@ export function AmountInput({
   allowNegative = false,
   wholeUnitsOnly = false,
   autoFocus = false,
+  stepOnHover = true,
   inputRef: externalRef,
   className = "",
 }: AmountInputProps) {
@@ -128,11 +131,11 @@ export function AmountInput({
     if (!el) return;
 
     const handleWheel = (event: WheelEvent) => {
-      if (event.deltaY === 0) return;
+      const focused = document.activeElement === el;
+      if (event.deltaY === 0 || (!focused && !stepOnHover)) return;
       event.preventDefault();
       event.stopPropagation();
 
-      const focused = document.activeElement === el;
       const direction: 1 | -1 = event.deltaY < 0 ? 1 : -1;
       const zoneOverride = focused ? undefined : detectHoverZone(el, event.clientX);
 
@@ -162,7 +165,7 @@ export function AmountInput({
     return () => {
       el.removeEventListener("wheel", handleWheel);
     };
-  }, [inputRef]);
+  }, [inputRef, stepOnHover]);
 
   const mathEval = evaluateAmountExpression(value);
 

@@ -1975,7 +1975,6 @@ function KagenAppInner() {
       />
     ) : (
       <SettingsView
-        key={`${data.settings.defaultStartDay}|${data.settings.currency}|${data.settings.allowedOverdraftMinor}|${data.settings.renewalsCount}|${data.settings.renewalsMinFrequency}|${data.settings.wholeUnitsOnly}|${currencyFormat}|${numberFormat}`}
         data={data}
         runtime={runtime}
         themePref={themePref}

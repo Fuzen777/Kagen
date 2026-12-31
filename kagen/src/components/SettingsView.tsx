@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   DndContext,
   KeyboardSensor,
@@ -20,8 +20,10 @@ import { CSS } from "@dnd-kit/utilities";
 import { formatBytes, formatRelativeCheckTime } from "@fuzen/ui/core";
 import {
   ColorPickerPopover,
+  ComboBox,
   DataLocationRow,
   IconPickerPopover,
+  NumberStepper,
   WhatsNewAboutCard,
   type AboutUpdaterProps,
   SegmentedControl,
@@ -66,14 +68,11 @@ import type { SidebarSide } from "../mobileLayout.ts";
 import type { ResolvedTheme, ThemePreference } from "../theme.ts";
 import type { AndroidUpdateState } from "../androidUpdate.ts";
 import { appIdentity } from "../identity.ts";
-import { evaluateAmountExpression } from "../amountMath.ts";
 import {
   CURRENCY_FORMAT_OPTIONS,
   NUMBER_FORMAT_OPTIONS,
   exactMoneyTooltip,
   fmtMoney,
-  inputToMinor,
-  minorToInput,
   resolveCurrencySymbol,
 } from "../format.ts";
 import {
@@ -88,7 +87,8 @@ import {
   resolveRawCategoryColor,
 } from "../icons.tsx";
 import { describeDriveSyncState, type DriveSyncState } from "../syncState.ts";
-import { AmountInput } from "./AmountInput.tsx";
+import { currencyOptions } from "../currencies.ts";
+import { InstantAmount, InstantNumber } from "./InstantFields.tsx";
 import { WindowTransparencyRow } from "./WindowTransparencyRow.tsx";
 
 interface Props {
@@ -415,16 +415,13 @@ export function SettingsView({
 }: Props) {
   const identity = appIdentity(runtime.is_dev_build);
   const wholeUnitsOnly = data.settings.wholeUnitsOnly;
-  const [startDay, setStartDay] = useState(String(data.settings.defaultStartDay));
+  // Kept only until Apply, which may recalculate past periods.
+  const [startDayDraft, setStartDayDraft] = useState<number | null>(null);
+  const startDay = startDayDraft ?? data.settings.defaultStartDay;
   const [startDayScope, setStartDayScope] = useState<StartDayScope>("current_and_future");
-  const [currency, setCurrency] = useState(data.settings.currency);
-  const [overdraft, setOverdraft] = useState(
-    minorToInput(Math.abs(data.settings.allowedOverdraftMinor), wholeUnitsOnly),
-  );
-  const [renewalsCount, setRenewalsCount] = useState(String(data.settings.renewalsCount));
-  const [renewalsMinFreq, setRenewalsMinFreq] = useState(
-    String(data.settings.renewalsMinFrequency),
-  );
+  const { currency } = data.settings;
+  const currencyChoices = useMemo(() => currencyOptions(currency), [currency]);
+  const overdraftLimitMinor = -Math.abs(data.settings.allowedOverdraftMinor);
 
   // Category creation & editing state
   const [newCatName, setNewCatName] = useState("");
@@ -584,24 +581,22 @@ export function SettingsView({
         <h2 className="text-sm font-semibold">Budget Periods</h2>
         <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
           <div className="space-y-1.5">
-            <label htmlFor="s-start-day" className="block font-medium text-[var(--kg-text-2)]">
+            <span className="block font-medium text-[var(--kg-text-2)]">
               Default Period Start Day (1–28)
-            </label>
+            </span>
             <div className="flex flex-wrap gap-2">
-              <input
-                id="s-start-day"
-                type="number"
+              <NumberStepper
+                value={startDay}
                 min={1}
                 max={28}
-                value={startDay}
-                onChange={(e) => setStartDay(e.target.value)}
-                className="h-9 w-20 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+                ariaLabel="Default Period Start Day"
+                onChange={setStartDayDraft}
               />
               <select
                 aria-label="Start Day Scope"
                 value={startDayScope}
                 onChange={(e) => setStartDayScope(e.target.value as StartDayScope)}
-                className="h-9 min-w-[170px] flex-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-xs text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+                className="h-[30px] min-w-[170px] flex-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-xs text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
               >
                 <option value="current_and_future">Current &amp; Future (Recommended)</option>
                 <option value="all_periods">All Periods (Retcon Past)</option>
@@ -610,12 +605,9 @@ export function SettingsView({
               <button
                 type="button"
                 onClick={() =>
-                  void onUpdateStartDay(
-                    Math.min(28, Math.max(1, Number(startDay) || 1)),
-                    startDayScope,
-                  )
+                  void onUpdateStartDay(startDay, startDayScope).then(() => setStartDayDraft(null))
                 }
-                className="kg-focus h-9 cursor-pointer rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 font-medium text-[var(--kg-text-1)] hover:border-[var(--kg-accent)]"
+                className="kg-focus h-[30px] cursor-pointer rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 font-medium text-[var(--kg-text-1)] hover:border-[var(--kg-accent)]"
               >
                 Apply
               </button>
@@ -630,104 +622,70 @@ export function SettingsView({
             </p>
           </div>
 
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <label htmlFor="s-currency" className="block font-medium text-[var(--kg-text-2)]">
-              Currency (ISO 4217)
+              Currency
             </label>
-            <div className="flex gap-2">
-              <input
+            <div className="max-w-64">
+              <ComboBox
                 id="s-currency"
-                type="text"
-                maxLength={5}
+                options={currencyChoices}
                 value={currency}
-                onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-                className="h-9 w-24 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm font-mono uppercase text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+                onChange={(next) => void onUpdateSettings({ currency: next })}
+                clearable={false}
+                placeholder="Code, Symbol or Name"
+                emptyMessage="No matching currency"
               />
-              <button
-                type="button"
-                onClick={() => void onUpdateSettings({ currency })}
-                className="kg-focus h-9 cursor-pointer rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 font-medium text-[var(--kg-text-1)] hover:border-[var(--kg-accent)]"
-              >
-                Save
-              </button>
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor="s-overdraft" className="block font-medium text-[var(--kg-text-2)]">
-              Allowed Overdraft ({data.settings.currency})
-            </label>
-            <div className="flex gap-2">
-              <AmountInput
-                id="s-overdraft"
-                value={overdraft}
-                onChange={setOverdraft}
-                currency={data.settings.currency}
-                allowNegative={false}
-                wholeUnitsOnly={wholeUnitsOnly}
-                className="h-9 w-28 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  const evalRes = evaluateAmountExpression(overdraft);
-                  if (overdraft.trim() && !evalRes.ok) return;
-                  void onUpdateSettings({
-                    allowedOverdraftMinor: -Math.abs(inputToMinor(overdraft)),
-                  });
-                }}
-                className="kg-focus h-9 cursor-pointer rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 font-medium text-[var(--kg-text-1)] hover:border-[var(--kg-accent)]"
-              >
-                Save
-              </button>
             </div>
             <p className="text-[var(--kg-text-3)]">
-               Amber zone runs down to{" "}
+              Search by code, symbol or name. Changing it never converts your amounts.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="s-overdraft" className="block font-medium text-[var(--kg-text-2)]">
+              Allowed Overdraft ({currency})
+            </label>
+            <InstantAmount
+              id="s-overdraft"
+              savedMinor={-overdraftLimitMinor}
+              onSave={(minor) => onUpdateSettings({ allowedOverdraftMinor: -minor })}
+              currency={currency}
+              wholeUnitsOnly={wholeUnitsOnly}
+              className="h-9 w-28 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
+            />
+            <p className="text-[var(--kg-text-3)]">
+              Amber zone runs down to{" "}
               <span
                 className="tabular-nums"
-                data-tooltip={exactMoneyTooltip(-Math.abs(inputToMinor(overdraft)), data.settings.currency, wholeUnitsOnly)}
+                data-tooltip={exactMoneyTooltip(overdraftLimitMinor, currency, wholeUnitsOnly)}
               >
-                {fmtMoney(-Math.abs(inputToMinor(overdraft)), data.settings.currency, wholeUnitsOnly)}
+                {fmtMoney(overdraftLimitMinor, currency, wholeUnitsOnly)}
               </span>
               .
             </p>
           </div>
 
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <span className="block font-medium text-[var(--kg-text-2)]">Renewals Radar</span>
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="number"
+            <div className="flex flex-wrap items-center gap-2 text-[var(--kg-text-3)]">
+              <span>Show</span>
+              <InstantNumber
+                saved={data.settings.renewalsCount}
+                onSave={(renewalsCount) => onUpdateSettings({ renewalsCount })}
                 min={1}
                 max={30}
-                aria-label="Renewals Count"
-                value={renewalsCount}
-                onChange={(e) => setRenewalsCount(e.target.value)}
-                className="h-9 w-16 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2 text-xs tabular-nums text-[var(--kg-text-1)] outline-none"
+                ariaLabel="Renewals Count"
               />
-              <span className="text-[var(--kg-text-3)]">items · min</span>
-              <input
-                type="number"
+              <span>that repeat every</span>
+              <InstantNumber
+                saved={data.settings.renewalsMinFrequency}
+                onSave={(renewalsMinFrequency) => onUpdateSettings({ renewalsMinFrequency })}
                 min={2}
                 max={24}
-                aria-label="Minimum Renewal Frequency Months"
-                value={renewalsMinFreq}
-                onChange={(e) => setRenewalsMinFreq(e.target.value)}
-                className="h-9 w-16 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2 text-xs tabular-nums text-[var(--kg-text-1)] outline-none"
+                ariaLabel="Minimum Renewal Frequency Months"
               />
-              <span className="text-[var(--kg-text-3)]">mo</span>
-              <button
-                type="button"
-                onClick={() =>
-                  void onUpdateSettings({
-                    renewalsCount: Number(renewalsCount) || 6,
-                    renewalsMinFrequency: Number(renewalsMinFreq) || 2,
-                  })
-                }
-                className="kg-focus h-9 cursor-pointer rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 font-medium text-[var(--kg-text-1)] hover:border-[var(--kg-accent)]"
-              >
-                Save
-              </button>
+              <span>months or more</span>
             </div>
           </div>
           <div className="space-y-2 sm:col-span-2">
