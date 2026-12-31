@@ -158,6 +158,10 @@ input[type="number"] {
 .kg-safe-bottom {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
+/* The round Add Entry button rises above the bottom bar, over the list */
+.kg-bottom-add {
+  box-shadow: 0 3px 10px rgb(0 0 0 / 0.4);
+}
 .kg-safe-top {
   padding-top: calc(0.625rem + env(safe-area-inset-top));
 }

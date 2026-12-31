@@ -20,7 +20,10 @@
   - **Desktop (`>= 768 px`)**: Seamless two-column split `TitleBar` (`44 px`):
     - **Left collapsible sidebar** (`w-56` expanded ↔ `w-14` collapsed strip, 200 ms width transition honoring `prefers-reduced-motion`, device-local state): **Kagen** with muted **加減** + collapse/expand button, primary **Add Entry** button, active-view section jump list, and pinned footer ordered **Sync → Templates → Settings**.
     - **Right main column**: Horizontal `ViewTabs` (`Overview`, `Entries`, `Insights`) with gliding underline, right-aligned `NotificationBell` (with `NotificationHistoryDrawer`) + `ThemeButton` (`Auto` / `Dark` / `Light` cycle) + window controls, above the Bento main workspace.
-  - **Mobile (`< 768 px` / Android)**: Compact sticky top header (`Kagen`, update indicator when applicable, sync icon, `Templates`, `Settings`, gold `+` **Add Entry** button), single-column stacked cards, and a touch-friendly bottom navigation bar with four evenly spaced tabs (`Overview`, `Entries`, `Savings`, `Insights`). In Android landscape (`>= 768 px` wide, short height), the system navigation bar auto-hides (swipe to reveal), the sidebar defaults collapsed and widens by the camera cutout inset, only its section list scrolls (header, **Add Entry**, and footer stay pinned), and top tabs remain available.
+  - **Phone and narrow window (`< 768 px`)**: One layout for both. A single top row, single-column stacked cards, and a bottom bar with the four tabs (`Overview`, `Entries`, `Savings`, `Insights`) around a round gold `+` **Add Entry** button that rises above it. The tabs are never repeated at the top.
+    - **Phone**: The top row is a sticky header with `Kagen`, the update indicator when applicable, Sync, `Templates` and `Settings`.
+    - **Narrow window**: The top row is the title bar, with the update button, Sync, `Templates`, `Settings`, the bell, the theme button and the window buttons. At `360 px` it is full, so the name shortens or hides first and no button ever does.
+  - **Android landscape** (`>= 768 px` wide, short height): The system navigation bar auto-hides (swipe to reveal), the sidebar defaults collapsed and widens by the camera cutout inset, only its section list scrolls (header, **Add Entry**, and footer stay pinned), and top tabs remain available.
 
 ## Color Tokens
 

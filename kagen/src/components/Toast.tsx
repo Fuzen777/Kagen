@@ -90,7 +90,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       keepHistory={true}
       manageTooltips={false}
       reducedMotion={reducedMotion}
-      bottomOffset={isMobile ? 76 : 16}
+      bottomOffset={isMobile ? 88 : 16}
     >
       {children}
     </FuiToastProvider>

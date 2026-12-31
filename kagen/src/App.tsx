@@ -24,13 +24,9 @@ import {
   CloudOff,
   CloudUpload,
   Download,
-  LayoutGrid,
   LayoutTemplate,
-  LineChart,
-  List,
   PanelLeftClose,
   PanelLeftOpen,
-  PiggyBank,
   Plus,
   Settings as SettingsIcon,
 } from "lucide-react";
@@ -113,6 +109,8 @@ import { SettingsView } from "./components/SettingsView.tsx";
 import { TemplatesView } from "./components/TemplatesView.tsx";
 import { TemplateEditorModal } from "./components/TemplateEditorModal.tsx";
 import { ViewTabs } from "./components/ViewTabs.tsx";
+import { BottomNav } from "./components/BottomNav.tsx";
+import { HeaderActions } from "./components/HeaderActions.tsx";
 import { ChapterSidebar, type ChapterItem } from "./components/ChapterSidebar.tsx";
 import { applyBackdrop } from "./backdrop.ts";
 import { isCompactMobileLandscapeViewport } from "./mobileLayout.ts";
@@ -1340,13 +1338,6 @@ function KagenAppInner() {
     }
   };
 
-  const navItems: Array<{ id: ViewId; label: string; icon: typeof LayoutGrid }> = [
-    { id: "overview", label: "Overview", icon: LayoutGrid },
-    { id: "entries", label: "Entries", icon: List },
-    { id: "savings", label: "Savings", icon: PiggyBank },
-    { id: "insights", label: "Insights", icon: LineChart },
-  ];
-
   const identity = appIdentity(runtime?.is_dev_build);
   const devPill = identity.pill && <span className="fui-dev-pill">{identity.pill}</span>;
   const isDesktop = runtime?.platform === "desktop";
@@ -2115,6 +2106,18 @@ function KagenAppInner() {
     </div>
   );
 
+  const headerActions = (compact: boolean) =>
+    runtime && (
+      <HeaderActions
+        compact={compact}
+        view={view}
+        onNavigate={navigateToView}
+        sync={driveSyncDesc}
+        syncDisabled={connectingDrive}
+        onSync={() => void triggerSyncClick()}
+      />
+    );
+
   const defaultAddKind: EntryKind =
     view === "savings"
       ? resolveDefaultSavingsEntryKind(data?.settings.defaultSavingsDirection)
@@ -2247,22 +2250,36 @@ function KagenAppInner() {
             height={44}
             className="border-b border-[var(--kg-border-soft)] bg-[var(--kg-title-bar)]"
             left={
-              <div className="flex h-full min-w-0 items-center">
-                <div className="flex shrink-0 items-baseline gap-1.5 pl-3 pr-1 md:hidden">
-                  <span className="text-sm font-semibold tracking-tight text-[var(--kg-text-1)]">Kagen</span>
-                  {devPill}
-                  <span className="text-[11px] text-[var(--kg-text-3)]" lang="ja">
-                    加減
-                  </span>
+              <div className="flex h-full min-w-0 flex-1 items-center">
+                {/* Every button stays in a narrow window, so the name gives way first. */}
+                <div className="@container min-w-0 flex-1 overflow-hidden md:hidden">
+                  <div className="flex items-baseline gap-1.5 pl-2 whitespace-nowrap">
+                    <span
+                      className={`hidden text-sm font-semibold tracking-tight text-[var(--kg-text-1)] ${
+                        devPill ? "@min-[96px]:inline" : "@min-[48px]:inline"
+                      }`}
+                    >
+                      Kagen
+                    </span>
+                    {devPill}
+                    <span
+                      className="hidden text-[11px] text-[var(--kg-text-3)] @min-[132px]:inline"
+                      lang="ja"
+                    >
+                      加減
+                    </span>
+                  </div>
                 </div>
                 {/* The collapsed sidebar has no room for the name, so the pill moves here. */}
                 {devPill && effectiveSidebarCollapsed && <span className="hidden shrink-0 pl-3 md:flex">{devPill}</span>}
-                <ViewTabs
-                  current={view}
-                  entryCount={dashboard?.summary.entries.length}
-                  savingsAlert={Boolean(savings?.hasInconsistency)}
-                  onSelect={navigateToView}
-                />
+                <div className="hidden h-full min-w-0 flex-1 md:flex">
+                  <ViewTabs
+                    current={view}
+                    entryCount={dashboard?.summary.entries.length}
+                    savingsAlert={Boolean(savings?.hasInconsistency)}
+                    onSelect={navigateToView}
+                  />
+                </div>
               </div>
             }
             right={
@@ -2276,6 +2293,7 @@ function KagenAppInner() {
                     else updater.openOffer();
                   }}
                 />
+                <div className="flex md:hidden">{headerActions(true)}</div>
                 <NotificationBell
                   unreadCount={unreadCount}
                   open={notifDrawerOpen}
@@ -2335,58 +2353,7 @@ function KagenAppInner() {
                       )}
                     </button>
                   )}
-                {runtime && (
-                  <button
-                    type="button"
-                    disabled={connectingDrive}
-                    onClick={() => void triggerSyncClick()}
-                    data-tooltip={driveSyncDesc.mobileTooltip}
-                    aria-label={driveSyncDesc.mobileTooltip}
-                    className="kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg disabled:opacity-50"
-                    style={{ color: driveSyncDesc.colorVar }}
-                  >
-                    <SyncIconComponent
-                      size={17}
-                      className={driveSyncDesc.pulse ? "animate-pulse" : ""}
-                    />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => navigateToView("templates")}
-                  data-tooltip="Templates"
-                  aria-label="Templates"
-                  aria-current={view === "templates" ? "page" : undefined}
-                  className={`kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg ${
-                    view === "templates"
-                      ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
-                      : "text-[var(--kg-text-2)]"
-                  }`}
-                >
-                  <LayoutTemplate size={17} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateToView("settings")}
-                  data-tooltip="Settings"
-                  aria-label="Settings"
-                  className={`kg-focus flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg ${
-                    view === "settings"
-                      ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
-                      : "text-[var(--kg-text-2)]"
-                  }`}
-                >
-                  <SettingsIcon size={17} />
-                </button>
-                <button
-                  type="button"
-                  onClick={openAdd}
-                  data-tooltip="Add Entry"
-                  aria-label="Add Entry"
-                  className="kg-focus ml-0.5 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-[var(--kg-sig-fill)] text-white hover:bg-[var(--kg-sig-fill-hover)]"
-                >
-                  <Plus size={18} />
-                </button>
+                {headerActions(false)}
               </div>
             </header>
 
@@ -2440,7 +2407,7 @@ function KagenAppInner() {
         )}
 
         {/* Scrollable Content Pane */}
-        <main ref={mainScrollRef} className="kg-scroll kg-safe-right min-w-0 flex-1 overflow-y-auto bg-[var(--kg-content)] p-3 sm:p-5">
+        <main ref={mainScrollRef} className="kg-scroll kg-safe-right min-w-0 flex-1 overflow-y-auto bg-[var(--kg-content)] p-3 pb-8 sm:p-5 sm:pb-8 md:pb-5">
           <div className="mx-auto max-w-[960px] space-y-4">
             {dashboard &&
               (view === "overview" ||
@@ -2561,37 +2528,12 @@ function KagenAppInner() {
           </div>
         </main>
 
-        {/* Mobile Bottom Navigation */}
-        <nav className="kg-safe-bottom flex shrink-0 items-center justify-between border-t border-[var(--kg-border)] bg-[var(--kg-surface)] px-2 pt-1.5 md:hidden">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = view === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-current={active ? "page" : undefined}
-                onClick={() => navigateToView(item.id)}
-                className={`kg-focus flex min-h-[44px] flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] ${
-                  active
-                    ? "bg-[var(--kg-control)] text-[var(--kg-text-1)]"
-                    : "text-[var(--kg-text-3)]"
-                }`}
-              >
-                <span className="relative">
-                  <Icon size={17} />
-                  {item.id === "savings" && savings?.hasInconsistency && (
-                    <span
-                      aria-label="Savings pool goes negative"
-                      className="absolute -top-0.5 -right-1 h-1.5 w-1.5 rounded-full bg-[var(--kg-red)]"
-                    />
-                  )}
-                </span>
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+        <BottomNav
+          current={view}
+          savingsAlert={Boolean(savings?.hasInconsistency)}
+          onSelect={navigateToView}
+          onAdd={openAdd}
+        />
       </div>
 
       {/* Notification History Drawer (Strictly below desktop TitleBar) */}
