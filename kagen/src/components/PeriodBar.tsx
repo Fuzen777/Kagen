@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, CalendarClock } from "lucide-react";
-import { formatDaysLeftLabel } from "../periodHelpers.ts";
+import { formatPeriodStatusLabel } from "../periodHelpers.ts";
 import type { PeriodStatus } from "../types.ts";
 
 interface Props {
@@ -12,12 +12,6 @@ interface Props {
   onNudgeStart?: () => void;
 }
 
-const STATUS_LABEL: Record<PeriodStatus, string> = {
-  past: "Past",
-  current: "Current",
-  future: "Next",
-};
-
 export function PeriodBar({
   label,
   status,
@@ -27,6 +21,8 @@ export function PeriodBar({
   onJumpToday,
   onNudgeStart,
 }: Props) {
+  const statusLabel = formatPeriodStatusLabel(status, daysLeft);
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="inline-flex items-center rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] p-0.5">
@@ -46,13 +42,9 @@ export function PeriodBar({
           data-tooltip={status === "current" ? "Current Budget Period" : "Jump to Current Period"}
           className="kg-focus h-9 cursor-pointer rounded-md px-2.5 text-xs font-medium whitespace-nowrap text-[var(--kg-text-1)] hover:bg-[var(--kg-control)] md:h-8"
         >
-          {label}{" "}
-          <span className="text-[var(--kg-text-3)]">· {STATUS_LABEL[status]}</span>
-          {status === "current" && daysLeft !== null && daysLeft >= 1 && (
-            <span className="tabular-nums text-[var(--kg-text-3)]">
-              {" "}
-              · {formatDaysLeftLabel(daysLeft)}
-            </span>
+          {label}
+          {statusLabel !== null && (
+            <span className="tabular-nums text-[var(--kg-text-3)]"> · {statusLabel}</span>
           )}
         </button>
 

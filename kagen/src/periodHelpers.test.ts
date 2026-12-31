@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { computeInclusiveDaysLeft, formatDaysLeftLabel } from "./periodHelpers.ts";
+import {
+  computeInclusiveDaysLeft,
+  formatDaysLeftLabel,
+  formatPeriodStatusLabel,
+} from "./periodHelpers.ts";
 
 describe("computeInclusiveDaysLeft", () => {
   it("counts remaining days inclusively across normal dates", () => {
@@ -27,5 +31,17 @@ describe("formatDaysLeftLabel", () => {
   it("uses singular and plural phrasing", () => {
     expect(formatDaysLeftLabel(1)).toBe("1 day left");
     expect(formatDaysLeftLabel(9)).toBe("9 days left");
+  });
+});
+
+describe("formatPeriodStatusLabel", () => {
+  it("shows only the days left for the current period", () => {
+    expect(formatPeriodStatusLabel("current", 9)).toBe("9 days left");
+    expect(formatPeriodStatusLabel("current", null)).toBeNull();
+  });
+
+  it("keeps the label of past and future periods", () => {
+    expect(formatPeriodStatusLabel("past", null)).toBe("Past");
+    expect(formatPeriodStatusLabel("future", null)).toBe("Next");
   });
 });

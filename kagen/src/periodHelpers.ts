@@ -1,3 +1,5 @@
+import type { PeriodStatus } from "./types.ts";
+
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MS_PER_DAY = 86_400_000;
 
@@ -33,4 +35,14 @@ export function computeInclusiveDaysLeft(
 
 export function formatDaysLeftLabel(days: number): string {
   return days === 1 ? "1 day left" : `${days} days left`;
+}
+
+/** What follows a period's dates. The current period only counts its days left, which already says it's current. */
+export function formatPeriodStatusLabel(
+  status: PeriodStatus,
+  daysLeft: number | null,
+): string | null {
+  if (status === "past") return "Past";
+  if (status === "future") return "Next";
+  return daysLeft !== null && daysLeft >= 1 ? formatDaysLeftLabel(daysLeft) : null;
 }
