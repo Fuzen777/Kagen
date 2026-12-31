@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { NumberStepper } from "@fuzen/ui/react";
-import { evaluateAmountExpression } from "../amountMath.ts";
-import { minorToInput } from "../format.ts";
+import { minorToInput, readAmountField } from "../format.ts";
 import { AmountInput } from "./AmountInput.tsx";
 
 /** Steps come fast while a button is held, so only the value they stop on is saved. */
@@ -29,7 +28,7 @@ export function InstantAmount({
 
   const commit = async () => {
     if (draft === null) return;
-    const typed = evaluateAmountExpression(draft);
+    const typed = readAmountField(draft, savedMinor, wholeUnitsOnly);
     if (draft.trim() && typed.ok && typed.minor !== null && typed.minor >= 0) {
       if (typed.minor !== savedMinor) await onSave(typed.minor);
     }

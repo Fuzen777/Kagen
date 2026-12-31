@@ -277,7 +277,11 @@ function KagenAppInner() {
   const currencyFormat = data?.settings.currencyFormat ?? "symbol_before";
   const numberFormat = data?.settings.numberFormat ?? "comma_dot";
   // Keep global formatters synchronized before children render with updated settings.
-  setActiveMoneyFormat({ currencyFormat, numberFormat });
+  setActiveMoneyFormat({
+    currencyFormat,
+    numberFormat,
+    currency: data?.settings.currency ?? "EUR",
+  });
   setActiveCategoryTheme(resolvedTheme);
 
   useEffect(() => {

@@ -1,4 +1,5 @@
 import { evaluateAmountExpression } from "./amountMath.ts";
+import { MINOR_PER_UNIT, getActiveDecimals, minorPerStep, minorToPlain } from "./moneyUnits.ts";
 
 export type AmountZone = "unit" | "decimal";
 
@@ -56,22 +57,24 @@ export function computeAmountStep({
   wholeUnitsOnly = false,
 }: AmountStepInput): AmountStepResult {
   const sepIdxBefore = findDecimalSeparatorIndex(value);
-  const hasDecimal = sepIdxBefore !== -1;
+  const decimals = getActiveDecimals();
+  const hasDecimal = sepIdxBefore !== -1 && decimals > 0;
 
   if (wholeUnitsOnly || !hasDecimal) {
     const zone: AmountZone = "unit";
-    const baseMinor = 100;
+    const baseMinor = MINOR_PER_UNIT;
     const multiplier = ctrlKey ? 100 : shiftKey ? 10 : 1;
     const deltaMinor = direction * baseMinor * multiplier;
     const rawCurrentMinor = parseMinor(value);
-    const currentMinor = wholeUnitsOnly ? Math.round(rawCurrentMinor / 100) * 100 : rawCurrentMinor;
+    const currentMinor = wholeUnitsOnly
+      ? Math.round(rawCurrentMinor / MINOR_PER_UNIT) * MINOR_PER_UNIT
+      : rawCurrentMinor;
     let nextMinor = currentMinor + deltaMinor;
     if (!allowNegative && nextMinor < 0) {
       nextMinor = 0;
     }
 
-    const whole = Math.round(nextMinor / 100);
-    const formatted = whole === 0 ? "0" : String(whole);
+    const formatted = minorToPlain(nextMinor, 0);
     const posBefore = selectionStart ?? value.length;
     const distFromEnd = Math.max(0, value.length - posBefore);
     const minPos = formatted.startsWith("-") ? 1 : 0;
@@ -90,7 +93,7 @@ export function computeAmountStep({
   const posBefore = selectionStart ?? sepIdxBefore;
   const offsetFromSep = posBefore - sepIdxBefore;
 
-  const baseMinor = zone === "decimal" ? 1 : 100;
+  const baseMinor = zone === "decimal" ? minorPerStep(decimals) : MINOR_PER_UNIT;
   const multiplier = ctrlKey ? 100 : shiftKey ? 10 : 1;
   const deltaMinor = direction * baseMinor * multiplier;
   const currentMinor = parseMinor(value);
@@ -100,12 +103,12 @@ export function computeAmountStep({
   }
 
   const sepChar = value.includes(",") && !value.includes(".") ? "," : ".";
-  const formatted = (nextMinor / 100).toFixed(2).replace(".", sepChar);
+  const formatted = minorToPlain(nextMinor, decimals).replace(".", sepChar);
   const sepIdxAfter = findDecimalSeparatorIndex(formatted);
 
   let caretPos: number;
   if (zone === "decimal") {
-    const desiredOffset = offsetFromSep > 0 ? offsetFromSep : 2;
+    const desiredOffset = offsetFromSep > 0 ? offsetFromSep : decimals;
     caretPos = Math.min(formatted.length, Math.max(sepIdxAfter + 1, sepIdxAfter + desiredOffset));
   } else {
     const distFromLeftOfSep =

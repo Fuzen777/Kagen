@@ -1,3 +1,5 @@
+import { MINOR_PER_UNIT, getActiveDecimals, minorToPlain, unitsToMinor } from "./moneyUnits.ts";
+
 export interface MathEvalResult {
   isExpression: boolean;
   ok: boolean;
@@ -8,7 +10,8 @@ export interface MathEvalResult {
 
 /**
  * Safely evaluates basic arithmetic expressions (`+`, `-`, `*`, `/`, `( )`) without `eval`.
- * Also accepts `×`, `÷`, Unicode minus `−`, and comma decimal separators.
+ * Also accepts `×`, `÷`, Unicode minus `−`, and comma decimal separators. The result is rounded to the decimals of the
+ * budget's currency.
  */
 export function evaluateAmountExpression(
   raw: string,
@@ -93,8 +96,7 @@ export function evaluateAmountExpression(
     if (pos !== normalized.length || !Number.isFinite(value)) {
       return { isExpression, ok: false, value: null, minor: null, error: "Invalid expression" };
     }
-    const rawMinor = opts?.wholeUnitsOnly ? Math.round(value) * 100 : Math.round(value * 100);
-    const minor = rawMinor === 0 ? 0 : rawMinor;
+    const minor = unitsToMinor(value, opts?.wholeUnitsOnly ? 0 : getActiveDecimals());
     return { isExpression, ok: true, value, minor };
   } catch (err) {
     const error = err instanceof Error ? err.message : "Invalid expression";
@@ -107,15 +109,9 @@ export function formatEvaluatedAmount(
   raw: string,
   wholeUnitsOnly = false,
 ): string {
-  if (wholeUnitsOnly) {
-    const whole = Math.round(minor / 100);
-    return whole === 0 ? "0" : String(whole);
-  }
+  if (wholeUnitsOnly) return minorToPlain(minor, 0);
   const hasSep = raw.includes(".") || raw.includes(",");
-  if (minor % 100 === 0 && !hasSep) {
-    const whole = minor / 100;
-    return whole === 0 ? "0" : String(whole);
-  }
+  if (minor % MINOR_PER_UNIT === 0 && !hasSep) return minorToPlain(minor, 0);
   const sep = raw.includes(",") && !raw.includes(".") ? "," : ".";
-  return (minor / 100).toFixed(2).replace(".", sep);
+  return minorToPlain(minor, getActiveDecimals()).replace(".", sep);
 }

@@ -1,4 +1,11 @@
-import { evaluateAmountExpression } from "./amountMath.ts";
+import { evaluateAmountExpression, type MathEvalResult } from "./amountMath.ts";
+import {
+  MINOR_PER_UNIT,
+  currencyDecimals,
+  getActiveDecimals,
+  minorToPlain,
+  setActiveDecimals,
+} from "./moneyUnits.ts";
 import type { CurrencyFormat, NumberFormat } from "./types.ts";
 
 export interface MoneyFormatOptions {
@@ -47,7 +54,8 @@ let activeMoneyFormat: MoneyFormatOptions = {
   numberFormat: "comma_dot",
 };
 
-export function setActiveMoneyFormat(options: MoneyFormatOptions): void {
+export function setActiveMoneyFormat(options: MoneyFormatOptions & { currency: string }): void {
+  setActiveDecimals(currencyDecimals(options.currency));
   activeMoneyFormat = {
     currencyFormat: options.currencyFormat ?? "symbol_before",
     numberFormat: options.numberFormat ?? "comma_dot",
@@ -108,19 +116,11 @@ export function fmtMoney(
     numberFormat === "space_comma" ? "\u202F" : numberFormat === "dot_comma" ? "." : ",";
   const decimalSep = numberFormat === "comma_dot" ? "." : ",";
 
-  const absMinor = Math.abs(Math.round(minor));
-  let isNegative: boolean;
-  let numStr: string;
-  if (wholeUnitsOnly) {
-    const roundedUnits = Math.round(absMinor / 100);
-    isNegative = minor < 0 && roundedUnits > 0;
-    numStr = groupThousands(String(roundedUnits), thousandsSep);
-  } else {
-    isNegative = minor < 0 && absMinor > 0;
-    const intPart = groupThousands(String(Math.floor(absMinor / 100)), thousandsSep);
-    const fracPart = String(absMinor % 100).padStart(2, "0");
-    numStr = `${intPart}${decimalSep}${fracPart}`;
-  }
+  const plain = minorToPlain(minor, wholeUnitsOnly ? 0 : currencyDecimals(currency));
+  const isNegative = plain.startsWith("-");
+  const [intPart, fracPart] = plain.replace("-", "").split(".");
+  const grouped = groupThousands(intPart, thousandsSep);
+  const numStr = fracPart === undefined ? grouped : `${grouped}${decimalSep}${fracPart}`;
 
   const symbol = resolveCurrencySymbol(currency);
   let formatted: string;
@@ -155,16 +155,33 @@ export function exactMoneyTooltip(
   wholeUnitsOnly = false,
   options?: MoneyFormatOptions,
 ): string | undefined {
-  if (!wholeUnitsOnly || minor % 100 === 0) return undefined;
+  if (!wholeUnitsOnly || minor % MINOR_PER_UNIT === 0 || currencyDecimals(currency) === 0) {
+    return undefined;
+  }
   return `Exact: ${fmtMoney(minor, currency, false, options)}`;
 }
 
+/** What an amount field starts with, in the decimals of the budget's currency. */
 export function minorToInput(minor: number, wholeUnitsOnly = false): string {
-  if (wholeUnitsOnly && minor % 100 === 0) {
-    const whole = minor / 100;
-    return whole === 0 ? "0" : String(whole);
-  }
-  return (minor / 100).toFixed(2);
+  const isWhole = minor % MINOR_PER_UNIT === 0;
+  return minorToPlain(minor, wholeUnitsOnly && isWhole ? 0 : getActiveDecimals());
+}
+
+/**
+ * Reads an amount field. Text left as the field was filled in keeps the stored amount, with the decimals the currency
+ * doesn't show, so saving another change to the entry never rounds it.
+ */
+export function readAmountField(
+  raw: string,
+  filledMinor: number | null | undefined,
+  wholeUnitsOnly = false,
+): MathEvalResult {
+  const typed = evaluateAmountExpression(raw);
+  const untouched =
+    filledMinor !== null &&
+    filledMinor !== undefined &&
+    raw.trim() === minorToInput(filledMinor, wholeUnitsOnly);
+  return typed.ok && untouched ? { ...typed, minor: filledMinor } : typed;
 }
 
 export function inputToMinor(raw: string): number {

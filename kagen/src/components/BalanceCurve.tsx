@@ -1,5 +1,6 @@
 import type { BalancePoint } from "../types.ts";
 import { fmtMoney } from "../format.ts";
+import { MINOR_PER_UNIT } from "../moneyUnits.ts";
 import { useChartScrub } from "../chartScrub.ts";
 import { ChartTooltip } from "./ChartTooltip.tsx";
 
@@ -47,8 +48,8 @@ export function BalanceCurve({
   if (hasAdjustment && suggestedStartingBalanceMinor !== undefined) {
     values.push(suggestedStartingBalanceMinor);
   }
-  const minV = Math.min(0, overdraftLimitMinor, ...values) - 10_000;
-  const maxV = Math.max(10_000, ...values) + 10_000;
+  const minV = Math.min(0, overdraftLimitMinor, ...values) - 100 * MINOR_PER_UNIT;
+  const maxV = Math.max(100 * MINOR_PER_UNIT, ...values) + 100 * MINOR_PER_UNIT;
   const range = maxV - minV || 1;
   const denom = Math.max(points.length - 1, 1);
 

@@ -1,5 +1,6 @@
 import type { InsightsPoint } from "../types.ts";
 import { fmtMoney } from "../format.ts";
+import { MINOR_PER_UNIT } from "../moneyUnits.ts";
 import { useChartScrub } from "../chartScrub.ts";
 import { ChartTooltip } from "./ChartTooltip.tsx";
 import { computeInsightsLabelIndices } from "../insightsHelpers.ts";
@@ -32,8 +33,8 @@ export function InsightsChart({ points, currency, wholeUnitsOnly = false }: Prop
   }
 
   const allVals = points.flatMap((p) => [p.incomeMinor, p.expenseMinor]);
-  const maxV = Math.max(10_000, ...allVals);
-  const yMax = Math.ceil(maxV / 10_000) * 10_000;
+  const maxV = Math.max(100 * MINOR_PER_UNIT, ...allVals);
+  const yMax = Math.ceil(maxV / (100 * MINOR_PER_UNIT)) * 100 * MINOR_PER_UNIT;
   const denom = Math.max(points.length - 1, 1);
 
   const xOf = (i: number) =>

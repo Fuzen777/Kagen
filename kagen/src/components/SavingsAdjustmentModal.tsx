@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Trash2, X } from "lucide-react";
-import { evaluateAmountExpression } from "../amountMath.ts";
-import { exactMoneyTooltip, fmtMoney, minorToInput, todayIso } from "../format.ts";
+import { exactMoneyTooltip, fmtMoney, minorToInput, readAmountField, todayIso } from "../format.ts";
 import { computePriorSavingsBalanceForDate } from "../savingsHelpers.ts";
 import type { SavingsAdjustmentModalDraftSnapshot } from "../modalRecovery.ts";
 import type {
@@ -84,7 +83,7 @@ export function SavingsAdjustmentModal({
     [savings, date, mode, editingAdjustment?.id],
   );
 
-  const evalRes = evaluateAmountExpression(amount);
+  const evalRes = readAmountField(amount, editingAdjustment?.amountMinor, wholeUnitsOnly);
   const hasDraft = amount.trim().length > 0;
   const isValidExpr = hasDraft && evalRes.ok && evalRes.minor !== null;
   const parsedMinor = isValidExpr ? (evalRes.minor as number) : 0;

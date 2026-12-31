@@ -1,6 +1,7 @@
 #[cfg(target_os = "windows")]
 use kagen_core::model::KagenData;
 use kagen_core::model::{CurrencyFormat, NumberFormat};
+use kagen_core::money::{currency_decimals, rounded_parts};
 use kagen_core::reminders::{CancelReminderView, compute_reminders};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -171,19 +172,17 @@ fn format_minor_simple(
         NumberFormat::SpaceComma => ("\u{202F}", ","),
         NumberFormat::DotComma => (".", ","),
     };
-    let abs = amount_minor.unsigned_abs();
-    let (is_negative, number_str) = if whole_units_only {
-        let rounded = (abs + 50) / 100;
-        let neg = amount_minor < 0 && rounded > 0;
-        (neg, group_thousands(&rounded.to_string(), thousands_sep))
+    let decimals = if whole_units_only {
+        0
     } else {
-        let int_part = group_thousands(&(abs / 100).to_string(), thousands_sep);
-        let frac = format!("{:02}", abs % 100);
-        (
-            amount_minor < 0 && abs > 0,
-            format!("{int_part}{decimal_sep}{frac}"),
-        )
+        currency_decimals(currency)
     };
+    let (units, fraction) = rounded_parts(amount_minor, decimals);
+    let mut number_str = group_thousands(&units.to_string(), thousands_sep);
+    if decimals > 0 {
+        number_str += &format!("{decimal_sep}{fraction:0width$}", width = decimals as usize);
+    }
+    let is_negative = amount_minor < 0 && (units, fraction) != (0, 0);
     let symbol = resolve_currency_symbol(currency);
     let formatted = match currency_format {
         CurrencyFormat::SymbolSpaceBefore => format!("{symbol}\u{00A0}{number_str}"),
@@ -472,14 +471,7 @@ pub fn maybe_run_headless_check() -> Option<i32> {
     let Some(data_dir) = custom_dir.or_else(crate::data_location::resolve_headless_data_dir) else {
         return Some(0);
     };
-    let data_path = data_dir.join("kagen-data.json");
-    if !data_path.exists() {
-        return Some(0);
-    }
-    let Ok(raw) = fs::read_to_string(&data_path) else {
-        return Some(0);
-    };
-    let Ok(data) = serde_json::from_str::<KagenData>(&raw) else {
+    let Ok(Some(data)) = crate::budget_file::read_budget(&data_dir) else {
         return Some(0);
     };
     let today_str = chrono::Local::now().format("%Y-%m-%d").to_string();
@@ -779,7 +771,7 @@ mod tests {
             subtitle: Some("Ultra".into()),
             category_id: "subscriptions".into(),
             kind: EntryKind::Expense,
-            amount_minor: 10_000,
+            amount_minor: 100_000,
             frequency_months: 1,
             renewal_date: "2027-03-18".into(),
             scheduled_remind_date: "2027-03-13".into(),
@@ -816,7 +808,7 @@ mod tests {
             "Renews in 3 days (2027-03-18) · 100,00\u{00A0}€ — Downgrade to Pro"
         );
         let mut big = view.clone();
-        big.amount_minor = 123_456;
+        big.amount_minor = 1_234_560;
         let (_, body_thin) = format_reminder_toast_copy(
             &big,
             "EUR",
@@ -839,6 +831,25 @@ mod tests {
             body_thin_before,
             "Renews in 3 days (2027-03-18) · €\u{202F}1\u{202F}234,56 — Downgrade to Pro"
         );
+    }
+
+    #[test]
+    fn writes_amounts_with_the_decimals_of_their_currency() {
+        let write = |minor, currency, whole| {
+            format_minor_simple(
+                minor,
+                currency,
+                whole,
+                CurrencyFormat::SymbolBefore,
+                NumberFormat::CommaDot,
+            )
+        };
+        assert_eq!(write(1_234_000, "JPY", false), "¥1,234");
+        assert_eq!(write(12_500, "JPY", false), "¥13");
+        assert_eq!(write(1_234_567, "KWD", false), "KWD1,234.567");
+        assert_eq!(write(-1_005, "KWD", false), "-KWD1.005");
+        assert_eq!(write(12_490, "EUR", true), "€12");
+        assert_eq!(write(-200, "EUR", true), "€0");
     }
 
     #[cfg(target_os = "windows")]

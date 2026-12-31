@@ -1,6 +1,8 @@
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use crate::budget_file::find_budget;
 use crate::store::StoreState;
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -12,8 +14,6 @@ pub const APP_IDENTIFIER: &str = if crate::IS_DEV_BUILD {
 } else {
     "com.fuzen.kagen"
 };
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub const KAGEN_DATA_FILE: &str = "kagen-data.json";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,8 +54,7 @@ fn data_location_wire(location: fuzen_launch::DataLocationKind) -> &'static str 
 }
 
 /// Option A safe migration for legacy `.portable.txt` / `Portable.txt` markers:
-/// if `<app_root>\data\kagen-data.json` does not exist yet while `%APPDATA%\com.fuzen.kagen\kagen-data.json`
-/// does, preserve existing AppData (`dataLocation: "appdata"`) inside `.meta.json` and remove the legacy marker.
+/// if there is no budget in `<app_root>\data` yet while there is one in `%APPDATA%\com.fuzen.kagen`, preserve existing AppData (`dataLocation: "appdata"`) inside `.meta.json` and remove the legacy marker.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn migrate_kagen_legacy_marker(
     app_root: &Path,
@@ -87,11 +86,8 @@ pub fn migrate_kagen_legacy_marker_with_registry(
         .and_then(|meta| meta.data_location)
         .is_some();
 
-    let local_has_data = app_root
-        .join(fuzen_launch::DATA_FOLDER_NAME)
-        .join(KAGEN_DATA_FILE)
-        .is_file();
-    let roaming_has_data = roaming_data_dir.join(KAGEN_DATA_FILE).is_file();
+    let local_has_data = find_budget(&app_root.join(fuzen_launch::DATA_FOLDER_NAME)).is_some();
+    let roaming_has_data = find_budget(roaming_data_dir).is_some();
 
     if !has_data_location && !local_has_data && roaming_has_data {
         let mut meta = existing_meta.unwrap_or_default();
@@ -261,6 +257,7 @@ pub fn move_data_location(
 #[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
 mod tests {
     use super::*;
+    use crate::budget_file::OLD_BUDGET_FILE;
     use std::fs;
 
     struct TempDir(PathBuf);
@@ -293,7 +290,7 @@ mod tests {
         let roaming = TempDir::new();
         fs::write(app_root.path().join(".portable.txt"), b"portable").unwrap();
         fs::create_dir_all(app_root.path().join("data").join("updates")).unwrap();
-        fs::write(roaming.path().join(KAGEN_DATA_FILE), b"{}").unwrap();
+        fs::write(roaming.path().join(OLD_BUDGET_FILE), b"{}").unwrap();
 
         assert!(
             migrate_kagen_legacy_marker_with_registry(app_root.path(), roaming.path(), |_| false)
@@ -335,8 +332,8 @@ mod tests {
         let roaming = TempDir::new();
         fs::write(app_root.path().join(".portable.txt"), b"portable").unwrap();
         fs::create_dir_all(app_root.path().join("data")).unwrap();
-        fs::write(app_root.path().join("data").join(KAGEN_DATA_FILE), b"{}").unwrap();
-        fs::write(roaming.path().join(KAGEN_DATA_FILE), b"{}").unwrap();
+        fs::write(app_root.path().join("data").join(OLD_BUDGET_FILE), b"{}").unwrap();
+        fs::write(roaming.path().join(OLD_BUDGET_FILE), b"{}").unwrap();
 
         assert!(
             migrate_kagen_legacy_marker_with_registry(app_root.path(), roaming.path(), |_| false)

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { RotateCcw } from "lucide-react";
-import { evaluateAmountExpression } from "../amountMath.ts";
-import { exactMoneyTooltip, fmtMoney, minorToInput } from "../format.ts";
+import { exactMoneyTooltip, fmtMoney, minorToInput, readAmountField } from "../format.ts";
 import { AmountInput } from "./AmountInput.tsx";
 
 interface Props {
@@ -26,7 +25,7 @@ export function StartingBalanceEditor({
   onCancel,
 }: Props) {
   const [draft, setDraft] = useState(minorToInput(currentMinor, wholeUnitsOnly));
-  const evalRes = evaluateAmountExpression(draft);
+  const evalRes = readAmountField(draft, currentMinor, wholeUnitsOnly);
   const isInvalidDraft = draft.trim().length > 0 && !evalRes.ok;
   const parsedMinor = evalRes.ok && evalRes.minor !== null ? evalRes.minor : 0;
   const deltaMinor = parsedMinor - suggestedMinor;

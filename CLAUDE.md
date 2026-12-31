@@ -5,17 +5,18 @@ A paycheck-to-paycheck budgeting app for everyday month-to-month living, built w
 ## Structure
 
 - `kagen/core/` (`kagen-core`) — pure, OS-free Rust domain logic (WASM-ready): exact minor-unit money math, clamped local `YYYY-MM-DD` date math, schema v1, period engine, occurrences, per-period overrides & skips, **Edit Forward** splitting, balance curve with interpolated zero-crossings, category deltas, Radar, Insights, and two-way merge engine.
-- `kagen/src-tauri/` — Tauri 2 shell for Windows and Android: atomic local `kagen-data.json` storage, two-way Google Drive `appDataFolder` sync (`kagen-data.json`, isolated from legacy `Budget App`), OAuth (desktop loopback + Android deep-link + silent refresh via `rustls-tls`), import/export, and desktop-only `tauri-plugin-fuzen-title-bar` + `tauri-plugin-fuzen-backdrop` + `tauri-plugin-fuzen-updater` (pinned to `Fuzen-Kit` tags).
+- `kagen/src-tauri/` — Tauri 2 shell for Windows and Android: atomic local `kagen-budget.json` storage, two-way Google Drive `appDataFolder` sync (`kagen-budget.json`, isolated from legacy `Budget App`), OAuth (desktop loopback + Android deep-link + silent refresh via `rustls-tls`), import/export, and desktop-only `tauri-plugin-fuzen-title-bar` + `tauri-plugin-fuzen-backdrop` + `tauri-plugin-fuzen-updater` (pinned to `Fuzen-Kit` tags).
 - `kagen/src/` — React 19 + TypeScript + Tailwind v4 UI consuming `@fuzen/ui` and `lucide-react` through `src/adapter.ts`.
 
 ## Key Architectural Rules
 
-1. **Money math uses integer minor units (`i64`)** inside `kagen-core` — never floating point for totals or balances.
+1. **Money math uses integer minor units (`i64`)** inside `kagen-core` — never floating point for totals or balances. One minor unit is a **thousandth**, whatever the currency (12.50 € is `12_500`). How many decimals show comes from `currency_decimals` in `money.rs`, repeated in `moneyUnits.ts`.
 2. **Dates are local `YYYY-MM-DD` strings** with clamped month-end arithmetic (`Jan 31 + 1m → Feb 28/29`).
 3. **History stays immutable by default**: recurring edits prompt **This Period Only** (override), **From This Period Onward** (Edit Forward: ends old rule the day before the period and inserts a linked successor rule sharing `series_id`), or **All Periods (Details Only)**.
-4. **Drive isolation**: Kagen reads and writes only `kagen-data.json` in `appDataFolder` and never touches legacy `budget-data.json`. **Kagen Dev** uses `kagen-dev-data.json` instead, so a dev build never touches the real budget.
-5. **Kagen Dev is a separate app** (`com.fuzen.kagen.dev`), on Windows and Android. Every debug build is Dev, and so is an optimized one compiled with `FUZEN_CHANNEL=dev`. Ask `IS_DEV_BUILD`, never `debug_assertions`, before touching data, Drive, the scheduled reminder check or updates. All Dev copies on a PC share `%APPDATA%\com.fuzen.kagen.dev`, and Dev never updates itself or starts on its own.
-6. **No native `title=` attributes** (ESLint enforced); always use `data-tooltip` with the `@fuzen/ui` tooltip host.
+4. **Drive isolation**: Kagen writes only `kagen-budget.json` in `appDataFolder` and never touches legacy `budget-data.json`. `kagen-data.json`, from Kagen 0.4 and older, is only read, to start the new file from, and never changed or deleted. **Kagen Dev** uses `kagen-dev-budget.json` and `kagen-dev-data.json` instead, so a dev build never touches the real budget.
+5. **Raise `SCHEMA_VERSION` whenever what is stored changes**, even by one optional field. An app that knows a lower number refuses the budget instead of saving it without what it doesn't know. All reading and writing goes through `storage.rs`, which also converts older budgets.
+6. **Kagen Dev is a separate app** (`com.fuzen.kagen.dev`), on Windows and Android. Every debug build is Dev, and so is an optimized one compiled with `FUZEN_CHANNEL=dev`. Ask `IS_DEV_BUILD`, never `debug_assertions`, before touching data, Drive, the scheduled reminder check or updates. All Dev copies on a PC share `%APPDATA%\com.fuzen.kagen.dev`, and Dev never updates itself or starts on its own.
+7. **No native `title=` attributes** (ESLint enforced); always use `data-tooltip` with the `@fuzen/ui` tooltip host.
 
 ## Commands (inside `kagen/`)
 

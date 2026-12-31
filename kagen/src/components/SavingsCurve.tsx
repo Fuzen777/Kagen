@@ -1,5 +1,6 @@
 import type { SavingsCurvePoint } from "../types.ts";
 import { fmtMoney } from "../format.ts";
+import { MINOR_PER_UNIT } from "../moneyUnits.ts";
 import { useChartScrub } from "../chartScrub.ts";
 import { ChartTooltip } from "./ChartTooltip.tsx";
 
@@ -39,7 +40,7 @@ export function SavingsCurve({ points, currency, wholeUnitsOnly = false }: Props
   }
   const minRaw = Math.min(...allValues);
   const maxRaw = Math.max(...allValues);
-  const padding = Math.max(10_000, Math.round((maxRaw - minRaw) * 0.12));
+  const padding = Math.max(100 * MINOR_PER_UNIT, Math.round((maxRaw - minRaw) * 0.12));
   const minV = minRaw - padding;
   const maxV = maxRaw + padding;
   const range = maxV - minV || 1;

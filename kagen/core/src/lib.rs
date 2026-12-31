@@ -1,11 +1,13 @@
 pub mod date;
 pub mod merge;
 pub mod model;
+pub mod money;
 pub mod oauth;
 pub mod periods;
 pub mod projections;
 pub mod reminders;
 pub mod savings;
+pub mod storage;
 
 pub use oauth::{
     OAuthCallbackResult, OAuthParseError, build_google_auth_url, derive_android_redirect_uri,

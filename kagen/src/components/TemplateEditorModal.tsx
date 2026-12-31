@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PauseCircle, PiggyBank, Trash2, X } from "lucide-react";
 import type { Category, EntryKind, EntrySchedule, Template } from "../types.ts";
-import { evaluateAmountExpression } from "../amountMath.ts";
-import { minorToInput } from "../format.ts";
+import { minorToInput, readAmountField } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import {
   baseCashflowKind,
@@ -159,7 +158,7 @@ export function TemplateEditorModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedAmount = amount.trim();
-    const evalRes = evaluateAmountExpression(trimmedAmount);
+    const evalRes = readAmountField(trimmedAmount, initialTemplate?.amountMinor, wholeUnitsOnly);
     if (trimmedAmount && !evalRes.ok) {
       setError(
         evalRes.error === "Division by zero"

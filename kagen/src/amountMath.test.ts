@@ -6,27 +6,27 @@ describe("evaluateAmountExpression", () => {
     expect(evaluateAmountExpression("7.73+3.95")).toMatchObject({
       isExpression: true,
       ok: true,
-      minor: 1168,
+      minor: 11680,
     });
     expect(evaluateAmountExpression("7,73+3,95")).toMatchObject({
       isExpression: true,
       ok: true,
-      minor: 1168,
+      minor: 11680,
     });
     expect(evaluateAmountExpression("(12.50+4.20)*2")).toMatchObject({
       isExpression: true,
       ok: true,
-      minor: 3340,
+      minor: 33400,
     });
     expect(evaluateAmountExpression("100/4")).toMatchObject({
       isExpression: true,
       ok: true,
-      minor: 2500,
+      minor: 25000,
     });
     expect(evaluateAmountExpression("20×3-5÷2")).toMatchObject({
       isExpression: true,
       ok: true,
-      minor: 5750,
+      minor: 57500,
     });
   });
 
@@ -34,12 +34,12 @@ describe("evaluateAmountExpression", () => {
     expect(evaluateAmountExpression("-150.00")).toMatchObject({
       isExpression: false,
       ok: true,
-      minor: -15000,
+      minor: -150000,
     });
     expect(evaluateAmountExpression("42.50")).toMatchObject({
       isExpression: false,
       ok: true,
-      minor: 4250,
+      minor: 42500,
     });
     expect(evaluateAmountExpression("")).toEqual({
       isExpression: false,
@@ -53,7 +53,7 @@ describe("evaluateAmountExpression", () => {
     expect(evaluateAmountExpression("25/2", { wholeUnitsOnly: true })).toMatchObject({
       isExpression: true,
       ok: true,
-      minor: 1300,
+      minor: 13000,
     });
   });
 
@@ -71,10 +71,10 @@ describe("evaluateAmountExpression", () => {
 
 describe("formatEvaluatedAmount", () => {
   it("preserves whole numbers and comma decimals cleanly", () => {
-    expect(formatEvaluatedAmount(1168, "7.73+3.95")).toBe("11.68");
-    expect(formatEvaluatedAmount(1168, "7,73+3,95")).toBe("11,68");
-    expect(formatEvaluatedAmount(2500, "100/4")).toBe("25");
-    expect(formatEvaluatedAmount(2500, "100.00/4")).toBe("25.00");
-    expect(formatEvaluatedAmount(1300, "25/2", true)).toBe("13");
+    expect(formatEvaluatedAmount(11680, "7.73+3.95")).toBe("11.68");
+    expect(formatEvaluatedAmount(11680, "7,73+3,95")).toBe("11,68");
+    expect(formatEvaluatedAmount(25000, "100/4")).toBe("25");
+    expect(formatEvaluatedAmount(25000, "100.00/4")).toBe("25.00");
+    expect(formatEvaluatedAmount(13000, "25/2", true)).toBe("13");
   });
 });

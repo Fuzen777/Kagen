@@ -43,8 +43,7 @@ import {
   inferAutoCategory,
   type EntrySuggestion,
 } from "../entrySuggestions.ts";
-import { evaluateAmountExpression } from "../amountMath.ts";
-import { exactMoneyTooltip, fmtMoney, minorToInput, todayIso } from "../format.ts";
+import { exactMoneyTooltip, fmtMoney, minorToInput, readAmountField, todayIso } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { determineTemplateFocusTarget, templateDisplayLabel } from "../templateHelpers.ts";
 import {
@@ -208,6 +207,10 @@ export function EntryModal({
               initialTemplate.amountMinor > 0
             ? minorToInput(initialTemplate.amountMinor, wholeUnitsOnly)
             : "",
+  );
+  // The stored amount the field was last filled with, which may hold decimals that the currency doesn't show.
+  const [filledAmountMinor, setFilledAmountMinor] = useState<number | null>(
+    editingOccurrence?.amountMinor ?? initialDraft?.amountMinor ?? initialTemplate?.amountMinor ?? null,
   );
   const [date, setDate] = useState(
     recoveredDraft?.date ??
@@ -495,6 +498,7 @@ export function EntryModal({
       setCategoryLockedByUser(true);
       setAutoCategoryActive(false);
     }
+    setFilledAmountMinor(tpl.amountMinor);
     setAmount(
       tpl.amountMinor !== null && tpl.amountMinor > 0
         ? minorToInput(tpl.amountMinor, wholeUnitsOnly)
@@ -534,6 +538,7 @@ export function EntryModal({
     setSchedule(item.schedule);
     setName(item.name);
     setSubtitle(item.subtitle ?? "");
+    setFilledAmountMinor(item.amountMinor);
     setAmount(
       item.amountMinor !== null && item.amountMinor > 0
         ? minorToInput(item.amountMinor, wholeUnitsOnly)
@@ -606,7 +611,7 @@ export function EntryModal({
     e.preventDefault();
     const trimmedName = name.trim();
     const normalizedSubtitle = subtitle.trim() || null;
-    const evalRes = evaluateAmountExpression(amount);
+    const evalRes = readAmountField(amount, filledAmountMinor, wholeUnitsOnly);
     const amountMinor = evalRes.ok && evalRes.minor !== null ? evalRes.minor : 0;
 
     if (!trimmedName) {
@@ -1434,7 +1439,7 @@ export function EntryModal({
           {(!isRecurring || scope !== "all_details") &&
             kind === "savings_withdrawal" &&
             (() => {
-              const draftEval = evaluateAmountExpression(amount);
+              const draftEval = readAmountField(amount, filledAmountMinor, wholeUnitsOnly);
               const draftMinor =
                 draftEval.ok && draftEval.minor !== null && draftEval.minor > 0
                   ? draftEval.minor

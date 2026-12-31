@@ -1,3 +1,4 @@
+use crate::budget_file::{BUDGET_FILE, OLD_BUDGET_FILE, find_budget, read_budget};
 use kagen_core::date::LocalDate;
 use kagen_core::merge::{
     build_import_data, build_reset_data, max_data_timestamp, merge_data, next_timestamp,
@@ -5,8 +6,8 @@ use kagen_core::merge::{
 };
 use kagen_core::model::{
     CancelReminder, Category, CurrencyFormat, Entry, EntrySchedule, KagenData, NumberFormat,
-    SavingsAdjustment, SavingsDirection, Template, TombstoneEntity, ensure_savings_category,
-    normalize_cancel_reminder, normalize_optional_text,
+    SavingsAdjustment, SavingsDirection, Template, TombstoneEntity, normalize_cancel_reminder,
+    normalize_optional_text,
 };
 use kagen_core::periods::{
     EntryPatch, NudgePeriodMode, OverridePatch, StartDayScope, clear_entry_override,
@@ -27,6 +28,7 @@ use kagen_core::reminders::{
     snooze_cancel_reminder as core_snooze_cancel_reminder,
 };
 use kagen_core::savings::{SavingsSummaryView, compute_savings};
+use kagen_core::storage::{parse_budget, serialize_budget};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
@@ -37,17 +39,28 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
 
-const DATA_FILE_NAME: &str = "kagen-data.json";
 const SYNC_META_FILE_NAME: &str = "kagen-sync-meta.json";
-const BACKUP_FILE_NAME: &str = "kagen-data.backup.json";
-const DRIVE_FILE_NAME: &str = drive_file_name(crate::IS_DEV_BUILD);
+const BACKUP_FILE_NAME: &str = "kagen-budget.backup.json";
+const DRIVE_FILES: DriveFiles = drive_files(crate::IS_DEV_BUILD);
+
+struct DriveFiles {
+    budget: &'static str,
+    /// What Kagen 0.4 and older sync. It is only read, to start the new file from, and never changed or deleted.
+    old_budget: &'static str,
+}
 
 /// Kagen Dev never reads or writes the daily app's budget on Google Drive.
-const fn drive_file_name(is_dev_build: bool) -> &'static str {
+const fn drive_files(is_dev_build: bool) -> DriveFiles {
     if is_dev_build {
-        "kagen-dev-data.json"
+        DriveFiles {
+            budget: "kagen-dev-budget.json",
+            old_budget: "kagen-dev-data.json",
+        }
     } else {
-        "kagen-data.json"
+        DriveFiles {
+            budget: BUDGET_FILE,
+            old_budget: OLD_BUDGET_FILE,
+        }
     }
 }
 
@@ -255,14 +268,14 @@ fn atomic_write_json(path: &Path, value: &KagenData) -> Result<(), String> {
     let parent = path
         .parent()
         .ok_or_else(|| "Failed to resolve data file directory".to_string())?;
-    let tmp = parent.join(format!("kagen-data.{}.tmp", Uuid::new_v4().simple()));
-    let bytes = serde_json::to_vec_pretty(value)
+    let tmp = parent.join(format!("kagen-budget.{}.tmp", Uuid::new_v4().simple()));
+    let text = serialize_budget(value, true)
         .map_err(|err| format!("Failed to serialize Kagen data: {err}"))?;
 
     let write_res = (|| -> Result<(), String> {
         let mut file = fs::File::create(&tmp)
             .map_err(|err| format!("Failed to create temp data file: {err}"))?;
-        file.write_all(&bytes)
+        file.write_all(text.as_bytes())
             .map_err(|err| format!("Failed to write temp data file: {err}"))?;
         file.sync_all()
             .map_err(|err| format!("Failed to flush temp data file: {err}"))?;
@@ -278,27 +291,16 @@ fn atomic_write_json(path: &Path, value: &KagenData) -> Result<(), String> {
 }
 
 fn read_local(app: &AppHandle) -> Result<KagenData, String> {
-    let path = data_dir(app)?.join(DATA_FILE_NAME);
-    if !path.exists() {
-        return Ok(KagenData::empty());
-    }
-    let raw =
-        fs::read_to_string(&path).map_err(|err| format!("Failed to read local data: {err}"))?;
-    let mut data = serde_json::from_str::<KagenData>(&raw)
-        .map_err(|err| format!("Local kagen-data.json is invalid: {err}"))?;
-    ensure_savings_category(&mut data, 0);
-    Ok(data)
+    Ok(read_budget(&data_dir(app)?)?.unwrap_or_else(KagenData::empty))
 }
 
 fn write_local(app: &AppHandle, data: &KagenData) -> Result<(), String> {
-    let path = data_dir(app)?.join(DATA_FILE_NAME);
-    atomic_write_json(&path, data)
+    atomic_write_json(&data_dir(app)?.join(BUDGET_FILE), data)
 }
 
 fn snapshot_backup(app: &AppHandle) -> Result<(), String> {
     let dir = data_dir(app)?;
-    let src = dir.join(DATA_FILE_NAME);
-    if src.exists() {
+    if let Some(src) = find_budget(&dir) {
         let dst = dir.join(BACKUP_FILE_NAME);
         fs::copy(&src, &dst).map_err(|err| format!("Failed to create safety backup: {err}"))?;
     }
@@ -315,12 +317,13 @@ fn drive_http() -> Result<reqwest::Client, String> {
 async fn list_drive_files(
     client: &reqwest::Client,
     token: &str,
+    name: &str,
 ) -> Result<Vec<DriveFileMeta>, String> {
     let res = client
         .get(format!("{DRIVE_API}/files"))
         .query(&[
             ("spaces", "appDataFolder"),
-            ("q", &format!("name='{DRIVE_FILE_NAME}' and trashed=false")),
+            ("q", &format!("name='{name}' and trashed=false")),
             ("orderBy", "modifiedTime desc"),
             ("fields", "files(id,modifiedTime)"),
             ("pageSize", "50"),
@@ -366,8 +369,7 @@ async fn download_drive_data(
         .text()
         .await
         .map_err(|err| format!("Failed to read Drive file body: {err}"))?;
-    serde_json::from_str::<KagenData>(&raw)
-        .map_err(|err| format!("Remote {DRIVE_FILE_NAME} is invalid: {err}"))
+    parse_budget(&raw).map_err(|err| format!("Couldn't open the budget on Google Drive: {err}"))
 }
 
 async fn upload_drive_data(
@@ -376,7 +378,7 @@ async fn upload_drive_data(
     existing_id: Option<&str>,
     data: &KagenData,
 ) -> Result<String, String> {
-    let json = serde_json::to_string(data)
+    let json = serialize_budget(data, false)
         .map_err(|err| format!("Failed to serialize data for Drive: {err}"))?;
 
     if let Some(file_id) = existing_id {
@@ -397,10 +399,10 @@ async fn upload_drive_data(
         return Ok(file_id.to_string());
     }
 
-    // Create new multipart file strictly named `DRIVE_FILE_NAME` inside `appDataFolder`.
+    // Create a new multipart file, strictly under the budget's own name, inside `appDataFolder`.
     let boundary = format!("kagen-boundary-{}", Uuid::new_v4());
     let metadata = serde_json::json!({
-        "name": DRIVE_FILE_NAME,
+        "name": DRIVE_FILES.budget,
         "parents": ["appDataFolder"],
     })
     .to_string();
@@ -1114,14 +1116,19 @@ pub async fn sync_drive_data(
 
     let token = crate::oauth::valid_access_token(&app).await?;
     let client = drive_http()?;
-    let remote_files = list_drive_files(&client, &token).await?;
+    let mut remote_files = list_drive_files(&client, &token, DRIVE_FILES.budget).await?;
+    // The first sync after updating starts from what older versions left, then writes a file of its own.
+    let starts_from_old_file = remote_files.is_empty();
+    if starts_from_old_file {
+        remote_files = list_drive_files(&client, &token, DRIVE_FILES.old_budget).await?;
+    }
 
     let mut primary_id: Option<String> = None;
     let mut primary_remote: Option<KagenData> = None;
     let mut remote_folded: Option<KagenData> = None;
     let mut duplicate_ids: Vec<String> = Vec::new();
 
-    // Download newest file first; if duplicate kagen-data.json files exist, fold all of them.
+    // Download the newest file first. If there are duplicates, fold all of them.
     for meta in remote_files {
         let downloaded = download_drive_data(&client, &token, &meta.id).await?;
         if primary_id.is_none() {
@@ -1135,6 +1142,13 @@ pub async fn sync_drive_data(
                 .max(max_data_timestamp(&downloaded));
             remote_folded = Some(merge_data(remote_folded.as_ref().unwrap(), &downloaded, ts));
         }
+    }
+
+    if starts_from_old_file {
+        // Merged like any other, but never written to and never cleaned up.
+        primary_id = None;
+        primary_remote = None;
+        duplicate_ids.clear();
     }
 
     let mut created_remote = false;
@@ -1215,8 +1229,7 @@ pub async fn sync_drive_data(
 #[tauri::command]
 pub fn export_backup_json(app: AppHandle, store: State<'_, StoreState>) -> Result<String, String> {
     let (data, _) = store.read_snapshot(&app)?;
-    serde_json::to_string_pretty(&data)
-        .map_err(|err| format!("Failed to serialize backup JSON: {err}"))
+    serialize_budget(&data, true).map_err(|err| format!("Failed to serialize backup JSON: {err}"))
 }
 
 #[tauri::command]
@@ -1225,8 +1238,8 @@ pub fn import_backup_json(
     store: State<'_, StoreState>,
     json_str: String,
 ) -> Result<KagenData, String> {
-    let parsed = serde_json::from_str::<KagenData>(&json_str)
-        .map_err(|err| format!("Invalid Kagen backup JSON: {err}"))?;
+    let parsed =
+        parse_budget(&json_str).map_err(|err| format!("Couldn't open this backup: {err}"))?;
     let _guard = store.lock_local()?;
     snapshot_backup(&app)?;
     let current = read_local(&app)?;
@@ -1318,9 +1331,16 @@ mod tests {
 
     #[test]
     fn only_the_daily_app_syncs_the_real_drive_file() {
-        assert_eq!(drive_file_name(false), "kagen-data.json");
-        assert_eq!(drive_file_name(true), "kagen-dev-data.json");
-        assert_eq!(DRIVE_FILE_NAME, drive_file_name(crate::IS_DEV_BUILD));
+        let names = |dev| {
+            let files = drive_files(dev);
+            [files.budget, files.old_budget]
+        };
+        assert_eq!(names(false), ["kagen-budget.json", "kagen-data.json"]);
+        assert_eq!(
+            names(true),
+            ["kagen-dev-budget.json", "kagen-dev-data.json"]
+        );
+        assert_eq!(DRIVE_FILES.budget, names(crate::IS_DEV_BUILD)[0]);
     }
 
     #[test]

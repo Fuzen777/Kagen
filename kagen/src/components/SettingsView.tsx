@@ -693,7 +693,7 @@ export function SettingsView({
               <span className="font-medium text-[var(--kg-text-2)]">Currency Display Format</span>
               <span className="rounded bg-[var(--kg-page)] px-2 py-0.5 text-xs font-medium tabular-nums text-[var(--kg-text-1)]">
                 Preview:{" "}
-                {fmtMoney(123456, data.settings.currency, wholeUnitsOnly, {
+                {fmtMoney(1_234_560, data.settings.currency, wholeUnitsOnly, {
                   currencyFormat: data.settings.currencyFormat ?? "symbol_before",
                   numberFormat: data.settings.numberFormat ?? "comma_dot",
                 })}
@@ -926,8 +926,8 @@ export function SettingsView({
             </div>
 
             <p className="text-xs text-[var(--kg-text-3)]">
-              Syncs strictly with <code className="kg-mono text-[var(--kg-text-2)]">kagen-data.json</code>{" "}
-              in your Google Drive app data folder. Legacy Budget App files are never touched.
+              Your budget is one private file in Google Drive, which only Kagen can open. Update Kagen
+              on every device, since versions up to 0.4 keep syncing a file of their own.
             </p>
 
             {syncState === "failed" && lastSyncError && (

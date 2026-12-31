@@ -13,6 +13,7 @@ import {
   type PointerPoint,
 } from "../amountTooltip.ts";
 import { fmtMoney } from "../format.ts";
+import { getActiveDecimals, minorToPlain } from "../moneyUnits.ts";
 
 export interface AmountInputProps {
   id?: string;
@@ -54,7 +55,7 @@ function detectHoverZone(input: HTMLInputElement, clientX: number): AmountZone {
 
 /**
  * Caret- and hover-aware decimal amount input:
- * - ArrowUp / ArrowDown (when focused) step Unit (±1) or Decimal (±0.01)
+ * - ArrowUp / ArrowDown (when focused) step Unit (±1) or the currency's smallest decimal (±0.01 for the euro)
  * - Mouse wheel steps both when focused (caret zone) AND when merely hovered (pointer zone)
  * - Shift multiplies ×10 (±10 / ±0.10); Ctrl/Cmd multiplies ×100 (±100 / ±1.00)
  */
@@ -230,7 +231,7 @@ export function AmountInput({
         autoComplete="off"
         aria-label={ariaLabel}
         value={value}
-        placeholder={placeholder ?? (wholeUnitsOnly ? "0" : "0.00")}
+        placeholder={placeholder ?? minorToPlain(0, wholeUnitsOnly ? 0 : getActiveDecimals())}
         onChange={(e) => onChange(e.target.value)}
         onPointerDown={(e) => suppressTooltip(e.currentTarget, { x: e.clientX, y: e.clientY })}
         onFocus={(e) => {
