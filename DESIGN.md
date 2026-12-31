@@ -60,7 +60,7 @@ Follows the shared [Window Transparency](../../DESIGN.md#window-transparency) th
 
 Follows the workspace's shared [Motion](../../DESIGN.md#motion) rules and tokens (`Selective Spring`, honoring `prefers-reduced-motion`).
 
-- **Month switcher**: Stepping to the previous or next month swaps the month heading and pool summary immediately in place (no horizontal container slide), while changed currency digits in totals roll vertically via **3D Drum Roll Digits** (`230 ms` `--ease-micro`, tabular figures, zero width jitter).
+- **Month switcher**: Stepping to the previous or next month swaps the month heading and pool summary immediately in place (no horizontal container slide), while changed currency digits in totals roll vertically via **3D Drum Roll Digits** (`230 ms` `--ease-micro`, tabular figures, zero width jitter). It covers the totals of Overview's hero card, its Savings Pool line and the totals strip in Entries, all through `RollingMoney`. Amounts of single entries never roll.
 
 ## App Icon
 

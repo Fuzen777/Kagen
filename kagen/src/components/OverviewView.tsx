@@ -32,6 +32,7 @@ import {
 } from "../icons.tsx";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
 import { BalanceCurve } from "./BalanceCurve.tsx";
+import { RollingMoney } from "./RollingMoney.tsx";
 import { StartingBalanceEditor } from "./StartingBalanceEditor.tsx";
 
 interface Props {
@@ -89,6 +90,19 @@ export function OverviewView({
   );
   const [incomeOpen, setIncomeOpen] = useState(false);
   const [commitmentsOpen, setCommitmentsOpen] = useState(false);
+
+  // Another period starts folded again. The view itself stays, so its totals can roll from one period to the next.
+  const [shownPeriodId, setShownPeriodId] = useState(summary.periodId);
+  if (shownPeriodId !== summary.periodId) {
+    setShownPeriodId(summary.periodId);
+    setRadarSeg("upcoming");
+    setEditingStart(false);
+    setEditingHeroStart(false);
+    setExpandedCats(new Set());
+    setExpandedTitleGroups(new Set());
+    setIncomeOpen(false);
+    setCommitmentsOpen(false);
+  }
 
   const breakdowns = useMemo(
     () => computeOverviewBreakdowns(summary.entries),
@@ -400,18 +414,20 @@ export function OverviewView({
               className="text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl"
               style={{ color: tone.color }}
             >
-              <span data-tooltip={exactMoneyTooltip(summary.safeToSpendMinor, currency, wholeUnitsOnly)}>
-                {fmtMoney(summary.safeToSpendMinor, currency, wholeUnitsOnly)}
-              </span>
+              <RollingMoney
+                minor={summary.safeToSpendMinor}
+                currency={currency}
+                wholeUnitsOnly={wholeUnitsOnly}
+              />
             </div>
             <p className="text-xs text-[var(--kg-text-2)] tabular-nums">
               As of Today:{" "}
-              <span
+              <RollingMoney
+                minor={summary.asOfTodayMinor}
+                currency={currency}
+                wholeUnitsOnly={wholeUnitsOnly}
                 className="font-medium text-[var(--kg-text-1)]"
-                data-tooltip={exactMoneyTooltip(summary.asOfTodayMinor, currency, wholeUnitsOnly)}
-              >
-                {fmtMoney(summary.asOfTodayMinor, currency, wholeUnitsOnly)}
-              </span>
+              />
               <span className="text-[var(--kg-text-3)]">
                 {" "}
                 · Overdraft Limit{" "}
@@ -448,31 +464,31 @@ export function OverviewView({
                 />
               </div>
               <div className="mt-0.5 font-medium text-[var(--kg-text-1)]">
-                <span
-                  data-tooltip={exactMoneyTooltip(
-                    summary.startingBalanceMinor,
-                    currency,
-                    wholeUnitsOnly,
-                  )}
-                >
-                  {fmtMoney(summary.startingBalanceMinor, currency, wholeUnitsOnly)}
-                </span>
+                <RollingMoney
+                  minor={summary.startingBalanceMinor}
+                  currency={currency}
+                  wholeUnitsOnly={wholeUnitsOnly}
+                />
               </div>
             </button>
             <div>
               <div className="text-[var(--kg-text-3)]">Income</div>
               <div className="mt-0.5 font-medium text-[var(--kg-green)]">
-                <span data-tooltip={exactMoneyTooltip(summary.totalIncomeMinor, currency, wholeUnitsOnly)}>
-                  {fmtMoney(summary.totalIncomeMinor, currency, wholeUnitsOnly)}
-                </span>
+                <RollingMoney
+                  minor={summary.totalIncomeMinor}
+                  currency={currency}
+                  wholeUnitsOnly={wholeUnitsOnly}
+                />
               </div>
             </div>
             <div>
               <div className="text-[var(--kg-text-3)]">Planned</div>
               <div className="mt-0.5 font-medium text-[var(--kg-text-1)]">
-                <span data-tooltip={exactMoneyTooltip(summary.totalPlannedExpensesMinor, currency, wholeUnitsOnly)}>
-                  {fmtMoney(summary.totalPlannedExpensesMinor, currency, wholeUnitsOnly)}
-                </span>
+                <RollingMoney
+                  minor={summary.totalPlannedExpensesMinor}
+                  currency={currency}
+                  wholeUnitsOnly={wholeUnitsOnly}
+                />
               </div>
             </div>
             {(summary.totalSavingsDepositsMinor > 0 || summary.totalSavingsWithdrawalsMinor > 0) && (
@@ -484,17 +500,13 @@ export function OverviewView({
                       ? "From Savings"
                       : "Savings Net"}
                 </div>
-                <div
-                  className="mt-0.5 font-medium"
-                  style={{ color: "var(--kg-sig-text)" }}
-                  data-tooltip={exactMoneyTooltip(
-                    summary.netSavingsMinor,
-                    currency,
-                    wholeUnitsOnly,
-                  )}
-                >
-                  {summary.netSavingsMinor > 0 ? "+" : summary.netSavingsMinor < 0 ? "−" : ""}
-                  {fmtMoney(Math.abs(summary.netSavingsMinor), currency, wholeUnitsOnly)}
+                <div className="mt-0.5 font-medium" style={{ color: "var(--kg-sig-text)" }}>
+                  <RollingMoney
+                    minor={summary.netSavingsMinor}
+                    currency={currency}
+                    wholeUnitsOnly={wholeUnitsOnly}
+                    signed
+                  />
                 </div>
               </div>
             )}
@@ -565,6 +577,7 @@ export function OverviewView({
         ) : (
           <div id="sec-ov-curve" className="scroll-mt-4">
             <BalanceCurve
+              key={summary.periodId}
               points={summary.balanceCurve}
               overdraftLimitMinor={summary.overdraftLimitMinor}
               currency={currency}
@@ -611,13 +624,12 @@ export function OverviewView({
                   ? "var(--kg-red)"
                   : "var(--kg-sig-text)",
               }}
-              data-tooltip={exactMoneyTooltip(
-                summary.savingsPoolAsOfPeriodMinor,
-                currency,
-                wholeUnitsOnly,
-              )}
             >
-              {fmtMoney(summary.savingsPoolAsOfPeriodMinor, currency, wholeUnitsOnly)}
+              <RollingMoney
+                minor={summary.savingsPoolAsOfPeriodMinor}
+                currency={currency}
+                wholeUnitsOnly={wholeUnitsOnly}
+              />
             </span>
             {summary.savingsPoolNegative && (
               <span

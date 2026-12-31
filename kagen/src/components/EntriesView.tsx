@@ -50,6 +50,7 @@ import { BalanceCurve } from "./BalanceCurve.tsx";
 import { EntriesHistoryPanel } from "./EntriesHistoryPanel.tsx";
 import { EntryFilterBar } from "./EntryFilterBar.tsx";
 import { RecurringRulesPanel } from "./RecurringRulesPanel.tsx";
+import { RollingMoney } from "./RollingMoney.tsx";
 import { StartingBalanceEditor } from "./StartingBalanceEditor.tsx";
 import { TodayBar } from "./TodayBar.tsx";
 
@@ -639,73 +640,51 @@ export function EntriesView({
           <div className="contents">
             <div>
               <span className="text-[var(--kg-text-3)]">Start </span>
-              <span
+              <RollingMoney
+                minor={summary.startingBalanceMinor}
+                currency={currency}
+                wholeUnitsOnly={wholeUnitsOnly}
                 className="font-medium text-[var(--kg-text-1)]"
-                data-tooltip={exactMoneyTooltip(
-                  summary.startingBalanceMinor,
-                  currency,
-                  wholeUnitsOnly,
-                )}
-              >
-                {fmtMoney(summary.startingBalanceMinor, currency, wholeUnitsOnly)}
-              </span>
+              />
             </div>
             <div>
               <span className="text-[var(--kg-text-3)]">Income </span>
-              <span
+              <RollingMoney
+                minor={summary.totalIncomeMinor}
+                currency={currency}
+                wholeUnitsOnly={wholeUnitsOnly}
                 className="font-medium text-[var(--kg-green)]"
-                data-tooltip={exactMoneyTooltip(
-                  summary.totalIncomeMinor,
-                  currency,
-                  wholeUnitsOnly,
-                )}
-              >
-                {fmtMoney(summary.totalIncomeMinor, currency, wholeUnitsOnly)}
-              </span>
+              />
             </div>
             <div>
               <span className="text-[var(--kg-text-3)]">Planned </span>
-              <span
+              <RollingMoney
+                minor={summary.totalPlannedExpensesMinor}
+                currency={currency}
+                wholeUnitsOnly={wholeUnitsOnly}
                 className="font-medium text-[var(--kg-text-1)]"
-                data-tooltip={exactMoneyTooltip(
-                  summary.totalPlannedExpensesMinor,
-                  currency,
-                  wholeUnitsOnly,
-                )}
-              >
-                {fmtMoney(summary.totalPlannedExpensesMinor, currency, wholeUnitsOnly)}
-              </span>
+              />
             </div>
             {hasSavingsTransfers && (
               <div>
                 <span className="text-[var(--kg-text-3)]">{savingsMetricLabel} </span>
-                <span
-                  className="font-medium"
-                  style={{ color: "var(--kg-sig-text)" }}
-                  data-tooltip={exactMoneyTooltip(
-                    summary.netSavingsMinor,
-                    currency,
-                    wholeUnitsOnly,
-                  )}
-                >
-                  {summary.netSavingsMinor > 0 ? "+" : summary.netSavingsMinor < 0 ? "−" : ""}
-                  {fmtMoney(Math.abs(summary.netSavingsMinor), currency, wholeUnitsOnly)}
-                </span>
+                <RollingMoney
+                  minor={summary.netSavingsMinor}
+                  currency={currency}
+                  wholeUnitsOnly={wholeUnitsOnly}
+                  signed
+                  className="font-medium text-[var(--kg-sig-text)]"
+                />
               </div>
             )}
             <div>
               <span className="text-[var(--kg-text-3)]">Safe to Spend </span>
-              <span
-                className="font-semibold"
-                style={{ color: safeTone.color }}
-                data-tooltip={exactMoneyTooltip(
-                  summary.safeToSpendMinor,
-                  currency,
-                  wholeUnitsOnly,
-                )}
-              >
-                {fmtMoney(summary.safeToSpendMinor, currency, wholeUnitsOnly)}
-              </span>
+              <RollingMoney
+                minor={summary.safeToSpendMinor}
+                currency={currency}
+                wholeUnitsOnly={wholeUnitsOnly}
+                className={`font-semibold ${safeTone.textClass}`}
+              />
             </div>
           </div>
 

@@ -1722,7 +1722,6 @@ function KagenAppInner() {
       </div>
     ) : view === "overview" ? (
       <OverviewView
-        key={dashboard.summary.periodId}
         summary={dashboard.summary}
         radar={dashboard.radar}
         nextPeriodId={dashboard.nextPeriodId}
