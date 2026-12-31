@@ -56,6 +56,12 @@ Follows the shared [Window Transparency](../../DESIGN.md#window-transparency) th
 - Inside the scope, floating surfaces use `--kg-popover` and chart dots use `--kg-chart-knockout`, which stay solid.
 - The window itself is filled with Page while no effect shows, so the desktop never shows through at startup or while resizing.
 
+## Messages
+
+- A message names its item and what happened, in Title Case: `Phone Plan Skipped`. The line under it adds what isn't obvious.
+- `opens` says where a click leads (`notificationTargets.ts`), and its screen shows at the top of the card.
+- A success or a toggle whose result is on screen shows no message (`notifyUnlessShown`). Errors, warnings, deletions, sync results and anything that happens elsewhere always do.
+
 ## Motion
 
 Follows the workspace's shared [Motion](../../DESIGN.md#motion) rules and tokens (`Selective Spring`, honoring `prefers-reduced-motion`).

@@ -36,7 +36,7 @@ import { isTauriRuntime, kagenAdapter } from "./adapter.ts";
 import { appIdentity } from "./identity.ts";
 import { describeSignInFailure } from "./oauthCallbacks.ts";
 import { deriveDriveSyncState, describeDriveSyncState } from "./syncState.ts";
-import { setActiveMoneyFormat, todayIso } from "./format.ts";
+import { fmtMoney, setActiveMoneyFormat, todayIso } from "./format.ts";
 import { setActiveCategoryTheme } from "./icons.tsx";
 import { computeInclusiveDaysLeft } from "./periodHelpers.ts";
 import {
@@ -86,7 +86,22 @@ import {
   buildTemplateDraftFromEntry,
   type EntryDraft,
 } from "./entryDraft.ts";
-import { ToastProvider, useToast } from "./components/Toast.tsx";
+import {
+  ToastProvider,
+  useNotificationRoutes,
+  useToast,
+  type ToastOptions,
+} from "./components/Toast.tsx";
+import {
+  afterNextPaint,
+  entryLabel,
+  findAddedEntry,
+  findLatestVersion,
+  isAdjustmentOnScreen,
+  isEntryOnScreen,
+  parseTarget,
+  type NotificationRoute,
+} from "./notificationTargets.ts";
 import { PeriodBar } from "./components/PeriodBar.tsx";
 import { OverviewView } from "./components/OverviewView.tsx";
 import { EntriesView } from "./components/EntriesView.tsx";
@@ -107,6 +122,7 @@ import {
   type TemplateModalDraftSnapshot,
 } from "./modalRecovery.ts";
 import { countCategoryReferences } from "./categoryHelpers.ts";
+import { templateDisplayLabel } from "./templateHelpers.ts";
 import { SettingsView } from "./components/SettingsView.tsx";
 import { TemplatesView } from "./components/TemplatesView.tsx";
 import { TemplateEditorModal } from "./components/TemplateEditorModal.tsx";
@@ -295,6 +311,7 @@ function KagenAppInner() {
           tone: "error",
           title: "Transparency Unavailable",
           message: "Windows couldn't show this effect, so Kagen went back to a solid window.",
+          opens: { kind: "settings", section: "sec-set-appearance" },
         });
       });
     void apply();
@@ -369,6 +386,7 @@ function KagenAppInner() {
           tone: "error",
           title: "Failed to Load History",
           message: String(err),
+          opens: { kind: "view", view: "entries" },
         });
       });
   }, [data, view, entriesMode, historyIncludeFuture, notify]);
@@ -580,8 +598,9 @@ function KagenAppInner() {
             tone: "success",
             title: "Synced With Google Drive",
             message: res.createdRemote
-              ? "Created kagen-data.json in Drive app data."
-              : "Merged local and remote changes cleanly.",
+              ? "Your budget is now on Google Drive."
+              : "This device and Google Drive now match.",
+            opens: { kind: "settings", section: "sec-set-sync" },
           });
         }
       } catch (err) {
@@ -591,6 +610,7 @@ function KagenAppInner() {
             tone: "error",
             title: "Drive Sync Failed",
             message: String(err),
+            opens: { kind: "settings", section: "sec-set-sync" },
             ttlMs: null,
           });
         }
@@ -781,6 +801,7 @@ function KagenAppInner() {
             tone: "success",
             title: "Signed In With Google",
             message: updated.user_email ?? "Drive sync is ready.",
+            opens: { kind: "settings", section: "sec-set-sync" },
           });
           void runSync(true);
         } catch (err) {
@@ -789,6 +810,7 @@ function KagenAppInner() {
             tone: "error",
             title: failure.title,
             message: failure.message,
+            opens: { kind: "settings", section: "sec-set-sync" },
             ttlMs: null,
             action: failure.interrupted
               ? { label: "Try Again", onClick: () => signInRef.current() }
@@ -984,6 +1006,7 @@ function KagenAppInner() {
           tone: "success",
           title: "Signed In With Google",
           message: res.user_email ?? undefined,
+          opens: { kind: "settings", section: "sec-set-sync" },
         });
         void runSync(true);
       } else {
@@ -991,6 +1014,7 @@ function KagenAppInner() {
           tone: "info",
           title: "Waiting for Browser Sign-In",
           message: "Finish signing in with Google to link Drive.",
+          opens: { kind: "settings", section: "sec-set-sync" },
         });
       }
     } catch (err) {
@@ -998,6 +1022,7 @@ function KagenAppInner() {
         tone: "error",
         title: "Google Sign-In Failed",
         message: String(err),
+        opens: { kind: "settings", section: "sec-set-sync" },
         ttlMs: null,
       });
     } finally {
@@ -1009,18 +1034,32 @@ function KagenAppInner() {
     signInRef.current = handleSignIn;
   }, [handleSignIn]);
 
+  // A message that only repeats what the list already shows is noise, so it is left out.
+  const notifyUnlessShown = useCallback(
+    async (message: ToastOptions, isShown: () => boolean) => {
+      await afterNextPaint();
+      if (!isShown()) notify(message);
+    },
+    [notify],
+  );
+
   const handleToggleSkip = useCallback(
     async (occ: OccurrenceView, skipped: boolean) => {
       const next = await kagenAdapter.applyEntryOverride(occ.entryId, occ.periodId, {
         skipped,
       });
       await commitData(next);
-      notify({
-        tone: "info",
-        title: skipped ? "Skipped For This Period" : "Restored For This Period",
-      });
+      await notifyUnlessShown(
+        {
+          tone: "info",
+          title: `${entryLabel(occ)} ${skipped ? "Skipped" : "Restored"}`,
+          message: skipped ? "It doesn't count this period." : "It counts this period again.",
+          opens: { kind: "entry", entryId: occ.entryId, period: occ.periodId },
+        },
+        () => isEntryOnScreen(occ.entryId, { periodId: occ.periodId }),
+      );
     },
-    [commitData, notify],
+    [commitData, notifyUnlessShown],
   );
 
   const handlePauseEntry = useCallback(
@@ -1029,13 +1068,17 @@ function KagenAppInner() {
         occ.schedule === "one_time" ? occ.date : occ.periodId;
       const next = await kagenAdapter.pauseEntry(occ.entryId, fromAnchor);
       await commitData(next);
-      notify({
-        tone: "info",
-        title: occ.schedule === "one_time" ? "Entry Paused" : "Rule Paused",
-        message: "Excluded from balances and Insights until resumed.",
-      });
+      await notifyUnlessShown(
+        {
+          tone: "info",
+          title: `${entryLabel(occ)} Paused`,
+          message: "It doesn't count in balances or Insights until you resume it.",
+          opens: { kind: "entry", entryId: occ.entryId, period: occ.periodId },
+        },
+        () => isEntryOnScreen(occ.entryId, "rule"),
+      );
     },
-    [commitData, notify],
+    [commitData, notifyUnlessShown],
   );
 
   const handleResumeEntry = useCallback(
@@ -1044,12 +1087,17 @@ function KagenAppInner() {
         occ.schedule === "one_time" ? occ.periodId : todayIso();
       const next = await kagenAdapter.resumeEntry(occ.entryId, resumeAnchor, null);
       await commitData(next);
-      notify({
-        tone: "success",
-        title: occ.schedule === "one_time" ? "Entry Unpaused" : "Rule Resumed",
-      });
+      await notifyUnlessShown(
+        {
+          tone: "success",
+          title: `${entryLabel(occ)} Resumed`,
+          message: "It counts in balances and Insights again.",
+          opens: { kind: "entry", entryId: occ.entryId, period: occ.periodId },
+        },
+        () => isEntryOnScreen(occ.entryId, "rule"),
+      );
     },
-    [commitData, notify],
+    [commitData, notifyUnlessShown],
   );
 
   const handleResumeToday = useCallback(
@@ -1057,20 +1105,28 @@ function KagenAppInner() {
       const today = todayIso();
       const next = await kagenAdapter.resumeEntry(occ.entryId, today, today);
       await commitData(next);
-      notify({
-        tone: "success",
-        title: "Resumed Today",
-        message: `${occ.name} moved to ${today}.`,
-      });
+      await notifyUnlessShown(
+        {
+          tone: "success",
+          title: `${entryLabel(occ)} Resumed`,
+          message: `Moved to today, ${today}.`,
+          opens: { kind: "entry", entryId: occ.entryId, period: today },
+        },
+        () => isEntryOnScreen(occ.entryId, "rule"),
+      );
     },
-    [commitData, notify],
+    [commitData, notifyUnlessShown],
   );
 
   const handleDeleteOverdue = useCallback(
     async (occ: OccurrenceView) => {
       const next = await kagenAdapter.deleteEntry(occ.entryId);
       await commitData(next);
-      notify({ tone: "info", title: "Entry Deleted" });
+      notify({
+        tone: "info",
+        title: `${entryLabel(occ)} Deleted`,
+        opens: { kind: "view", view: "entries" },
+      });
     },
     [commitData, notify],
   );
@@ -1079,10 +1135,31 @@ function KagenAppInner() {
     async (occ: OccurrenceView) => {
       const next = await kagenAdapter.removeEntryOverride(occ.entryId, occ.periodId);
       await commitData(next);
-      notify({ tone: "info", title: "Override Cleared" });
+      await notifyUnlessShown(
+        {
+          tone: "info",
+          title: `${entryLabel(occ)} Reset`,
+          message: "This period uses the rule's own details again.",
+          opens: { kind: "entry", entryId: occ.entryId, period: occ.periodId },
+        },
+        () => isEntryOnScreen(occ.entryId, { periodId: occ.periodId }),
+      );
     },
-    [commitData, notify],
+    [commitData, notifyUnlessShown],
   );
+
+  const handleDeleteTemplate = async (id: string) => {
+    const deleted = data?.templates.find((tpl) => tpl.id === id);
+    const next = await kagenAdapter.deleteTemplate(id);
+    await commitData(next);
+    notify({
+      tone: "info",
+      title: deleted
+        ? `${templateDisplayLabel(deleted, data?.categories ?? [])} Deleted`
+        : "Template Deleted",
+      opens: { kind: "view", view: "templates" },
+    });
+  };
 
   const runReminderOsSync = useCallback(
     async (requestPermissionIfNeeded = false) => {
@@ -1155,11 +1232,12 @@ function KagenAppInner() {
       await commitData(next);
       notify({
         tone: "success",
-        title: "Subscription Marked Cancelled",
-        message: `${rem.name} ends before ${rem.renewalDate}.`,
+        title: `${entryLabel(rem)} Cancelled`,
+        message: `It ends before the renewal on ${rem.renewalDate}.`,
+        opens: { kind: "entry", entryId: rem.entryId, period: dashboard?.summary.periodId ?? todayIso() },
       });
     },
-    [commitData, notify],
+    [commitData, notify, dashboard?.summary.periodId],
   );
 
   const handleSnoozeReminder = useCallback(
@@ -1172,13 +1250,15 @@ function KagenAppInner() {
       await commitData(next);
       notify({
         tone: "info",
-        title:
+        title: `${entryLabel(rem)} Reminder Snoozed`,
+        message:
           mode.type === "next_renewal"
-            ? "Snoozed to Next Renewal"
-            : `Snoozed +${mode.days}d`,
+            ? "Until the next renewal."
+            : `For ${mode.days} ${mode.days === 1 ? "day" : "days"}.`,
+        opens: { kind: "entry", entryId: rem.entryId, period: dashboard?.summary.periodId ?? todayIso() },
       });
     },
-    [commitData, notify],
+    [commitData, notify, dashboard?.summary.periodId],
   );
 
   const handleDismissReminder = useCallback(
@@ -1187,11 +1267,12 @@ function KagenAppInner() {
       await commitData(next);
       notify({
         tone: "info",
-        title: "Reminder Dismissed",
-        message: `${rem.name} stays active.`,
+        title: `${entryLabel(rem)} Reminder Dismissed`,
+        message: "The subscription stays active.",
+        opens: { kind: "entry", entryId: rem.entryId, period: dashboard?.summary.periodId ?? todayIso() },
       });
     },
-    [commitData, notify],
+    [commitData, notify, dashboard?.summary.periodId],
   );
 
   const handleEditReminderEntry = useCallback(
@@ -1309,26 +1390,44 @@ function KagenAppInner() {
     forwardPatch: EntryPatch,
     detailsOnly: { name: string; categoryId: string },
   ) => {
-    let next: KagenData;
     if (scope === "this_period") {
-      next = await kagenAdapter.applyEntryOverride(occ.entryId, occ.periodId, overridePatch);
-      notify({ tone: "success", title: "Override Saved", message: "Updated this period only." });
-    } else if (scope === "forward") {
-      next = await kagenAdapter.applyEditForward(occ.entryId, occ.periodId, forwardPatch);
-      notify({
-        tone: "success",
-        title: "Updated Forward",
-        message: "Past periods keep their original amount.",
-      });
-    } else {
-      next = await kagenAdapter.applySeriesDetails(
-        occ.seriesId,
-        detailsOnly.name,
-        detailsOnly.categoryId,
+      await commitData(
+        await kagenAdapter.applyEntryOverride(occ.entryId, occ.periodId, overridePatch),
       );
-      notify({ tone: "success", title: "Details Updated", message: "Updated across series." });
+      await notifyUnlessShown(
+        {
+          tone: "success",
+          title: `${entryLabel(occ)} Updated`,
+          message: "This period only.",
+          opens: { kind: "entry", entryId: occ.entryId, period: occ.periodId },
+        },
+        () => isEntryOnScreen(occ.entryId, { periodId: occ.periodId }),
+      );
+      return;
     }
+    const next =
+      scope === "forward"
+        ? await kagenAdapter.applyEditForward(occ.entryId, occ.periodId, forwardPatch)
+        : await kagenAdapter.applySeriesDetails(
+            occ.seriesId,
+            detailsOnly.name,
+            detailsOnly.categoryId,
+          );
     await commitData(next);
+    const latest = findLatestVersion(next.entries, occ.seriesId);
+    const entryId = scope === "forward" ? (latest?.id ?? occ.entryId) : occ.entryId;
+    await notifyUnlessShown(
+      {
+        tone: "success",
+        title: `${entryLabel(latest ?? occ)} Updated`,
+        message:
+          scope === "forward"
+            ? "From this period on. Earlier periods keep their amount."
+            : "In every period.",
+        opens: { kind: "entry", entryId, period: occ.periodId },
+      },
+      () => isEntryOnScreen(entryId, "rule"),
+    );
   };
 
   const handleExportBackup = async () => {
@@ -1341,9 +1440,20 @@ function KagenAppInner() {
       a.download = `kagen-backup-${todayIso()}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      notify({ tone: "success", title: "Backup Exported", message: "Saved JSON backup file." });
+      notify({
+        tone: "success",
+        title: "Backup Exported",
+        message: a.download,
+        opens: { kind: "settings", section: "sec-set-backup" },
+      });
     } catch (err) {
-      notify({ tone: "error", title: "Export Failed", message: String(err), ttlMs: null });
+      notify({
+        tone: "error",
+        title: "Export Failed",
+        message: String(err),
+        ttlMs: null,
+        opens: { kind: "settings", section: "sec-set-backup" },
+      });
     }
   };
 
@@ -1471,6 +1581,7 @@ function KagenAppInner() {
             tone: "info",
             title: "Up to Date",
             message: `Kagen v${result.currentVersion} is the latest Android release.`,
+            opens: { kind: "settings", section: "sec-set-about" },
           });
         }
       } catch (err) {
@@ -1484,6 +1595,7 @@ function KagenAppInner() {
           notify({
             tone: "warning",
             title: "Update Check Failed",
+            opens: { kind: "settings", section: "sec-set-about" },
             message,
           });
         }
@@ -1546,6 +1658,7 @@ function KagenAppInner() {
         tone: "error",
         title: "Failed to Open Folder",
         message: String(err),
+        opens: { kind: "settings", section: "sec-set-backup" },
       });
     });
   }, [notify]);
@@ -1691,7 +1804,6 @@ function KagenAppInner() {
               );
               setNudgeOpen(false);
               await commitData(next, nudgeDraft);
-              notify({ tone: "success", title: "Period Start Adjusted" });
             } catch (err) {
               notify({
                 tone: "error",
@@ -1736,7 +1848,6 @@ function KagenAppInner() {
             true,
           );
           await commitData(next);
-          notify({ tone: "success", title: "Starting Balance Saved" });
         }}
         onResetStartingBalance={async () => {
           const next = await kagenAdapter.applyPeriodStartingBalance(
@@ -1745,7 +1856,6 @@ function KagenAppInner() {
             true,
           );
           await commitData(next);
-          notify({ tone: "info", title: "Starting Balance Reset to Auto" });
         }}
         onDismissCheckin={async () => {
           const next = await kagenAdapter.saveUiStatePatch({
@@ -1802,7 +1912,6 @@ function KagenAppInner() {
             true,
           );
           await commitData(next);
-          notify({ tone: "success", title: "Starting Balance Saved" });
         }}
         onResetStartingBalance={async () => {
           const next = await kagenAdapter.applyPeriodStartingBalance(
@@ -1811,7 +1920,6 @@ function KagenAppInner() {
             true,
           );
           await commitData(next);
-          notify({ tone: "info", title: "Starting Balance Reset to Auto" });
         }}
         onOpenAdjustSavings={(date) => openNewAdjustment(date)}
         onOpenAdd={openAdd}
@@ -1862,11 +1970,7 @@ function KagenAppInner() {
           setTplDraftNonce((n) => n + 1);
           setTplModalOpen(true);
         }}
-        onDelete={async (id) => {
-          const next = await kagenAdapter.deleteTemplate(id);
-          await commitData(next);
-          notify({ tone: "info", title: "Template Deleted" });
-        }}
+        onDelete={handleDeleteTemplate}
         onUse={openUseTemplate}
       />
     ) : (
@@ -1915,11 +2019,12 @@ function KagenAppInner() {
             setOsPermissionGranted(granted);
             if (granted) {
               await runReminderOsSync(false);
-              notify({ tone: "success", title: "Notifications Enabled" });
             } else {
               notify({
-                tone: "info",
-                title: "Notifications Permission Denied",
+                tone: "warning",
+                title: "Notifications Are Blocked",
+                message: "Allow them for Kagen in Android's settings to get cancel reminders.",
+                opens: { kind: "settings", section: "sec-set-reminders" },
               });
             }
           } catch (err) {
@@ -1927,18 +2032,25 @@ function KagenAppInner() {
               tone: "error",
               title: "Could Not Enable Notifications",
               message: String(err),
+              opens: { kind: "settings", section: "sec-set-reminders" },
             });
           }
         }}
         onSendTestNotification={async () => {
           try {
             const msg = await sendTestOsNotification(runtime.platform);
-            notify({ tone: "success", title: "Test Notification Sent", message: msg });
+            notify({
+              tone: "success",
+              title: "Test Notification Sent",
+              message: msg,
+              opens: { kind: "settings", section: "sec-set-reminders" },
+            });
           } catch (err) {
             notify({
               tone: "error",
               title: "Test Notification Failed",
               message: String(err),
+              opens: { kind: "settings", section: "sec-set-reminders" },
             });
           }
         }}
@@ -1946,12 +2058,17 @@ function KagenAppInner() {
           try {
             const next = await kagenAdapter.applyDefaultStartDay(todayIso(), day, scope);
             await commitData(next, todayIso());
-            notify({ tone: "success", title: "Period Start Day Updated" });
+            notify({
+              tone: "success",
+              title: `Periods Now Start on Day ${day}`,
+              opens: { kind: "view", view: "overview" },
+            });
           } catch (err) {
             notify({
               tone: "error",
               title: "Could Not Update Start Day",
               message: String(err),
+              opens: { kind: "settings", section: "sec-set-periods" },
             });
           }
         }}
@@ -1959,12 +2076,12 @@ function KagenAppInner() {
           try {
             const next = await kagenAdapter.saveSettingsPatch(patch);
             await commitData(next);
-            notify({ tone: "success", title: "Settings Saved" });
           } catch (err) {
             notify({
               tone: "error",
               title: "Could Not Save Settings",
               message: String(err),
+              opens: { kind: "settings", section: "sec-set-periods" },
             });
           }
         }}
@@ -1984,7 +2101,8 @@ function KagenAppInner() {
             await commitData(next);
             notify({
               tone: "info",
-              title: "Category Deleted",
+              title: `${cat.name} Deleted`,
+              opens: { kind: "settings", section: "sec-set-categories" },
               message:
                 refs.total > 0
                   ? `Moved ${refs.total} ${refs.total === 1 ? "item" : "items"} to ${fallbackName}.`
@@ -1993,8 +2111,9 @@ function KagenAppInner() {
           } catch (err) {
             notify({
               tone: "error",
-              title: "Could Not Delete Category",
+              title: `Could Not Delete ${cat.name}`,
               message: String(err),
+              opens: { kind: "settings", section: "sec-set-categories" },
             });
           }
         }}
@@ -2005,12 +2124,12 @@ function KagenAppInner() {
             setRuntime(updated);
             setHasPendingSync(false);
             setLastSyncError(null);
-            notify({ tone: "info", title: "Signed Out Locally" });
           } catch (err) {
             notify({
               tone: "error",
               title: "Sign-Out Failed",
               message: String(err),
+              opens: { kind: "settings", section: "sec-set-sync" },
             });
           }
         }}
@@ -2020,15 +2139,31 @@ function KagenAppInner() {
           try {
             const next = await kagenAdapter.importBackupJson(json);
             await commitData(next, todayIso());
-            notify({ tone: "success", title: "Backup Imported" });
+            notify({
+              tone: "success",
+              title: "Backup Imported",
+              message: `Your budget now has ${next.entries.length} entries.`,
+              opens: { kind: "view", view: "overview" },
+            });
           } catch (err) {
-            notify({ tone: "error", title: "Import Failed", message: String(err), ttlMs: null });
+            notify({
+              tone: "error",
+              title: "Import Failed",
+              message: String(err),
+              ttlMs: null,
+              opens: { kind: "settings", section: "sec-set-backup" },
+            });
           }
         }}
         onResetAll={async () => {
           const next = await kagenAdapter.resetAllData();
           await commitData(next, todayIso());
-          notify({ tone: "info", title: "Local Data Reset" });
+          notify({
+            tone: "info",
+            title: "Budget Reset",
+            message: "Kagen starts empty again.",
+            opens: { kind: "view", view: "overview" },
+          });
         }}
         updater={aboutUpdaterProps}
         androidUpdate={
@@ -2091,6 +2226,30 @@ function KagenAppInner() {
       block: "start",
     });
   };
+
+  const openRoute = async (route: NotificationRoute) => {
+    // An open window may hold unsaved changes, so it is never replaced.
+    if (!data || modalOpenRef.current) return;
+    if (route.kind === "view") {
+      navigateToView(route.view);
+    } else if (route.kind === "settings") {
+      navigateToView("settings");
+      await afterNextPaint();
+      handleSelectChapter(route.section);
+    } else if (route.kind === "adjustment") {
+      navigateToView("savings");
+      const adjustment = data.savingsAdjustments.find((item) => item.id === route.adjustmentId);
+      if (adjustment) openEditAdjustment(adjustment);
+    } else {
+      setEntriesMode("this_period");
+      navigateToView("entries");
+      if (!data.entries.some((entry) => entry.id === route.entryId)) return;
+      const dash = await refreshProjections(data, route.period);
+      const occ = dash?.summary.entries.find((item) => item.entryId === route.entryId);
+      if (occ) openEdit(occ);
+    }
+  };
+  useNotificationRoutes((route) => void openRoute(route));
 
   const viewLabel =
     view === "overview"
@@ -2577,7 +2736,13 @@ function KagenAppInner() {
         titleBarHeight={44}
         reducedMotion={readReducedMotion()}
         onClose={() => setNotifDrawerOpen(false)}
-        onSelect={(entry) => markRead(entry.id)}
+        onSelect={(entry) => {
+          markRead(entry.id);
+          const route = parseTarget(entry.target);
+          if (!route) return;
+          setNotifDrawerOpen(false);
+          openRoute(route);
+        }}
         onRemove={removeHistory}
         onMarkAllRead={markAllRead}
         onClearAll={clearHistory}
@@ -2630,15 +2795,20 @@ function KagenAppInner() {
           }
           onCreate={async (entry) => {
             const next = await kagenAdapter.upsertEntry(entry);
+            const added = findAddedEntry(data.entries, next.entries);
             await commitData(next);
             if (entry.cancelReminder && runtime?.platform === "android") {
               void runReminderOsSync(true);
             }
-            notify({
-              tone: "success",
-              title: "Entry Added",
-              message: entry.subtitle ? `${entry.name} · ${entry.subtitle}` : entry.name,
-            });
+            await notifyUnlessShown(
+              {
+                tone: "success",
+                title: `${entryLabel(entry)} Added`,
+                message: `${fmtMoney(entry.amountMinor, data.settings.currency, data.settings.wholeUnitsOnly)} on ${entry.date}`,
+                opens: added && { kind: "entry", entryId: added.id, period: entry.date },
+              },
+              () => added !== undefined && isEntryOnScreen(added.id, "rule"),
+            );
           }}
           onUpdateOneTime={async (entry) => {
             const next = await kagenAdapter.upsertEntry(entry);
@@ -2646,11 +2816,14 @@ function KagenAppInner() {
             if (entry.cancelReminder && runtime?.platform === "android") {
               void runReminderOsSync(true);
             }
-            notify({
-              tone: "success",
-              title: "Entry Updated",
-              message: entry.subtitle ? `${entry.name} · ${entry.subtitle}` : entry.name,
-            });
+            await notifyUnlessShown(
+              {
+                tone: "success",
+                title: `${entryLabel(entry)} Updated`,
+                opens: { kind: "entry", entryId: entry.id, period: entry.date },
+              },
+              () => isEntryOnScreen(entry.id, "rule"),
+            );
           }}
           onApplyScopeEdit={async (scope, occ, overridePatch, forwardPatch, detailsOnly) => {
             await handleApplyScopeEdit(scope, occ, overridePatch, forwardPatch, detailsOnly);
@@ -2667,14 +2840,25 @@ function KagenAppInner() {
           onResumeRule={handleResumeEntry}
           onClearOverride={handleResetOverride}
           onDelete={async (entryId) => {
+            const deleted = data.entries.find((entry) => entry.id === entryId);
             const next = await kagenAdapter.deleteEntry(entryId);
             await commitData(next);
-            notify({ tone: "info", title: "Entry Deleted" });
+            notify({
+              tone: "info",
+              title: deleted ? `${entryLabel(deleted)} Deleted` : "Entry Deleted",
+              opens: { kind: "view", view: "entries" },
+            });
           }}
           onDeleteSeries={async (seriesId) => {
+            const deleted = findLatestVersion(data.entries, seriesId);
             const next = await kagenAdapter.deleteSeries(seriesId);
             await commitData(next);
-            notify({ tone: "info", title: "Entire Series Deleted" });
+            notify({
+              tone: "info",
+              title: deleted ? `${entryLabel(deleted)} Deleted` : "Rule Deleted",
+              message: "With every earlier version.",
+              opens: { kind: "view", view: "entries" },
+            });
           }}
           onSelectHistoryVersion={(entry) => void handleSelectHistoryVersion(entry)}
         />
@@ -2694,17 +2878,40 @@ function KagenAppInner() {
           onDraftChange={handleAdjDraftChange}
           onClose={closeAdjModal}
           onSave={async (adj) => {
+            const known = new Set(data.savingsAdjustments.map((item) => item.id));
             const next = await kagenAdapter.upsertSavingsAdjustment(adj);
+            const adjustmentId = editingAdj
+              ? editingAdj.id
+              : next.savingsAdjustments.find((item) => !known.has(item.id))?.id;
             await commitData(next);
-            notify({
-              tone: "success",
-              title: editingAdj ? "Savings Adjustment Updated" : "Savings Adjustment Saved",
-            });
+            const amount = fmtMoney(
+              Math.abs(adj.amountMinor),
+              data.settings.currency,
+              data.settings.wholeUnitsOnly,
+            );
+            await notifyUnlessShown(
+              {
+                tone: "success",
+                title:
+                  adj.mode === "checkpoint"
+                    ? `Savings Set to ${adj.amountMinor < 0 ? "−" : ""}${amount}`
+                    : `Savings Adjusted by ${adj.amountMinor < 0 ? "−" : "+"}${amount}`,
+                message: `On ${adj.date}.`,
+                opens: adjustmentId ? { kind: "adjustment", adjustmentId } : undefined,
+              },
+              () => adjustmentId !== undefined && isAdjustmentOnScreen(adjustmentId),
+            );
           }}
           onDelete={async (id) => {
+            const deleted = data.savingsAdjustments.find((item) => item.id === id);
             const next = await kagenAdapter.deleteSavingsAdjustment(id);
             await commitData(next);
-            notify({ tone: "info", title: "Savings Adjustment Deleted" });
+            notify({
+              tone: "info",
+              title: "Savings Adjustment Deleted",
+              message: deleted && `The one on ${deleted.date}.`,
+              opens: { kind: "view", view: "savings" },
+            });
           }}
         />
       )}
@@ -2725,13 +2932,14 @@ function KagenAppInner() {
           onSave={async (tpl: Template) => {
             const next = await kagenAdapter.upsertTemplate(tpl);
             await commitData(next);
-            notify({ tone: "success", title: "Template Saved" });
+            if (view === "templates") return;
+            notify({
+              tone: "success",
+              title: `${templateDisplayLabel(tpl, data.categories)} Saved as a Template`,
+              opens: { kind: "view", view: "templates" },
+            });
           }}
-          onDelete={async (id) => {
-            const next = await kagenAdapter.deleteTemplate(id);
-            await commitData(next);
-            notify({ tone: "info", title: "Template Deleted" });
-          }}
+          onDelete={handleDeleteTemplate}
         />
       )}
 

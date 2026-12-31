@@ -213,6 +213,8 @@ export function EntriesView({
     const rowButton = (
       <button
         type="button"
+        data-entry-id={e.entryId}
+        data-period-id={e.periodId}
         {...getTriggerProps({
           onTap: () => onEditOccurrence(e),
           getItems: () => buildEntryContextMenu(e, menuHandlers),

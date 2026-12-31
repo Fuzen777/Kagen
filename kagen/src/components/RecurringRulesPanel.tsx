@@ -119,6 +119,7 @@ export function RecurringRulesPanel({
             const rowContent = (
               <button
                 type="button"
+                data-rule-id={rule.entryId}
                 {...getTriggerProps({
                   onTap: () => onEditOccurrence(rule.anchorOccurrence),
                   getItems: () => buildEntryContextMenu(rule.anchorOccurrence, menuHandlers),

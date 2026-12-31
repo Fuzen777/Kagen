@@ -34,6 +34,11 @@
 - **Savings**: All-time cumulative Savings Pool hero (current/projected balance, As of Today, scheduled upcoming net, and negative-pool alert banner), **+ Adjust Balance** modal (Checkpoint and ± Delta modes), multi-period SVG **Savings Growth Curve** (Gold line, Red below `0`, dashed Amber adjustment jumps; desktop mouse/pen hover tooltips smoothly snap beside the active data point, while touch-drag scrubbing keeps the tooltip pinned in the opposite corner), and chronological **Savings History** (`All`, `Deposits`, `Withdrawals`, `Adjustments`).
 - **Insights**: Selectable period range (`6`, `12`, `24`, or `All` recorded periods), Income-vs-Expense dual-line SVG chart with thinned legible labels, vertical crosshair, and smooth hover/touch-drag scrubbing (desktop mouse/pen hover tooltips smoothly snap beside the higher active data point; touch tooltips stay pinned in the opposite corner until you tap outside), period averages and totals, and synced filters (**Starting Period** date picker with **Clear**, **Hide Empty**, **Ignore No-Income**, **Ignore No-Expenses**, and **Min Entries**), keeping savings transfers excluded.
 
+## In-App Messages
+
+- **Messages That Name and Open Their Item**: Each message says what it is about (`Phone Plan Skipped`, `Groceries Added`), and clicking it, or its line in the notification history, opens that entry, adjustment, screen or settings card. While an entry, template or adjustment window is open, clicking never replaces it.
+- **No Repeats**: Nothing is said when the change already shows on screen, such as a saved setting, a new starting balance, or an entry whose row is in view.
+
 ## Sync & Data Safety
 
 - **Local-First Atomic Storage**: Writes `kagen-data.json` safely via temp file + rename.

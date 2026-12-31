@@ -328,6 +328,7 @@ export function SavingsView({
                   <button
                     key={item.id}
                     type="button"
+                    data-adjustment-id={adj.id}
                     onClick={() => onEditAdjustment(adj)}
                     className="kg-focus flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border bg-[var(--kg-surface)] px-3 py-2.5 text-left text-xs transition hover:border-[var(--kg-amber)]"
                     style={{ borderColor: "var(--kg-amber-border)" }}

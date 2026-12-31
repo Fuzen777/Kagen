@@ -1,9 +1,19 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   ToastProvider as FuiToastProvider,
   useToast as useFuiToast,
 } from "@fuzen/ui/react";
 import type { NotificationAction } from "@fuzen/ui";
+import { parseTarget, toTarget, type NotificationRoute } from "../notificationTargets.ts";
 
 export type ToastTone = "info" | "success" | "warning" | "error";
 
@@ -14,6 +24,20 @@ export interface ToastOptions {
   detail?: string;
   ttlMs?: number | null;
   action?: NotificationAction;
+  /** Where clicking the message leads. Its screen is named at the top of the card. */
+  opens?: NotificationRoute;
+}
+
+type RouteHandler = (route: NotificationRoute) => void;
+
+/** Set once by the app, which knows how to open each route. */
+const RouteHandlerContext = createContext<(handler: RouteHandler) => void>(() => {});
+
+/** Tells the message stack how to open what a clicked message is about. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function useNotificationRoutes(handler: RouteHandler): void {
+  const register = useContext(RouteHandlerContext);
+  useEffect(() => register(handler), [register, handler]);
 }
 
 function readIsMobileViewport(): boolean {
@@ -45,6 +69,7 @@ export function useToast() {
         detail: opts.detail,
         ttlMs: opts.ttlMs === undefined ? 4500 : opts.ttlMs,
         action: opts.action,
+        target: opts.opens && toTarget(opts.opens),
       });
     },
     [store],
@@ -66,6 +91,13 @@ export function useToast() {
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [isMobile, setIsMobile] = useState(readIsMobileViewport);
   const [reducedMotion, setReducedMotion] = useState(readPrefersReducedMotion);
+  const handlerRef = useRef<RouteHandler>(() => {});
+  const register = useMemo(
+    () => (handler: RouteHandler) => {
+      handlerRef.current = handler;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -91,8 +123,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       manageTooltips={false}
       reducedMotion={reducedMotion}
       bottomOffset={isMobile ? 88 : 16}
+      onSelect={(toast) => {
+        const route = parseTarget(toast.target);
+        if (route) handlerRef.current(route);
+      }}
     >
-      {children}
+      <RouteHandlerContext.Provider value={register}>{children}</RouteHandlerContext.Provider>
     </FuiToastProvider>
   );
 }
