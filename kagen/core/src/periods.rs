@@ -4,7 +4,7 @@ use crate::model::{
     CancelReminder, Entry, EntrySchedule, KagenData, PauseRange, PeriodOverride, PeriodRecord,
     TombstoneEntity, default_categories, normalize_cancel_reminder, normalize_optional_text,
 };
-use crate::payments::{hand_over_payments, is_paid_before};
+use crate::payments::{due_date_in, hand_over_payments, is_paid_before};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -657,6 +657,12 @@ pub fn edit_entry_forward(
     }
 
     let old_anchor = LocalDate::parse(&old_snapshot.date)?;
+    if let Some(end_date) = changed_end_only(data, &old_snapshot, from_period_id, &patch) {
+        let target = &mut data.entries[old_idx];
+        target.end_date = end_date;
+        target.updated_at = now_ms;
+        return Ok(target.clone());
+    }
 
     // Determine successor start date inside `from_period` (clamped to the old anchor day when not specified).
     let next_start_date = if let Some(ref custom_date) = patch.date {
@@ -717,6 +723,41 @@ pub fn edit_entry_forward(
         new_entry_id,
         now_ms,
     )
+}
+
+/// The new end of a recurring rule when nothing else is different. The rule itself is then still the same one, so it
+/// needs no new version.
+fn changed_end_only(
+    data: &KagenData,
+    rule: &Entry,
+    from_period_id: &str,
+    patch: &EntryPatch,
+) -> Option<Option<String>> {
+    let end_date = patch.end_date.clone()?;
+    let is_same =
+        rule.schedule == EntrySchedule::Recurring
+            && end_date != rule.end_date
+            && patch.name.as_ref().is_none_or(|v| *v == rule.name)
+            && patch
+                .subtitle
+                .as_ref()
+                .is_none_or(|v| normalize_optional_text(v.clone()) == rule.subtitle)
+            && patch
+                .category_id
+                .as_ref()
+                .is_none_or(|v| *v == rule.category_id)
+            && patch.amount_minor.is_none_or(|v| v == rule.amount_minor)
+            && patch.confirm_from.is_none()
+            && patch
+                .frequency_months
+                .is_none_or(|v| v.max(1) == rule.frequency_months.unwrap_or(1).max(1))
+            && patch.cancel_reminder.as_ref().is_none_or(|v| {
+                v.clone().and_then(normalize_cancel_reminder) == rule.cancel_reminder
+            })
+            && patch.date.as_ref().is_none_or(|v| {
+                due_date_in(data, &rule.id, from_period_id).is_ok_and(|due| due == *v)
+            });
+    is_same.then_some(end_date)
 }
 
 /// Ends a rule the day before `split_on` and continues it with a linked one whose first payment is on `first_date`.

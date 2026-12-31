@@ -228,7 +228,9 @@ export function RecurringRulesPanel({
                               : "Paused"
                             : rule.nextDueDate
                               ? `Next ${rule.nextDueDate}`
-                              : `Started ${rule.baseDate}`}
+                              : rule.latestDate
+                                ? `Last ${rule.latestDate}`
+                                : `Started ${rule.baseDate}`}
                       </span>
                     </div>
                   </div>

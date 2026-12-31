@@ -39,7 +39,7 @@ import {
   formatReminderPreview,
 } from "../reminderHelpers.ts";
 import type { EntryDraft } from "../entryDraft.ts";
-import type { EntryModalDraftSnapshot } from "../modalRecovery.ts";
+import type { EntryModalDraftSnapshot, ShortWindow } from "../modalRecovery.ts";
 import {
   buildRecentVariantsForTitle,
   buildTitleSuggestions,
@@ -48,7 +48,15 @@ import {
 } from "../entrySuggestions.ts";
 import { exactMoneyTooltip, fmtMoney, minorToInput, readAmountField, todayIso } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
+import { entryLabel } from "../notificationTargets.ts";
 import { canResume, isRulePaused } from "../pauseHelpers.ts";
+import {
+  endsFromDate,
+  findRunningPlans,
+  replacesText,
+  resolveEnds,
+  type Ends,
+} from "../planHelpers.ts";
 import {
   canPayEarly,
   canPayLate,
@@ -64,9 +72,37 @@ import {
   resolveIncomeCategoryId,
 } from "../leadingSign.ts";
 import { AmountInput } from "./AmountInput.tsx";
+import { EndsField } from "./EndsField.tsx";
 import { OptionToggle } from "./OptionToggle.tsx";
+import { PlanPreview } from "./PlanPreview.tsx";
 
 export type EditScope = "this_period" | "forward" | "all_details";
+
+type Field =
+  | "template"
+  | "scope"
+  | "type"
+  | "title"
+  | "subtitle"
+  | "variants"
+  | "amount"
+  | "date"
+  | "frequency"
+  | "ends"
+  | "reminder"
+  | "instalments"
+  | "category"
+  | "confirmation"
+  | "paused";
+
+const SHORT_FIELDS: Record<ShortWindow, readonly Field[]> = {
+  change_plan: ["subtitle", "amount", "date", "ends"],
+};
+
+/** What More Options never adds, because it makes no sense for the action. */
+const NEVER_SHOWN: Record<ShortWindow, readonly Field[]> = {
+  change_plan: ["template", "type", "variants", "paused"],
+};
 
 interface Props {
   open: boolean;
@@ -90,12 +126,18 @@ interface Props {
   focusAmount?: boolean;
   initialConfirmDelete?: boolean;
   initialOpenReminder?: boolean;
+  /** Opens with only what one action needs, and the rest behind More Options. */
+  shortWindow?: ShortWindow | null;
+  /** The subscription a new plan takes over from. */
+  changingPlan?: Entry | null;
+  previewPlan?: (plan: Entry) => Promise<OccurrenceView[]>;
   recoveredDraft?: EntryModalDraftSnapshot | null;
   onDraftChange?: (draft: EntryModalDraftSnapshot) => void;
   onClose: () => void;
   onDuplicateCurrent?: () => void;
   onSaveCurrentAsTemplate?: () => void;
-  onCreate: (entry: Entry) => Promise<void>;
+  /** `replaced` lists the subscriptions the new entry takes over from. */
+  onCreate: (entry: Entry, replaced: string[]) => Promise<void>;
   onUpdateOneTime: (entry: Entry) => Promise<void>;
   onApplyScopeEdit: (
     scope: EditScope,
@@ -137,6 +179,9 @@ export function EntryModal({
   focusAmount = false,
   initialConfirmDelete = false,
   initialOpenReminder = false,
+  shortWindow = null,
+  changingPlan = null,
+  previewPlan,
   recoveredDraft = null,
   onDraftChange,
   onClose,
@@ -163,6 +208,11 @@ export function EntryModal({
     (editingOccurrence.schedule === "recurring" ||
       editingOccurrence.schedule === "instalment");
   const hasHistory = isEditing && seriesEntries.length > 1;
+  const [moreOpen, setMoreOpen] = useState(recoveredDraft?.moreOpen ?? false);
+  const shows = (field: Field) =>
+    !shortWindow ||
+    SHORT_FIELDS[shortWindow].includes(field) ||
+    (moreOpen && !NEVER_SHOWN[shortWindow].includes(field));
 
   const activeCategories = categories.filter((c) => !c.archived);
   const defaultCat = firstExpenseCategoryId(activeCategories);
@@ -281,11 +331,23 @@ export function EntryModal({
               : ""
             : "1",
   );
-  const [endDate, setEndDate] = useState(
-    recoveredDraft?.endDate ??
-      editingBaseEntry?.endDate ??
-      initialDraft?.endDate ??
-      "",
+  const [ends, setEnds] = useState<Ends>(
+    recoveredDraft?.ends ??
+      endsFromDate(
+        recoveredDraft?.endDate ?? editingBaseEntry?.endDate ?? initialDraft?.endDate,
+      ),
+  );
+  const editedDueDate = editingOccurrence?.dueDate ?? editingOccurrence?.date;
+  // Payments fall on the days of the rule, unless its date is being changed here.
+  const resolvedEnds = resolveEnds(
+    ends,
+    editingBaseEntry && isRecurring && date === editedDueDate ? editingBaseEntry.date : date,
+    date,
+    Math.max(1, Number(frequencyMonths) || 1),
+  );
+  const endDate = resolvedEnds.endDate ?? "";
+  const [replaced, setReplaced] = useState<readonly string[]>(
+    recoveredDraft?.replaced ?? [],
   );
   const [totalMonths, setTotalMonths] = useState(
     recoveredDraft !== null
@@ -363,6 +425,7 @@ export function EntryModal({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const subtitleInputRef = useRef<HTMLInputElement | null>(null);
   const amountInputRef = useRef<HTMLInputElement | null>(null);
   const totalMonthsRef = useRef<HTMLInputElement | null>(null);
   const frequencyMonthsRef = useRef<HTMLInputElement | null>(null);
@@ -402,6 +465,8 @@ export function EntryModal({
       categoryId,
       frequencyMonths,
       endDate,
+      ends,
+      replaced: [...replaced],
       totalMonths,
       reminderEnabled,
       reminderPanelOpen,
@@ -412,6 +477,9 @@ export function EntryModal({
       reminderNote,
       paused,
       requireConfirmation,
+      shortWindow: shortWindow ?? undefined,
+      moreOpen,
+      changingPlanId: changingPlan?.id,
     });
   }, [
     open,
@@ -427,6 +495,8 @@ export function EntryModal({
     categoryId,
     frequencyMonths,
     endDate,
+    ends,
+    replaced,
     totalMonths,
     reminderEnabled,
     reminderPanelOpen,
@@ -437,10 +507,17 @@ export function EntryModal({
     reminderNote,
     paused,
     requireConfirmation,
+    shortWindow,
+    moreOpen,
+    changingPlan,
   ]);
 
   useEffect(() => {
     if (!open || isEditing || focusAmount) return;
+    if (changingPlan) {
+      subtitleInputRef.current?.focus();
+      return;
+    }
     if (initialTemplate) {
       const target = determineTemplateFocusTarget(initialTemplate);
       window.requestAnimationFrame(() => {
@@ -452,7 +529,15 @@ export function EntryModal({
       return;
     }
     nameInputRef.current?.focus();
-  }, [open, isEditing, focusAmount, initialTemplate]);
+  }, [open, isEditing, focusAmount, initialTemplate, changingPlan]);
+
+  const replaceable = useMemo(
+    () =>
+      isEditing || changingPlan || schedule !== "recurring"
+        ? []
+        : findRunningPlans(historyEntries, name, kind, date),
+    [isEditing, changingPlan, schedule, historyEntries, name, kind, date],
+  );
 
   const upcomingRenewals = useMemo(() => {
     if (schedule !== "recurring") return [];
@@ -486,8 +571,11 @@ export function EntryModal({
   }, [seriesEntries]);
 
   const titleSuggestions = useMemo(
-    () => (isEditing ? [] : buildTitleSuggestions(name, templates, historyEntries)),
-    [isEditing, name, templates, historyEntries],
+    () =>
+      isEditing || changingPlan
+        ? []
+        : buildTitleSuggestions(name, templates, historyEntries),
+    [isEditing, changingPlan, name, templates, historyEntries],
   );
   const visibleSuggestions = useMemo(
     () => (showAllDropdown ? titleSuggestions : titleSuggestions.slice(0, 3)),
@@ -523,6 +611,9 @@ export function EntryModal({
   }, [open, showDropdown, onClose]);
 
   if (!open) return null;
+
+  const typedAmount = readAmountField(amount, filledAmountMinor, wholeUnitsOnly);
+  const draftAmount = typedAmount.ok ? (typedAmount.minor ?? 0) : 0;
 
   /** Picks a category, by hand or from the title, along with the type it stands for. */
   const pickCategory = (nextId: string) => {
@@ -647,7 +738,7 @@ export function EntryModal({
     setShowAllDropdown(false);
     setShowAllVariants(false);
     setHighlightedIndex(-1);
-    if (isEditing) return;
+    if (isEditing || changingPlan) return;
 
     const trimmed = next.trim();
     setDropdownOpen(trimmed.length > 0);
@@ -660,6 +751,35 @@ export function EntryModal({
       setAutoCategoryActive(inferred !== null);
     }
   };
+
+  const buildNewEntry = (amountMinor: number, cancelReminder: CancelReminder | null): Entry => ({
+      id: "",
+      seriesId: "",
+      kind,
+      schedule,
+      name: name.trim(),
+      subtitle: subtitle.trim() || null,
+      categoryId: isSavings ? "savings" : categoryId,
+      amountMinor,
+      date,
+      frequencyMonths:
+        schedule === "recurring" ? Math.max(1, Number(frequencyMonths) || 1) : null,
+      endDate: schedule === "recurring" && endDate ? endDate : null,
+      totalMonths:
+        schedule === "instalment" ? Math.max(2, Number(totalMonths) || 2) : null,
+      cancelReminder,
+      paused: schedule === "one_time" ? paused : false,
+      pauseRanges:
+        schedule !== "one_time" && paused ? [{ from: date, to: null }] : [],
+      confirmFrom: confirmFrom(
+        requireConfirmation && !isSavings,
+        null,
+        schedule,
+        date,
+        todayIso(),
+      ),
+      updatedAt: 0,
+    });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -691,6 +811,10 @@ export function EntryModal({
       const parsedFreq = Number(frequencyMonths);
       if (!Number.isFinite(parsedFreq) || parsedFreq < 1) {
         setError("Enter a frequency of at least 1 month.");
+        return;
+      }
+      if (resolvedEnds.error) {
+        setError(resolvedEnds.error);
         return;
       }
       if (reminderEnabled) {
@@ -737,35 +861,12 @@ export function EntryModal({
     setError(null);
     try {
       if (!isEditing) {
-        const entry: Entry = {
-          id: "",
-          seriesId: "",
-          kind,
-          schedule,
-          name: trimmedName,
-          subtitle: normalizedSubtitle,
-          categoryId: resolvedCategoryId,
-          amountMinor,
-          date,
-          frequencyMonths:
-            schedule === "recurring" ? Math.max(1, Number(frequencyMonths) || 1) : null,
-          endDate: schedule === "recurring" && endDate ? endDate : null,
-          totalMonths:
-            schedule === "instalment" ? Math.max(2, Number(totalMonths) || 2) : null,
-          cancelReminder: builtCancelReminder,
-          paused: schedule === "one_time" ? paused : false,
-          pauseRanges:
-            schedule !== "one_time" && paused ? [{ from: date, to: null }] : [],
-          confirmFrom: confirmFrom(
-            requireConfirmation && !isSavings,
-            null,
-            schedule,
-            date,
-            todayIso(),
-          ),
-          updatedAt: Date.now(),
-        };
-        await onCreate(entry);
+        await onCreate(
+          buildNewEntry(amountMinor, builtCancelReminder),
+          changingPlan
+            ? [changingPlan.id]
+            : replaceable.map((entry) => entry.id).filter((id) => replaced.includes(id)),
+        );
       } else if (isRecurring && editingOccurrence) {
         await onApplyScopeEdit(
           scope,
@@ -847,9 +948,23 @@ export function EntryModal({
         <div className="flex shrink-0 items-center justify-between border-b border-[var(--kg-border)] px-4 py-3">
           <div>
             <h2 className="text-sm font-semibold text-[var(--kg-text-1)]">
-              {isEditing ? "Edit Entry" : initialDraft ? "Duplicate Entry" : "Add Entry"}
+              {changingPlan
+                ? "Change Plan"
+                : isEditing
+                  ? "Edit Entry"
+                  : initialDraft
+                    ? "Duplicate Entry"
+                    : "Add Entry"}
             </h2>
-            <p className="text-xs text-[var(--kg-text-3)]">{activePeriodLabel}</p>
+            <p className="text-xs text-[var(--kg-text-3)]">
+              {changingPlan
+                ? `${entryLabel(changingPlan)}, ${fmtMoney(changingPlan.amountMinor, currency, wholeUnitsOnly)} ${
+                    (changingPlan.frequencyMonths ?? 1) > 1
+                      ? `every ${changingPlan.frequencyMonths} months`
+                      : "every month"
+                  }`
+                : activePeriodLabel}
+            </p>
           </div>
           <div className="flex items-center gap-1">
             {isEditing && onDuplicateCurrent && (
@@ -889,7 +1004,7 @@ export function EntryModal({
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col text-xs">
           <div className="kg-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           {/* Template Picker (Add mode only) */}
-          {!isEditing && templates.length > 0 && (
+          {!isEditing && shows("template") && templates.length > 0 && (
             <div className="space-y-1.5">
               <label htmlFor="kagen-tpl" className="block font-medium text-[var(--kg-text-2)]">
                 Use Template
@@ -919,7 +1034,7 @@ export function EntryModal({
           )}
 
           {/* Edit Scope for Recurring / Instalment Rules */}
-          {isRecurring && editingOccurrence && (
+          {isRecurring && editingOccurrence && shows("scope") && (
             <div className="space-y-2 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -1092,7 +1207,7 @@ export function EntryModal({
           )}
 
           {/* Collapsible Rule History (Option A) */}
-          {hasHistory && editingOccurrence && (
+          {hasHistory && editingOccurrence && shows("scope") && (
             <div className="overflow-hidden rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)]">
               <button
                 type="button"
@@ -1198,7 +1313,7 @@ export function EntryModal({
           )}
 
           {/* Kind & Schedule */}
-          {!isRecurring && (
+          {!isRecurring && shows("type") && (
             <>
               <div className="space-y-1.5">
                 <span className="block font-medium text-[var(--kg-text-2)]">Type</span>
@@ -1310,152 +1425,161 @@ export function EntryModal({
           )}
 
           {/* Title & Optional Subtitle */}
-          <div className="relative space-y-1.5">
-            <label htmlFor="entry-name" className="block font-medium text-[var(--kg-text-2)]">
-              Title
-            </label>
-            <input
-              ref={nameInputRef}
-              id="entry-name"
-              type="text"
-              autoComplete="off"
-              role={isEditing ? undefined : "combobox"}
-              aria-expanded={isEditing ? undefined : showDropdown}
-              aria-autocomplete={isEditing ? undefined : "list"}
-              value={name}
-              onChange={(e) => handleTitleChange(e.target.value)}
-              onFocus={() => {
-                if (!isEditing && name.trim().length > 0 && titleSuggestions.length > 0) {
-                  setDropdownOpen(true);
-                }
-              }}
-              onBlur={() => {
-                setDropdownOpen(false);
-                setHighlightedIndex(-1);
-              }}
-              onKeyDown={(e) => {
-                if (isEditing) return;
-                if (e.key === "ArrowDown" && visibleSuggestions.length > 0) {
-                  e.preventDefault();
-                  setDropdownOpen(true);
-                  setHighlightedIndex((prev) =>
-                    prev < 0 ? 0 : (prev + 1) % visibleSuggestions.length,
-                  );
-                } else if (e.key === "ArrowUp" && showDropdown) {
-                  e.preventDefault();
-                  setHighlightedIndex((prev) =>
-                    prev <= 0 ? visibleSuggestions.length - 1 : prev - 1,
-                  );
-                } else if (
-                  e.key === "Enter" &&
-                  showDropdown &&
-                  highlightedIndex >= 0 &&
-                  visibleSuggestions[highlightedIndex]
-                ) {
-                  e.preventDefault();
-                  applySuggestion(visibleSuggestions[highlightedIndex]);
-                }
-              }}
-              placeholder="e.g. Google One, Apartment Rent, Lidl…"
-              className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
-            />
-
-            {showDropdown && (
-              <div
-                role="listbox"
-                aria-label="Entry Suggestions"
-                className="overflow-hidden rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] shadow-xl"
-              >
-                {visibleSuggestions.map((item, idx) => {
-                  const catName =
-                    categories.find((c) => c.id === item.categoryId)?.name ??
-                    (item.source === "template" && !item.categoryId ? "Any Category" : "Other");
-                  const scheduleLabel =
-                    item.schedule === "one_time"
-                      ? "One-Time"
-                      : item.schedule === "recurring"
-                        ? item.frequencyMonths && item.frequencyMonths > 1
-                          ? `Every ${item.frequencyMonths} mo`
-                          : "Monthly"
-                        : item.totalMonths
-                          ? `${item.totalMonths}× Instalment`
-                          : "Instalment";
-                  const primary = item.displayLabel || item.name;
-                  const active = idx === highlightedIndex;
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      role="option"
-                      aria-selected={active}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onMouseEnter={() => setHighlightedIndex(idx)}
-                      onClick={() => applySuggestion(item)}
-                      className={`kg-focus flex w-full cursor-pointer items-center justify-between gap-2 border-b border-[var(--kg-border-soft)] px-3 py-2 text-left last:border-b-0 ${
-                        active ? "bg-[var(--kg-control)]" : "bg-[var(--kg-surface)] hover:bg-[var(--kg-control)]"
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate font-medium text-[var(--kg-text-1)]">
-                            {primary}
-                          </span>
-                          {item.subtitle && (
-                            <span className="truncate text-[var(--kg-text-3)]">
-                              · {item.subtitle}
-                            </span>
-                          )}
-                          {item.source === "template" && (
-                            <span
-                              className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium"
-                              style={{
-                                backgroundColor: "var(--kg-sig-soft)",
-                                color: "var(--kg-sig-text)",
-                              }}
-                            >
-                              Template
-                            </span>
-                          )}
-                        </div>
-                        <div className="truncate text-[11px] text-[var(--kg-text-3)]">
-                          {catName} · {scheduleLabel} ·{" "}
-                          <span className="tabular-nums">
-                            {item.source === "template" ? "Template" : item.date}
-                          </span>
-                        </div>
-                      </div>
-                      {item.amountMinor !== null && item.amountMinor > 0 && (
-                        <span
-                          className="shrink-0 font-semibold tabular-nums text-[var(--kg-text-1)]"
-                          data-tooltip={exactMoneyTooltip(item.amountMinor, currency, wholeUnitsOnly)}
-                        >
-                          {fmtMoney(item.amountMinor, currency, wholeUnitsOnly)}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-                {hiddenSuggestionCount > 0 && (
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => setShowAllDropdown(true)}
-                    className="kg-focus w-full cursor-pointer bg-[var(--kg-control)] py-1.5 text-center text-xs font-medium hover:bg-[var(--kg-active)]"
-                    style={{ color: "var(--kg-sig-text)" }}
-                  >
-                    Show {hiddenSuggestionCount} More…
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {(!isRecurring || scope !== "all_details") && (
-            <div className="space-y-1.5">
-              <label htmlFor="entry-subtitle" className="block font-medium text-[var(--kg-text-2)]">
-                Subtitle <span className="font-normal text-[var(--kg-text-3)]">(Optional)</span>
+          {shows("title") && (
+            <div className="relative space-y-1.5">
+              <label htmlFor="entry-name" className="block font-medium text-[var(--kg-text-2)]">
+                Title
               </label>
               <input
+                ref={nameInputRef}
+                id="entry-name"
+                type="text"
+                autoComplete="off"
+                role={isEditing ? undefined : "combobox"}
+                aria-expanded={isEditing ? undefined : showDropdown}
+                aria-autocomplete={isEditing ? undefined : "list"}
+                value={name}
+                onChange={(e) => handleTitleChange(e.target.value)}
+                onFocus={() => {
+                  if (!isEditing && name.trim().length > 0 && titleSuggestions.length > 0) {
+                    setDropdownOpen(true);
+                  }
+                }}
+                onBlur={() => {
+                  setDropdownOpen(false);
+                  setHighlightedIndex(-1);
+                }}
+                onKeyDown={(e) => {
+                  if (isEditing) return;
+                  if (e.key === "ArrowDown" && visibleSuggestions.length > 0) {
+                    e.preventDefault();
+                    setDropdownOpen(true);
+                    setHighlightedIndex((prev) =>
+                      prev < 0 ? 0 : (prev + 1) % visibleSuggestions.length,
+                    );
+                  } else if (e.key === "ArrowUp" && showDropdown) {
+                    e.preventDefault();
+                    setHighlightedIndex((prev) =>
+                      prev <= 0 ? visibleSuggestions.length - 1 : prev - 1,
+                    );
+                  } else if (
+                    e.key === "Enter" &&
+                    showDropdown &&
+                    highlightedIndex >= 0 &&
+                    visibleSuggestions[highlightedIndex]
+                  ) {
+                    e.preventDefault();
+                    applySuggestion(visibleSuggestions[highlightedIndex]);
+                  }
+                }}
+                placeholder="e.g. Google One, Apartment Rent, Lidl…"
+                className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
+              />
+
+              {showDropdown && (
+                <div
+                  role="listbox"
+                  aria-label="Entry Suggestions"
+                  className="overflow-hidden rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)] shadow-xl"
+                >
+                  {visibleSuggestions.map((item, idx) => {
+                    const catName =
+                      categories.find((c) => c.id === item.categoryId)?.name ??
+                      (item.source === "template" && !item.categoryId ? "Any Category" : "Other");
+                    const scheduleLabel =
+                      item.schedule === "one_time"
+                        ? "One-Time"
+                        : item.schedule === "recurring"
+                          ? item.frequencyMonths && item.frequencyMonths > 1
+                            ? `Every ${item.frequencyMonths} mo`
+                            : "Monthly"
+                          : item.totalMonths
+                            ? `${item.totalMonths}× Instalment`
+                            : "Instalment";
+                    const primary = item.displayLabel || item.name;
+                    const active = idx === highlightedIndex;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onMouseEnter={() => setHighlightedIndex(idx)}
+                        onClick={() => applySuggestion(item)}
+                        className={`kg-focus flex w-full cursor-pointer items-center justify-between gap-2 border-b border-[var(--kg-border-soft)] px-3 py-2 text-left last:border-b-0 ${
+                          active ? "bg-[var(--kg-control)]" : "bg-[var(--kg-surface)] hover:bg-[var(--kg-control)]"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate font-medium text-[var(--kg-text-1)]">
+                              {primary}
+                            </span>
+                            {item.subtitle && (
+                              <span className="truncate text-[var(--kg-text-3)]">
+                                · {item.subtitle}
+                              </span>
+                            )}
+                            {item.source === "template" && (
+                              <span
+                                className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium"
+                                style={{
+                                  backgroundColor: "var(--kg-sig-soft)",
+                                  color: "var(--kg-sig-text)",
+                                }}
+                              >
+                                Template
+                              </span>
+                            )}
+                          </div>
+                          <div className="truncate text-[11px] text-[var(--kg-text-3)]">
+                            {catName} · {scheduleLabel} ·{" "}
+                            <span className="tabular-nums">
+                              {item.source === "template" ? "Template" : item.date}
+                            </span>
+                          </div>
+                        </div>
+                        {item.amountMinor !== null && item.amountMinor > 0 && (
+                          <span
+                            className="shrink-0 font-semibold tabular-nums text-[var(--kg-text-1)]"
+                            data-tooltip={exactMoneyTooltip(item.amountMinor, currency, wholeUnitsOnly)}
+                          >
+                            {fmtMoney(item.amountMinor, currency, wholeUnitsOnly)}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                  {hiddenSuggestionCount > 0 && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setShowAllDropdown(true)}
+                      className="kg-focus w-full cursor-pointer bg-[var(--kg-control)] py-1.5 text-center text-xs font-medium hover:bg-[var(--kg-active)]"
+                      style={{ color: "var(--kg-sig-text)" }}
+                    >
+                      Show {hiddenSuggestionCount} More…
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {(!isRecurring || scope !== "all_details") && shows("subtitle") && (
+            <div className="space-y-1.5">
+              <label htmlFor="entry-subtitle" className="block font-medium text-[var(--kg-text-2)]">
+                {changingPlan ? (
+                  "New Plan"
+                ) : (
+                  <>
+                    Subtitle <span className="font-normal text-[var(--kg-text-3)]">(Optional)</span>
+                  </>
+                )}
+              </label>
+              <input
+                ref={subtitleInputRef}
                 id="entry-subtitle"
                 type="text"
                 value={subtitle}
@@ -1466,7 +1590,7 @@ export function EntryModal({
             </div>
           )}
 
-          {!isEditing && recentVariants.length > 0 && (
+          {!isEditing && shows("variants") && recentVariants.length > 0 && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[11px] text-[var(--kg-text-3)]">
                 <span>Recent Variants</span>
@@ -1551,7 +1675,7 @@ export function EntryModal({
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="entry-date" className="block font-medium text-[var(--kg-text-2)]">
-                  Date
+                  {changingPlan ? "Starts On" : "Date"}
                 </label>
                 <input
                   id="entry-date"
@@ -1606,10 +1730,51 @@ export function EntryModal({
               );
             })()}
 
+          {replaceable.map((entry) => {
+            const isTicked = replaced.includes(entry.id);
+            return (
+              <label
+                key={entry.id}
+                className={`flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 ${
+                  isTicked
+                    ? "border-[var(--kg-sig-fill)] bg-[var(--kg-sig-soft)]"
+                    : "border-[var(--kg-border)] hover:bg-[var(--kg-control)]"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={isTicked}
+                  onChange={() =>
+                    setReplaced(
+                      isTicked ? replaced.filter((id) => id !== entry.id) : [...replaced, entry.id],
+                    )
+                  }
+                  className="mt-0.5 shrink-0 accent-[var(--kg-sig-fill)]"
+                />
+                <span className="min-w-0">
+                  <span
+                    className={`block font-medium ${
+                      isTicked ? "text-[var(--kg-sig-text)]" : "text-[var(--kg-text-1)]"
+                    }`}
+                  >
+                    Replaces {entryLabel(entry)}
+                  </span>
+                  <span className="block text-[var(--kg-text-2)]">{replacesText(entry, date)}</span>
+                </span>
+              </label>
+            );
+          })}
+
           {/* Recurring / Instalment Extras */}
-          {schedule === "recurring" && (!isRecurring || scope === "forward") && (
-            <div className="space-y-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3">
-              <div className="grid grid-cols-2 gap-3">
+          {schedule === "recurring" && (!isRecurring || scope === "forward") && shows("ends") && (
+            <div
+              className={
+                shows("frequency")
+                  ? "space-y-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3"
+                  : ""
+              }
+            >
+              {shows("frequency") && (
                 <div className="space-y-1">
                   <label htmlFor="entry-freq" className="block text-[var(--kg-text-2)]">
                     Every N Months
@@ -1625,22 +1790,12 @@ export function EntryModal({
                     className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
                   />
                 </div>
-                <div className="space-y-1">
-                  <label htmlFor="entry-end" className="block text-[var(--kg-text-2)]">
-                    End Date (Optional)
-                  </label>
-                  <input
-                    id="entry-end"
-                    type="date"
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-2.5 text-sm tabular-nums text-[var(--kg-text-1)] outline-none focus:border-[var(--kg-accent)]"
-                  />
-                </div>
-              </div>
+              )}
+
+              <EndsField value={ends} onChange={setEnds} resolved={resolvedEnds} />
 
               {/* Cancel Reminder Panel (hidden for Savings transfers) */}
-              {!isSavings && (
+              {!isSavings && shows("reminder") && (
               <div className="overflow-hidden rounded-lg border border-[var(--kg-border)] bg-[var(--kg-surface)]">
                 <div className="flex items-center justify-between gap-2 px-3 py-2">
                   <button
@@ -1853,7 +2008,15 @@ export function EntryModal({
             </div>
           )}
 
-          {schedule === "instalment" && (!isRecurring || scope === "forward") && (
+          {changingPlan && previewPlan && date && draftAmount > 0 && !resolvedEnds.error && (
+            <PlanPreview
+              plan={buildNewEntry(draftAmount, null)}
+              currency={currency}
+              preview={previewPlan}
+            />
+          )}
+
+          {schedule === "instalment" && (!isRecurring || scope === "forward") && shows("instalments") && (
             <div className="space-y-1 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] p-3">
               <label htmlFor="entry-total-months" className="block text-[var(--kg-text-2)]">
                 Number of Instalments
@@ -1872,7 +2035,7 @@ export function EntryModal({
           )}
 
           {/* Category Picker (hidden for Savings transfers) */}
-          {!isSavings && (
+          {!isSavings && shows("category") && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="font-medium text-[var(--kg-text-2)]">Category</span>
@@ -1917,7 +2080,7 @@ export function EntryModal({
           </div>
           )}
 
-          {!isSavings && (!isRecurring || scope === "forward") && (
+          {!isSavings && (!isRecurring || scope === "forward") && shows("confirmation") && (
             <OptionToggle
               checked={requireConfirmation}
               onChange={setRequireConfirmation}
@@ -1932,7 +2095,7 @@ export function EntryModal({
           )}
 
           {/* Pause / Start Paused Toggle (Create & One-Time Edit) */}
-          {(!isEditing || !isRecurring) && (
+          {(!isEditing || !isRecurring) && shows("paused") && (
             <OptionToggle
               checked={paused}
               onChange={setPaused}
@@ -1955,7 +2118,16 @@ export function EntryModal({
           {/* Footer */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              {isEditing && editingOccurrence && (
+              {shortWindow && !moreOpen && (
+                <button
+                  type="button"
+                  onClick={() => setMoreOpen(true)}
+                  className="kg-focus h-9 cursor-pointer rounded-lg px-2.5 font-medium text-[var(--kg-sig-text)] hover:bg-[var(--kg-sig-soft)]"
+                >
+                  More Options
+                </button>
+              )}
+              {isEditing && editingOccurrence && !shortWindow && (
                 confirmDelete ? (
                   <div className="flex flex-wrap items-center gap-1.5">
                     {hasHistory ? (
@@ -2027,7 +2199,13 @@ export function EntryModal({
                 disabled={saving}
                 className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-sig-fill)] px-4 text-sm font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] disabled:opacity-50"
               >
-                {saving ? "Saving…" : isEditing ? "Save Changes" : "Save Entry"}
+                {saving
+                  ? "Saving…"
+                  : changingPlan
+                    ? "Change Plan"
+                    : isEditing
+                      ? "Save Changes"
+                      : "Save Entry"}
               </button>
             </div>
           </div>

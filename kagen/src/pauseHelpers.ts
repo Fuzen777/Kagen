@@ -1,3 +1,4 @@
+import { computeUpcomingRenewals } from "./reminderHelpers.ts";
 import type { OccurrenceView, PauseRange } from "./types.ts";
 
 /** Whether there is still a pause to end. A dated one that is over stays shown, but there is nothing left to resume. */
@@ -19,14 +20,6 @@ export function pausedLabel(resumesOn: string | undefined, todayIso: string): st
   return resumesOn && resumesOn > todayIso ? `Paused · Resumes ${resumesOn}` : "Paused";
 }
 
-function addMonths(iso: string, months: number): string {
-  const [year, month, day] = iso.split("-").map(Number);
-  const lastDay = new Date(Date.UTC(year, month - 1 + months + 1, 0)).getUTCDate();
-  return new Date(Date.UTC(year, month - 1 + months, Math.min(day, lastDay)))
-    .toISOString()
-    .slice(0, 10);
-}
-
 /** How many payments a pause from `fromIso` until `resumeIso` leaves out. */
 export function countPaused(
   rule: Pick<OccurrenceView, "baseDate" | "frequencyMonths" | "schedule">,
@@ -34,13 +27,9 @@ export function countPaused(
   resumeIso: string,
 ): number {
   const step = rule.schedule === "instalment" ? 1 : Math.max(1, rule.frequencyMonths ?? 1);
-  let count = 0;
-  for (let index = 0; index < 1200; index += 1) {
-    const due = addMonths(rule.baseDate, index * step);
-    if (due >= resumeIso) break;
-    if (due >= fromIso) count += 1;
-  }
-  return count;
+  return computeUpcomingRenewals(rule.baseDate, step, null, fromIso, 600).filter(
+    (due) => due < resumeIso,
+  ).length;
 }
 
 /** What the pause will do, said in the pause window. */

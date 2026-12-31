@@ -1,5 +1,6 @@
 import type { ReactContextMenuEntry } from "@fuzen/ui/react";
 import {
+  ArrowLeftRight,
   ArrowRight,
   Ban,
   Bell,
@@ -9,10 +10,12 @@ import {
   CalendarArrowUp,
   CalendarCheck,
   CircleCheck,
+  CircleStop,
   Copy,
   PauseCircle,
   Pencil,
   PlayCircle,
+  Repeat,
   RotateCcw,
   Trash2,
 } from "lucide-react";
@@ -34,6 +37,11 @@ export interface EntryContextMenuHandlers {
   onPayLate: (occ: OccurrenceView) => void;
   onConfirmToday: (occ: OccurrenceView) => void;
   onConfirmOnDate: (occ: OccurrenceView) => void;
+  /** Whether the rule can be stopped, or was and can go on. */
+  planState: (occ: OccurrenceView) => "renewing" | "stopped" | "over";
+  onChangePlan: (occ: OccurrenceView) => void;
+  onStop: (occ: OccurrenceView) => void;
+  onKeepRenewing: (occ: OccurrenceView) => void;
   onPause: (occ: OccurrenceView) => void;
   /** Leaves this payment out and moves the remaining instalments back. */
   onPausePeriod: (occ: OccurrenceView) => void;
@@ -123,6 +131,34 @@ export function buildEntryContextMenu(
     ];
   }
 
+  const plan: ReactContextMenuEntry[] = [];
+  if (occ.schedule === "recurring") {
+    const state = handlers.planState(occ);
+    if (state === "renewing" && occ.kind === "expense") {
+      plan.push({
+        id: "change-plan",
+        label: "Change Plan…",
+        icon: <ArrowLeftRight size={15} />,
+        onSelect: () => handlers.onChangePlan(occ),
+      });
+    }
+    if (state === "renewing") {
+      plan.push({
+        id: "stop",
+        label: "Stop…",
+        icon: <CircleStop size={15} />,
+        onSelect: () => handlers.onStop(occ),
+      });
+    } else if (state === "stopped") {
+      plan.push({
+        id: "keep-renewing",
+        label: "Keep Renewing",
+        icon: <Repeat size={15} />,
+        onSelect: () => handlers.onKeepRenewing(occ),
+      });
+    }
+  }
+
   const items: ReactContextMenuEntry[] = [
     { type: "heading", id: "head-period", label: "This Period" },
     ...payment,
@@ -168,6 +204,7 @@ export function buildEntryContextMenu(
       icon: <ArrowRight size={15} />,
       onSelect: () => handlers.onEditForward(occ),
     },
+    ...plan,
     {
       id: "pause-rule",
       label: resumable ? "Resume Now" : "Pause Rule…",

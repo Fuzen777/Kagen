@@ -6,6 +6,7 @@ pub mod money;
 pub mod oauth;
 pub mod payments;
 pub mod periods;
+pub mod plans;
 pub mod projections;
 pub mod recent;
 pub mod reminders;

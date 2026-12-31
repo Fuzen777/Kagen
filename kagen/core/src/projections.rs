@@ -7,6 +7,7 @@ use crate::payments::{
     Confirmation, PaymentBook, confirmation_of, earliest_payment_date, payments_through,
 };
 use crate::periods::{PeriodBounds, RawOccurrence, period_by_id, period_for_date, shift_period};
+use crate::plans::{continued_rules, is_last_due};
 use crate::recent::{RecentChange, compute_recent};
 use crate::reminders::{CancelReminderView, compute_reminders};
 use crate::savings::build_savings_timeline;
@@ -64,6 +65,9 @@ pub struct OccurrenceView {
     /// Whether someone confirmed that the money moved.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub confirmed: bool,
+    /// The rule ends before its next payment.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_last: bool,
 }
 
 impl OccurrenceView {
@@ -239,6 +243,7 @@ pub(crate) fn occurrence_view(
         due_date: is_moved.then(|| raw.date.clone()),
         confirmation,
         confirmed: ov.and_then(|o| o.confirmed) == Some(true),
+        is_last: is_last_due(entry, &raw.date),
     }
 }
 
@@ -257,17 +262,20 @@ pub fn resolve_period_occurrences(
         .into_iter()
         .map(|r| (r.entry_id, r.is_due))
         .collect();
+    let continued = continued_rules(data);
     let mut rows = Vec::new();
 
     for entry in &data.entries {
         for payment in payments_through(entry, data, &book, end_date) {
             if payment.period_id == bounds.id {
-                rows.push(occurrence_view(
+                let mut row = occurrence_view(
                     &payment.raw,
                     payment.ov,
                     reminder_map.get(&entry.id).copied(),
                     today_str,
-                ));
+                );
+                row.is_last &= !continued.contains(entry.id.as_str());
+                rows.push(row);
             }
         }
     }
@@ -875,7 +883,11 @@ pub fn compute_recurring_rules(
             .iter()
             .rfind(|p| !p.raw.paused)
             .or_else(|| payments.last());
-        let ended = has_successor || (!is_paused && next.is_none());
+        // A rule with an end stays until that day, also when its last payment is behind or another plan follows.
+        let ended = match entry.end_date.as_deref() {
+            Some(end) => end < today_str,
+            None => has_successor || (!is_paused && next.is_none()),
+        };
         let series_total_months = if entry.schedule == EntrySchedule::Instalment {
             entry.total_months.map(|t| entry.instalment_offset + t)
         } else {
@@ -946,6 +958,7 @@ pub fn compute_recurring_rules(
                 due_date: None,
                 confirmation: None,
                 confirmed: false,
+                is_last: false,
             }
         };
 
@@ -1052,6 +1065,7 @@ pub fn compute_overdue_paused(
             due_date: None,
             confirmation: None,
             confirmed: false,
+            is_last: false,
         });
     }
     rows.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.name.cmp(&b.name)));

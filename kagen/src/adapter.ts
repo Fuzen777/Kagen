@@ -15,7 +15,9 @@ import type {
   EntryPatch,
   InsightsView,
   KagenData,
+  LastPayment,
   NudgePeriodMode,
+  OccurrenceView,
   OverridePatch,
   RecurringRuleView,
   ReminderOsStatus,
@@ -25,6 +27,7 @@ import type {
   SetupChoices,
   SnoozeMode,
   SpikeInfo,
+  StopOptions,
   StartDayScope,
   SyncMetaStatus,
   SyncResult,
@@ -196,6 +199,51 @@ export const kagenAdapter = {
   /** The payment waits for confirmation, and is expected on `until`. */
   expectPaymentLate(entryId: string, periodId: string, until: string): Promise<KagenData> {
     return invoke<KagenData>("expect_payment_late_cmd", { entryId, periodId, until });
+  },
+
+  computeStopOptions(
+    data: KagenData,
+    entryId: string,
+    periodId: string,
+    todayStr: string,
+  ): Promise<StopOptions> {
+    return invoke<StopOptions>("compute_stop_options", { data, entryId, periodId, todayStr });
+  },
+
+  /** Stops a rule after its last payment due by `until`. Payments already made always stay. */
+  stopEntry(
+    entryId: string,
+    until: string,
+    todayStr: string,
+  ): Promise<{ data: KagenData; ending: LastPayment }> {
+    return invoke("stop_entry_cmd", { entryId, until, todayStr });
+  },
+
+  keepRenewing(entryId: string): Promise<KagenData> {
+    return invoke<KagenData>("keep_renewing_cmd", { entryId });
+  },
+
+  /** The payments of the old and new plans in the period the new one starts in. */
+  previewPlanChange(
+    data: KagenData,
+    replaced: readonly string[],
+    plan: Entry,
+    todayStr: string,
+  ): Promise<OccurrenceView[]> {
+    return invoke<OccurrenceView[]>("preview_plan_change", { data, replaced, plan, todayStr });
+  },
+
+  changePlan(
+    replaced: readonly string[],
+    plan: Entry,
+    todayStr: string,
+  ): Promise<{ data: KagenData; addedId: string }> {
+    return invoke("change_plan_cmd", { replaced, plan, todayStr });
+  },
+
+  /** Puts entries back as they were, and takes away the plan that was added. */
+  undoPlanChange(previous: readonly Entry[], addedId: string | null): Promise<KagenData> {
+    return invoke<KagenData>("undo_plan_change_cmd", { previous, addedId });
   },
 
   /** A rule counts again from `resumeOn`, or only once it is resumed when that is left out. */

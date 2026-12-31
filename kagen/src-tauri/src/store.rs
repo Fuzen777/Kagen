@@ -24,6 +24,10 @@ use kagen_core::periods::{
     period_starts, resume_entry, set_entry_override, shift_period, short_series_id,
     update_default_start_day_with_scope,
 };
+use kagen_core::plans::{
+    LastPayment, StopOptions, change_plan, keep_renewing, preview_change_plan, stop_entry,
+    stop_options, undo_plan_change,
+};
 use kagen_core::projections::{
     EntriesHistoryView, InsightsView, OccurrenceView, PeriodSummary, RadarView, RecurringRuleView,
     compute_entries_history, compute_insights, compute_insights_for_ui_state,
@@ -624,6 +628,40 @@ pub fn delete_savings_adjustment(
     Ok(data)
 }
 
+/// Drops what doesn't apply to an entry's schedule or type, whatever the form sent.
+fn tidy_entry(entry: &mut Entry, data: &KagenData) {
+    entry.subtitle = normalize_optional_text(entry.subtitle.take());
+    if entry.schedule == EntrySchedule::OneTime {
+        entry.pause_ranges.clear();
+    } else {
+        entry.paused = false;
+        for range in &mut entry.pause_ranges {
+            if range.to.is_none()
+                && range.from == entry.date
+                && let Ok(bounds) = period_for_date(&range.from, data)
+            {
+                range.from = bounds.start;
+            }
+        }
+    }
+    if entry.kind.is_savings() {
+        entry.cancel_reminder = None;
+        entry.confirm_from = None;
+        if entry.category_id.trim().is_empty() {
+            entry.category_id = "savings".to_string();
+        }
+    } else {
+        entry.cancel_reminder = if entry.schedule == EntrySchedule::Recurring {
+            entry
+                .cancel_reminder
+                .take()
+                .and_then(normalize_cancel_reminder)
+        } else {
+            None
+        };
+    }
+}
+
 #[tauri::command]
 pub fn upsert_entry(
     app: AppHandle,
@@ -655,33 +693,7 @@ pub fn upsert_entry(
             entry.series_id = entry.id.clone();
         }
         entry.series_version = entry.series_version.max(1);
-        entry.subtitle = normalize_optional_text(entry.subtitle);
-        if entry.schedule == EntrySchedule::OneTime {
-            entry.pause_ranges.clear();
-        } else {
-            entry.paused = false;
-            for range in &mut entry.pause_ranges {
-                if range.to.is_none()
-                    && range.from == entry.date
-                    && let Ok(bounds) = period_for_date(&range.from, data)
-                {
-                    range.from = bounds.start;
-                }
-            }
-        }
-        if entry.kind.is_savings() {
-            entry.cancel_reminder = None;
-            entry.confirm_from = None;
-            if entry.category_id.trim().is_empty() {
-                entry.category_id = "savings".to_string();
-            }
-        } else {
-            entry.cancel_reminder = if entry.schedule == EntrySchedule::Recurring {
-                entry.cancel_reminder.and_then(normalize_cancel_reminder)
-            } else {
-                None
-            };
-        }
+        tidy_entry(&mut entry, data);
         entry.updated_at = ts;
 
         if let Some(pos) = data.entries.iter().position(|e| e.id == entry.id) {
@@ -794,6 +806,97 @@ pub fn expect_payment_late_cmd(
 ) -> Result<KagenData, String> {
     let (data, _, ()) = store.mutate_local(&app, |data, ts| {
         expect_payment_late(data, &entry_id, &period_id, until.as_deref(), ts)?;
+        Ok((true, ()))
+    })?;
+    Ok(data)
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoppedEntry {
+    pub data: KagenData,
+    pub ending: LastPayment,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangedPlan {
+    pub data: KagenData,
+    pub added_id: String,
+}
+
+#[tauri::command]
+pub fn compute_stop_options(
+    data: KagenData,
+    entry_id: String,
+    period_id: String,
+    today_str: String,
+) -> Result<StopOptions, String> {
+    stop_options(&data, &entry_id, &period_id, &today_str)
+}
+
+#[tauri::command]
+pub fn stop_entry_cmd(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    entry_id: String,
+    until: String,
+    today_str: String,
+) -> Result<StoppedEntry, String> {
+    let (data, _, ending) = store.mutate_local(&app, |data, ts| {
+        Ok((true, stop_entry(data, &entry_id, &until, &today_str, ts)?))
+    })?;
+    Ok(StoppedEntry { data, ending })
+}
+
+#[tauri::command]
+pub fn keep_renewing_cmd(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    entry_id: String,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        keep_renewing(data, &entry_id, ts)?;
+        Ok((true, ()))
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn preview_plan_change(
+    data: KagenData,
+    replaced: Vec<String>,
+    plan: Entry,
+    today_str: String,
+) -> Result<Vec<OccurrenceView>, String> {
+    preview_change_plan(&data, &replaced, plan, &today_str)
+}
+
+#[tauri::command]
+pub fn change_plan_cmd(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    replaced: Vec<String>,
+    mut plan: Entry,
+    today_str: String,
+) -> Result<ChangedPlan, String> {
+    let (data, _, added_id) = store.mutate_local(&app, |data, ts| {
+        tidy_entry(&mut plan, data);
+        Ok((true, change_plan(data, &replaced, plan, &today_str, ts)?.id))
+    })?;
+    Ok(ChangedPlan { data, added_id })
+}
+
+/// Undoes stopping or changing plan, from the entries as they were.
+#[tauri::command]
+pub fn undo_plan_change_cmd(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    previous: Vec<Entry>,
+    added_id: Option<String>,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        undo_plan_change(data, previous, added_id.as_deref(), ts);
         Ok((true, ()))
     })?;
     Ok(data)

@@ -285,6 +285,8 @@ export interface OccurrenceView {
   /** Set while it waits for someone to confirm it. */
   confirmation?: "unconfirmed" | "overdue";
   confirmed?: boolean;
+  /** Its rule ends before the next payment. */
+  isLast?: boolean;
   overridden: boolean;
   projected: boolean;
   hasEndDate: boolean;
@@ -344,6 +346,19 @@ export interface RadarView {
   endingInstalments: OccurrenceView[];
   reminders: CancelReminderView[];
   recent: RecentChange[];
+}
+
+/** The last payment of a rule, and the first one that won't be charged. */
+export interface LastPayment {
+  date: string;
+  notCharged: string;
+}
+
+export interface StopOptions {
+  /** The version of the rule that is running, which is what stops. */
+  entryId: string;
+  afterThis: LastPayment;
+  afterNext: LastPayment;
 }
 
 /** What paying early would do, shown before it is confirmed. */

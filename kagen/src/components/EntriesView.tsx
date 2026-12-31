@@ -50,6 +50,7 @@ import { EntriesHistoryPanel } from "./EntriesHistoryPanel.tsx";
 import { ConfirmationBadge } from "./ConfirmationBadge.tsx";
 import { EditedBadge } from "./EditedBadge.tsx";
 import { EntryFilterBar } from "./EntryFilterBar.tsx";
+import { LastPaymentBadge } from "./LastPaymentBadge.tsx";
 import { NeedsAttention } from "./NeedsAttention.tsx";
 import { PausedBadge } from "./PausedBadge.tsx";
 import { RecurringRulesPanel } from "./RecurringRulesPanel.tsx";
@@ -290,6 +291,7 @@ export function EntriesView({
               )}
               {e.paused && <PausedBadge resumesOn={e.resumesOn} />}
               {e.confirmation && <ConfirmationBadge state={e.confirmation} />}
+              {e.isLast && <LastPaymentBadge />}
               {!e.skipped && !e.confirmation && e.overridden && <EditedBadge occ={e} />}
               {e.instalmentIndex && e.totalMonths && (
                 <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--kg-text-2)]">

@@ -229,7 +229,11 @@ fn find_entry<'a>(data: &'a mut KagenData, entry_id: &str) -> Result<&'a mut Ent
 }
 
 /// When the payment of this period is due by the rule.
-fn due_date_in(data: &KagenData, entry_id: &str, period_id: &str) -> Result<String, String> {
+pub(crate) fn due_date_in(
+    data: &KagenData,
+    entry_id: &str,
+    period_id: &str,
+) -> Result<String, String> {
     let entry = data
         .entries
         .iter()

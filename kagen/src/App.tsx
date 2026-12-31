@@ -40,6 +40,7 @@ import { fmtMoney, setActiveMoneyFormat, todayIso } from "./format.ts";
 import { setActiveCategoryTheme, setFamilyColorSource } from "./icons.tsx";
 import { countInFamily, familyOf } from "./families.ts";
 import { computeInclusiveDaysLeft, shortDate } from "./periodHelpers.ts";
+import { endingText, latestVersion, planState } from "./planHelpers.ts";
 import {
   applyTheme,
   getSystemDark,
@@ -109,6 +110,7 @@ import { OverviewView } from "./components/OverviewView.tsx";
 import { EntriesView } from "./components/EntriesView.tsx";
 import { PaymentDateDialog, type PaymentDateTarget } from "./components/PaymentDateDialog.tsx";
 import { PayEarlyDialog } from "./components/PayEarlyDialog.tsx";
+import { StopDialog, type StopTarget } from "./components/StopDialog.tsx";
 import { PauseDialog, type PauseTarget } from "./components/PauseDialog.tsx";
 import { SavingsView } from "./components/SavingsView.tsx";
 import { SavingsAdjustmentModal } from "./components/SavingsAdjustmentModal.tsx";
@@ -124,6 +126,7 @@ import {
   type EntryModalDraftSnapshot,
   type ModalRecoverySnapshot,
   type SavingsAdjustmentModalDraftSnapshot,
+  type ShortWindow,
   type TemplateModalDraftSnapshot,
 } from "./modalRecovery.ts";
 import { countCategoryReferences } from "./categoryHelpers.ts";
@@ -182,6 +185,14 @@ function readReducedMotion(): boolean {
 }
 
 type ViewId = "overview" | "entries" | "savings" | "insights" | "templates" | "settings";
+
+interface EntryWindow {
+  /** The action the editor was opened for, when it starts with only what that needs. */
+  short: ShortWindow | null;
+  changingPlan: Entry | null;
+}
+
+const FULL_WINDOW: EntryWindow = { short: null, changingPlan: null };
 
 function KagenAppInner() {
   const { notify, show, history, unreadCount, markRead, markAllRead, removeHistory, clearHistory } =
@@ -263,6 +274,8 @@ function KagenAppInner() {
   const [modalInitialDraft, setModalInitialDraft] = useState<EntryDraft | null>(null);
   const [modalDraftNonce, setModalDraftNonce] = useState(0);
   const [tplModalOpen, setTplModalOpen] = useState(false);
+  const [entryWindow, setEntryWindow] = useState<EntryWindow>(FULL_WINDOW);
+  const [stopTarget, setStopTarget] = useState<StopTarget | null>(null);
   const [pauseTarget, setPauseTarget] = useState<PauseTarget | null>(null);
   const [payEarlyTarget, setPayEarlyTarget] = useState<OccurrenceView | null>(null);
   const [paymentDateTarget, setPaymentDateTarget] = useState<PaymentDateTarget | null>(null);
@@ -391,9 +404,10 @@ function KagenAppInner() {
       setup !== null ||
       pauseTarget !== null ||
       payEarlyTarget !== null ||
-      paymentDateTarget !== null;
+      paymentDateTarget !== null ||
+      stopTarget !== null;
     firstLaunchRef.current = setup?.firstLaunch ?? false;
-  }, [modalOpen, adjModalOpen, tplModalOpen, setup, pauseTarget, payEarlyTarget, paymentDateTarget]);
+  }, [modalOpen, adjModalOpen, tplModalOpen, setup, pauseTarget, payEarlyTarget, paymentDateTarget, stopTarget]);
 
   useEffect(() => {
     if (!data || view !== "entries" || entriesMode !== "all_history") return;
@@ -431,6 +445,7 @@ function KagenAppInner() {
       recoveryTimerRef.current = null;
     }
     clearModalRecoverySnapshot();
+    setEntryWindow(FULL_WINDOW);
   }, []);
 
   const scheduleRecoveryWrite = useCallback((snapshot: ModalRecoverySnapshot) => {
@@ -714,7 +729,14 @@ function KagenAppInner() {
           }
           if (snapshot && dash) {
             if (snapshot.modal === "entry") {
-              if (snapshot.mode === "create") {
+              const { shortWindow = null, changingPlanId } = snapshot.draft;
+              const changingPlan = changingPlanId
+                ? (local.entries.find((entry) => entry.id === changingPlanId) ?? null)
+                : null;
+              setEntryWindow({ short: shortWindow, changingPlan });
+              if (changingPlanId && !changingPlan) {
+                clearModalRecoverySnapshot();
+              } else if (snapshot.mode === "create") {
                 setView(snapshot.view);
                 setEditingOcc(null);
                 setModalInitialTemplate(null);
@@ -1018,6 +1040,38 @@ function KagenAppInner() {
     [cancelAndClearRecovery, dashboard, data?.entries],
   );
 
+  const openChangePlan = useCallback(
+    (occ: OccurrenceView) => {
+      const plan = latestVersion(data?.entries ?? [], occ.entryId);
+      if (!plan) return;
+      cancelAndClearRecovery();
+      setEntryWindow({ short: "change_plan", changingPlan: plan });
+      setEntryRecoveredDraft(null);
+      setEditingOcc(null);
+      setModalInitialTemplate(null);
+      setModalInitialDraft({
+        kind: plan.kind,
+        schedule: plan.schedule,
+        name: plan.name,
+        subtitle: null,
+        categoryId: plan.categoryId,
+        amountMinor: 0,
+        date: todayIso(),
+        frequencyMonths: plan.frequencyMonths ?? 1,
+        endDate: null,
+        totalMonths: null,
+        requireConfirmation: Boolean(plan.confirmFrom),
+      });
+      setModalDraftNonce((n) => n + 1);
+      setModalInitialScope(undefined);
+      setModalFocusAmount(false);
+      setModalInitialConfirmDelete(false);
+      setModalInitialOpenReminder(false);
+      setModalOpen(true);
+    },
+    [cancelAndClearRecovery, data?.entries],
+  );
+
   const openSaveEntryAsTemplate = useCallback(
     (occ: OccurrenceView) => {
       const base = data?.entries.find((e) => e.id === occ.entryId) ?? null;
@@ -1184,6 +1238,86 @@ function KagenAppInner() {
       () => isEntryOnScreen(occ.entryId, { periodId: occ.periodId }),
     );
   };
+
+  /** Nothing asks before stopping or changing plan, so the message always offers to take it back. */
+  const undoPlanChange = useCallback(
+    (previous: Entry[], addedId: string | null) => ({
+      label: "Undo",
+      onClick: async () => {
+        await commitData(await kagenAdapter.undoPlanChange(previous, addedId));
+      },
+    }),
+    [commitData],
+  );
+
+  const previewPlan = useCallback(
+    (plan: Entry) =>
+      data && entryWindow.changingPlan
+        ? kagenAdapter.previewPlanChange(data, [entryWindow.changingPlan.id], plan, todayIso())
+        : Promise.resolve([]),
+    [data, entryWindow.changingPlan],
+  );
+
+  const handleChangePlan = async (plan: Entry, replaced: string[]) => {
+    const previous = (data?.entries ?? []).filter((entry) => replaced.includes(entry.id));
+    const { data: next, addedId } = await kagenAdapter.changePlan(replaced, plan, todayIso());
+    await commitData(next);
+    notify({
+      tone: "success",
+      title: `${entryLabel(plan)} Replaces ${previous.map(entryLabel).join(", ")}`,
+      message: `From ${shortDate(plan.date)}. Earlier payments stay.`,
+      opens: { kind: "entry", entryId: addedId, period: plan.date },
+      action: undoPlanChange(previous, addedId),
+    });
+  };
+
+  const openStop = useCallback(
+    async (occ: OccurrenceView) => {
+      const plan = latestVersion(data?.entries ?? [], occ.entryId);
+      if (!data || !plan) return;
+      const options = await kagenAdapter.computeStopOptions(
+        data,
+        occ.entryId,
+        occ.periodId,
+        todayIso(),
+      );
+      setStopTarget({ label: entryLabel(plan), options });
+    },
+    [data],
+  );
+
+  const handleStop = async ({ label, options }: StopTarget, until: string) => {
+    const previous = (data?.entries ?? []).filter((entry) => entry.id === options.entryId);
+    const { data: next, ending } = await kagenAdapter.stopEntry(
+      options.entryId,
+      until,
+      todayIso(),
+    );
+    setStopTarget(null);
+    await commitData(next);
+    notify({
+      tone: "info",
+      title: `${label} Stopped`,
+      message: endingText(ending),
+      opens: { kind: "entry", entryId: options.entryId, period: ending.date },
+      action: undoPlanChange(previous, null),
+    });
+  };
+
+  const handleKeepRenewing = useCallback(
+    async (occ: OccurrenceView) => {
+      await commitData(await kagenAdapter.keepRenewing(occ.entryId));
+      await notifyUnlessShown(
+        {
+          tone: "success",
+          title: `${entryLabel(occ)} Keeps Renewing`,
+          opens: { kind: "entry", entryId: occ.entryId, period: occ.periodId },
+        },
+        () => isEntryOnScreen(occ.entryId, "rule"),
+      );
+    },
+    [commitData, notifyUnlessShown],
+  );
 
   const handlePausePeriod = useCallback(
     async (occ: OccurrenceView) => {
@@ -1445,6 +1579,10 @@ function KagenAppInner() {
       onPayLate: (occ) => setPaymentDateTarget({ occ, action: "late" }),
       onConfirmToday: (occ) => void confirmPayment(occ, todayIso(), null),
       onConfirmOnDate: (occ) => setPaymentDateTarget({ occ, action: "confirm" }),
+      planState: (occ) => planState(data?.entries ?? [], occ.entryId, todayIso()),
+      onChangePlan: (occ) => openChangePlan(occ),
+      onStop: (occ) => void openStop(occ),
+      onKeepRenewing: (occ) => void handleKeepRenewing(occ),
       onPause: (occ) => void handlePauseEntry(occ),
       onPausePeriod: (occ) => void handlePausePeriod(occ),
       onResume: (occ) => void handleResumeEntry(occ),
@@ -1455,6 +1593,10 @@ function KagenAppInner() {
       openEdit,
       openDuplicateEntry,
       openSaveEntryAsTemplate,
+      data?.entries,
+      openChangePlan,
+      openStop,
+      handleKeepRenewing,
       handleToggleSkip,
       confirmPayment,
       handlePauseEntry,
@@ -2991,6 +3133,9 @@ function KagenAppInner() {
           initialTemplate={modalInitialTemplate}
           initialDraft={modalInitialDraft}
           initialScope={modalInitialScope}
+          shortWindow={entryWindow.short}
+          changingPlan={entryWindow.changingPlan}
+          previewPlan={previewPlan}
           focusAmount={modalFocusAmount}
           initialConfirmDelete={modalInitialConfirmDelete}
           initialOpenReminder={modalInitialOpenReminder}
@@ -3001,7 +3146,11 @@ function KagenAppInner() {
           onSaveCurrentAsTemplate={
             editingOcc ? () => openSaveEntryAsTemplate(editingOcc) : undefined
           }
-          onCreate={async (entry) => {
+          onCreate={async (entry, replaced) => {
+            if (replaced.length > 0) {
+              await handleChangePlan(entry, replaced);
+              return;
+            }
             const next = await kagenAdapter.upsertEntry(entry);
             const added = findAddedEntry(data.entries, next.entries);
             await commitData(next);
@@ -3192,6 +3341,14 @@ function KagenAppInner() {
             )
           }
           onOpenExternal={(url) => void kagenAdapter.openExternal(url)}
+        />
+      )}
+
+      {stopTarget && (
+        <StopDialog
+          target={stopTarget}
+          onStop={(until) => handleStop(stopTarget, until)}
+          onClose={() => setStopTarget(null)}
         />
       )}
 

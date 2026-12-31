@@ -1,3 +1,4 @@
+import type { Ends } from "./planHelpers.ts";
 import type {
   EntrySchedule,
   SavingsAdjustmentMode,
@@ -15,6 +16,9 @@ export type RecoveryViewId =
   | "settings";
 
 export type RecoveryEditScope = "this_period" | "forward" | "all_details";
+
+/** A window opened for one action. It starts with only what that action needs. */
+export type ShortWindow = "change_plan";
 
 export interface EntryModalDraftSnapshot {
   baseKind: "expense" | "income";
@@ -38,6 +42,13 @@ export interface EntryModalDraftSnapshot {
   reminderNote: string;
   paused?: boolean;
   requireConfirmation?: boolean;
+  ends?: Ends;
+  /** Subscriptions the new entry replaces. */
+  replaced?: string[];
+  shortWindow?: ShortWindow;
+  moreOpen?: boolean;
+  /** The subscription a new plan takes over from. */
+  changingPlanId?: string;
 }
 
 export interface EntryEditingTarget {
@@ -122,6 +133,7 @@ const VALID_VIEWS = new Set<string>([
 ]);
 const VALID_BASE_KINDS = new Set<string>(["expense", "income"]);
 const VALID_SCHEDULES = new Set<string>(["one_time", "recurring", "instalment"]);
+const VALID_SHORT_WINDOWS: ReadonlySet<string> = new Set<ShortWindow>(["change_plan"]);
 const VALID_SCOPES = new Set<string>(["this_period", "forward", "all_details"]);
 const VALID_REMINDER_MODES = new Set<string>(["before_renewal", "custom_date"]);
 const VALID_ADJ_MODES = new Set<string>(["checkpoint", "delta"]);
@@ -169,7 +181,23 @@ function isValidEntryDraft(value: unknown): value is EntryModalDraftSnapshot {
     isString(value.reminderCustomDate) &&
     isString(value.reminderNote) &&
     (value.paused === undefined || isBoolean(value.paused)) &&
-    (value.requireConfirmation === undefined || isBoolean(value.requireConfirmation))
+    (value.requireConfirmation === undefined || isBoolean(value.requireConfirmation)) &&
+    (value.ends === undefined || isValidEnds(value.ends)) &&
+    (value.replaced === undefined ||
+      (Array.isArray(value.replaced) && value.replaced.every(isString))) &&
+    (value.shortWindow === undefined ||
+      (isString(value.shortWindow) && VALID_SHORT_WINDOWS.has(value.shortWindow))) &&
+    (value.moreOpen === undefined || isBoolean(value.moreOpen)) &&
+    (value.changingPlanId === undefined || isString(value.changingPlanId))
+  );
+}
+
+function isValidEnds(value: unknown): value is Ends {
+  return (
+    isRecord(value) &&
+    (value.mode === "never" || value.mode === "after" || value.mode === "on_date") &&
+    isString(value.count) &&
+    isString(value.date)
   );
 }
 
