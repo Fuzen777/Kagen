@@ -7,7 +7,8 @@ import type {
   EntryTypeFilter,
 } from "../entryFilterHelpers.ts";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
-import { exactMoneyTooltip, fmtMoney } from "../format.ts";
+import { exactMoneyTooltip, fmtMoney, todayIso } from "../format.ts";
+import { findTodayIndex, sumStillToPay } from "../todayBar.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
 import { isCheckingInflow, isSavingsKind } from "../savingsHelpers.ts";
 import type { Category, EntriesHistoryView, OccurrenceView } from "../types.ts";
@@ -17,6 +18,7 @@ import {
   categoryFilterOptions,
 } from "../filterBarHelpers.ts";
 import { EntryFilterBar } from "./EntryFilterBar.tsx";
+import { TodayBar } from "./TodayBar.tsx";
 
 interface Props {
   history: EntriesHistoryView | null;
@@ -78,6 +80,157 @@ export function EntriesHistoryPanel({
       return next;
     });
   };
+
+  const renderEntry = (e: OccurrenceView) => {
+    const cat = catMap[e.categoryId];
+    const isSavings = isSavingsKind(e.kind);
+    return (
+      <button
+        key={`${e.entryId}-${e.periodId}-${e.date}`}
+        type="button"
+        {...getTriggerProps({
+          onTap: () => onEditOccurrence(e),
+          getItems: () => buildEntryContextMenu(e, menuHandlers),
+        })}
+        className={`kg-focus kg-long-press-target flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs transition hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)] ${
+          e.skipped || e.paused ? "opacity-65" : ""
+        }`}
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--kg-control)] text-[var(--kg-text-2)]">
+            <CategoryIcon
+              name={cat?.icon ?? "sparkles"}
+              color={resolveCategoryColor(cat)}
+              size={14}
+            />
+          </span>
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <span
+                className={`truncate font-medium text-[var(--kg-text-1)] ${
+                  e.skipped ? "line-through" : ""
+                }`}
+              >
+                {e.name}
+              </span>
+              {e.subtitle && (
+                <span
+                  className={`truncate text-[var(--kg-text-3)] ${
+                    e.skipped ? "line-through" : ""
+                  }`}
+                >
+                  · {e.subtitle}
+                </span>
+              )}
+              {isSavings && (
+                <span
+                  className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                  style={{
+                    backgroundColor: "var(--kg-sig-soft)",
+                    color: "var(--kg-sig-text)",
+                  }}
+                >
+                  {e.kind === "savings_deposit"
+                    ? "To Savings"
+                    : "From Savings"}
+                </span>
+              )}
+              {e.skipped && (
+                <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[10px] text-[var(--kg-text-3)]">
+                  Skipped
+                </span>
+              )}
+              {e.paused && (
+                <span
+                  className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                  style={{
+                    backgroundColor: "var(--kg-amber-soft)",
+                    color: "var(--kg-amber)",
+                  }}
+                >
+                  Paused
+                </span>
+              )}
+              {!e.skipped && e.overridden && (
+                <span
+                  className="rounded px-1.5 py-0.5 text-[10px]"
+                  style={{
+                    backgroundColor: "var(--kg-amber-soft)",
+                    color: "var(--kg-amber)",
+                  }}
+                >
+                  Edited This Period
+                </span>
+              )}
+              {e.instalmentIndex && e.totalMonths && (
+                <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[10px] tabular-nums text-[var(--kg-text-2)]">
+                  {e.instalmentIndex}/{e.totalMonths}
+                </span>
+              )}
+              {e.schedule === "recurring" && !e.skipped && (
+                <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[10px] text-[var(--kg-text-3)]">
+                  {e.frequencyMonths && e.frequencyMonths > 1
+                    ? `Every ${e.frequencyMonths} mo`
+                    : "Monthly"}
+                </span>
+              )}
+              {e.schedule === "recurring" &&
+                !e.skipped &&
+                !isSavings &&
+                e.hasCancelReminder && (
+                  <span
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                    style={
+                      e.cancelReminderDue
+                        ? {
+                            backgroundColor: "var(--kg-amber-soft)",
+                            color: "var(--kg-amber)",
+                          }
+                        : {
+                            backgroundColor: "var(--kg-sig-soft)",
+                            color: "var(--kg-sig-text)",
+                          }
+                    }
+                  >
+                    <Bell size={9} />
+                    <span>
+                      {e.cancelReminderDue ? "Cancel Due" : "Cancel Alert"}
+                    </span>
+                  </span>
+                )}
+            </div>
+            <div className="truncate text-[11px] text-[var(--kg-text-3)]">
+              {cat?.name ?? e.categoryId} ·{" "}
+              <span className="tabular-nums">{e.date}</span>
+            </div>
+          </div>
+        </div>
+
+        <span
+          className={`shrink-0 text-sm font-semibold tabular-nums ${
+            e.kind === "income"
+              ? "text-[var(--kg-green)]"
+              : isSavings
+                ? ""
+                : "text-[var(--kg-text-1)]"
+          }`}
+          style={
+            isSavings ? { color: "var(--kg-sig-text)" } : undefined
+          }
+          data-tooltip={exactMoneyTooltip(
+            e.amountMinor,
+            currency,
+            wholeUnitsOnly,
+          )}
+        >
+          {isCheckingInflow(e.kind) ? "+" : "−"}
+          {fmtMoney(e.amountMinor, currency, wholeUnitsOnly)}
+        </span>
+      </button>
+    );
+  };
+
+  const today = todayIso();
 
   return (
     <div id="sec-en-history" className="scroll-mt-4 space-y-3">
@@ -146,6 +299,8 @@ export function EntriesHistoryPanel({
         <div className="space-y-3">
           {filtered.periods.map(({ period, entries }) => {
             const isCollapsed = collapsedPeriods.has(period.periodId);
+            const todayIndex =
+              includeFuture && period.status === "current" ? findTodayIndex(entries, today) : -1;
             return (
               <section
                 key={period.periodId}
@@ -217,154 +372,20 @@ export function EntriesHistoryPanel({
 
                 {!isCollapsed && (
                   <div className="space-y-1.5 border-t border-[var(--kg-border-soft)] pt-2">
-                    {entries.map((e) => {
-                      const cat = catMap[e.categoryId];
-                      const isSavings = isSavingsKind(e.kind);
-                      return (
-                        <button
-                          key={`${e.entryId}-${e.periodId}-${e.date}`}
-                          type="button"
-                          {...getTriggerProps({
-                            onTap: () => onEditOccurrence(e),
-                            getItems: () => buildEntryContextMenu(e, menuHandlers),
-                          })}
-                          className={`kg-focus kg-long-press-target flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2 text-left text-xs transition hover:border-[var(--kg-accent)] hover:bg-[var(--kg-control)] ${
-                            e.skipped || e.paused ? "opacity-65" : ""
-                          }`}
-                        >
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--kg-control)] text-[var(--kg-text-2)]">
-                              <CategoryIcon
-                                name={cat?.icon ?? "sparkles"}
-                                color={resolveCategoryColor(cat)}
-                                size={14}
-                              />
-                            </span>
-                            <div className="min-w-0 space-y-0.5">
-                              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                                <span
-                                  className={`truncate font-medium text-[var(--kg-text-1)] ${
-                                    e.skipped ? "line-through" : ""
-                                  }`}
-                                >
-                                  {e.name}
-                                </span>
-                                {e.subtitle && (
-                                  <span
-                                    className={`truncate text-[var(--kg-text-3)] ${
-                                      e.skipped ? "line-through" : ""
-                                    }`}
-                                  >
-                                    · {e.subtitle}
-                                  </span>
-                                )}
-                                {isSavings && (
-                                  <span
-                                    className="rounded px-1.5 py-0.5 text-[10px] font-medium"
-                                    style={{
-                                      backgroundColor: "var(--kg-sig-soft)",
-                                      color: "var(--kg-sig-text)",
-                                    }}
-                                  >
-                                    {e.kind === "savings_deposit"
-                                      ? "To Savings"
-                                      : "From Savings"}
-                                  </span>
-                                )}
-                                {e.skipped && (
-                                  <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[10px] text-[var(--kg-text-3)]">
-                                    Skipped
-                                  </span>
-                                )}
-                                {e.paused && (
-                                  <span
-                                    className="rounded px-1.5 py-0.5 text-[10px] font-medium"
-                                    style={{
-                                      backgroundColor: "var(--kg-amber-soft)",
-                                      color: "var(--kg-amber)",
-                                    }}
-                                  >
-                                    Paused
-                                  </span>
-                                )}
-                                {!e.skipped && e.overridden && (
-                                  <span
-                                    className="rounded px-1.5 py-0.5 text-[10px]"
-                                    style={{
-                                      backgroundColor: "var(--kg-amber-soft)",
-                                      color: "var(--kg-amber)",
-                                    }}
-                                  >
-                                    Edited This Period
-                                  </span>
-                                )}
-                                {e.instalmentIndex && e.totalMonths && (
-                                  <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[10px] tabular-nums text-[var(--kg-text-2)]">
-                                    {e.instalmentIndex}/{e.totalMonths}
-                                  </span>
-                                )}
-                                {e.schedule === "recurring" && !e.skipped && (
-                                  <span className="rounded bg-[var(--kg-control)] px-1.5 py-0.5 text-[10px] text-[var(--kg-text-3)]">
-                                    {e.frequencyMonths && e.frequencyMonths > 1
-                                      ? `Every ${e.frequencyMonths} mo`
-                                      : "Monthly"}
-                                  </span>
-                                )}
-                                {e.schedule === "recurring" &&
-                                  !e.skipped &&
-                                  !isSavings &&
-                                  e.hasCancelReminder && (
-                                    <span
-                                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium"
-                                      style={
-                                        e.cancelReminderDue
-                                          ? {
-                                              backgroundColor: "var(--kg-amber-soft)",
-                                              color: "var(--kg-amber)",
-                                            }
-                                          : {
-                                              backgroundColor: "var(--kg-sig-soft)",
-                                              color: "var(--kg-sig-text)",
-                                            }
-                                      }
-                                    >
-                                      <Bell size={9} />
-                                      <span>
-                                        {e.cancelReminderDue ? "Cancel Due" : "Cancel Alert"}
-                                      </span>
-                                    </span>
-                                  )}
-                              </div>
-                              <div className="truncate text-[11px] text-[var(--kg-text-3)]">
-                                {cat?.name ?? e.categoryId} ·{" "}
-                                <span className="tabular-nums">{e.date}</span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <span
-                            className={`shrink-0 text-sm font-semibold tabular-nums ${
-                              e.kind === "income"
-                                ? "text-[var(--kg-green)]"
-                                : isSavings
-                                  ? ""
-                                  : "text-[var(--kg-text-1)]"
-                            }`}
-                            style={
-                              isSavings ? { color: "var(--kg-sig-text)" } : undefined
-                            }
-                            data-tooltip={exactMoneyTooltip(
-                              e.amountMinor,
-                              currency,
-                              wholeUnitsOnly,
-                            )}
-                          >
-                            {isCheckingInflow(e.kind) ? "+" : "−"}
-                            {fmtMoney(e.amountMinor, currency, wholeUnitsOnly)}
-                          </span>
-                        </button>
-                      );
-                    })}
+                    {todayIndex === -1 ? (
+                      entries.map(renderEntry)
+                    ) : (
+                      <>
+                        {entries.slice(0, todayIndex).map(renderEntry)}
+                        <TodayBar
+                          today={today}
+                          stillToPayMinor={sumStillToPay(period.entries, today)}
+                          currency={currency}
+                          wholeUnitsOnly={wholeUnitsOnly}
+                        />
+                        {entries.slice(todayIndex).map(renderEntry)}
+                      </>
+                    )}
                   </div>
                 )}
               </section>

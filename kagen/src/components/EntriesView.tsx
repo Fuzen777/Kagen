@@ -20,7 +20,8 @@ import type {
   PeriodSummary,
   RecurringRuleView,
 } from "../types.ts";
-import { balanceTone, exactMoneyTooltip, fmtMoney } from "../format.ts";
+import { balanceTone, exactMoneyTooltip, fmtMoney, todayIso } from "../format.ts";
+import { findTodayIndex, sumStillToPay } from "../todayBar.ts";
 import type { EntriesMode } from "../entriesModeHelpers.ts";
 import {
   areAllGroupsCollapsed,
@@ -50,6 +51,7 @@ import { EntriesHistoryPanel } from "./EntriesHistoryPanel.tsx";
 import { EntryFilterBar } from "./EntryFilterBar.tsx";
 import { RecurringRulesPanel } from "./RecurringRulesPanel.tsx";
 import { StartingBalanceEditor } from "./StartingBalanceEditor.tsx";
+import { TodayBar } from "./TodayBar.tsx";
 
 interface Props {
   summary: PeriodSummary;
@@ -175,6 +177,25 @@ export function EntriesView({
     }
     return rows;
   }, [summary.entries, typeFilter, scheduleFilter, categoryFilter, search, sortMode, catMap]);
+
+  // Sorted any other way, or grouped, today isn't a place in the list.
+  const today = todayIso();
+  const showTodayBar =
+    summary.status === "current" &&
+    summary.entries.length > 0 &&
+    !groupByCategory &&
+    sortMode !== "amount" &&
+    sortMode !== "name";
+  const todayIndex = showTodayBar ? findTodayIndex(filtered, today) : -1;
+  const todayBar = showTodayBar && (
+    <TodayBar
+      key="today"
+      today={today}
+      stillToPayMinor={sumStillToPay(summary.entries, today)}
+      currency={currency}
+      wholeUnitsOnly={wholeUnitsOnly}
+    />
+  );
 
   const cycleSort = () => {
     const order = ["date", "amount", "name"];
@@ -887,6 +908,7 @@ export function EntriesView({
 
       {/* List */}
       <div id="sec-en-list" className="scroll-mt-4 space-y-2">
+      {filtered.length === 0 && todayBar}
       {filtered.length === 0 && !showAdjustmentRow ? (
         <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-[var(--kg-border)] bg-[var(--kg-surface)] px-4 py-10 text-center">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--kg-control)] text-[var(--kg-text-3)]">
@@ -960,7 +982,17 @@ export function EntriesView({
           })}
         </div>
       ) : (
-        <div className="space-y-1.5">{filtered.map(renderRow)}</div>
+        <div className="space-y-1.5">
+          {todayIndex === -1 ? (
+            filtered.map(renderRow)
+          ) : (
+            <>
+              {filtered.slice(0, todayIndex).map(renderRow)}
+              {todayBar}
+              {filtered.slice(todayIndex).map(renderRow)}
+            </>
+          )}
+        </div>
       )}
       </div>
         </>
