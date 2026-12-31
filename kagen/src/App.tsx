@@ -216,6 +216,7 @@ function KagenAppInner() {
       ? { width: window.innerWidth, height: window.innerHeight }
       : { width: 1080, height: 760 },
   );
+  /** What the sidebar button last set in landscape on a phone. Kept until Kagen closes. */
   const [landscapeSidebarOverride, setLandscapeSidebarOverride] = useState<boolean | null>(null);
   const [landscapeSidebarSide, setLandscapeSidebarSide] =
     useState<SidebarSide>(readLandscapeSidebarSide);
@@ -1896,11 +1897,7 @@ function KagenAppInner() {
 
   useEffect(() => {
     const syncViewport = () => {
-      const next = { width: window.innerWidth, height: window.innerHeight };
-      setViewportSize(next);
-      if (!isCompactMobileLandscapeViewport(isDesktop, next.width, next.height)) {
-        setLandscapeSidebarOverride(null);
-      }
+      setViewportSize({ width: window.innerWidth, height: window.innerHeight });
     };
     window.addEventListener("resize", syncViewport);
     window.addEventListener("orientationchange", syncViewport);
@@ -1908,7 +1905,7 @@ function KagenAppInner() {
       window.removeEventListener("resize", syncViewport);
       window.removeEventListener("orientationchange", syncViewport);
     };
-  }, [isDesktop]);
+  }, []);
 
   useEffect(() => {
     whatsNewAutoOpenRef.current = whatsNewAutoOpen;
