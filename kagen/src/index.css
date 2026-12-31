@@ -177,17 +177,41 @@ input[type="number"] {
 .kg-aside-expanded {
   width: calc(14rem + env(safe-area-inset-left));
 }
-.kg-safe-right {
-  padding-right: max(0.75rem, env(safe-area-inset-right));
+/* On the right side of the screen, the sidebar clears the cutout on its own side */
+.kg-safe-aside[data-side="right"] {
+  padding-left: 0;
+  padding-right: env(safe-area-inset-right);
+}
+.kg-aside-collapsed[data-side="right"] {
+  width: calc(3.5rem + env(safe-area-inset-right));
+}
+.kg-aside-expanded[data-side="right"] {
+  width: calc(14rem + env(safe-area-inset-right));
+}
+/* The content clears the cutout on the side without the sidebar */
+.kg-safe-side {
+  --kg-side-gap: 0.75rem;
+  padding-right: max(var(--kg-side-gap), env(safe-area-inset-right));
 }
 @media (min-width: 640px) {
-  .kg-safe-right {
-    padding-right: max(1.25rem, env(safe-area-inset-right));
+  .kg-safe-side {
+    --kg-side-gap: 1.25rem;
   }
 }
 .kg-safe-top-strip {
   padding-top: env(safe-area-inset-top);
+  padding-left: 0.5rem;
   padding-right: max(0.5rem, env(safe-area-inset-right));
+}
+@media (min-width: 768px) {
+  .kg-safe-side[data-sidebar="right"] {
+    padding-left: max(var(--kg-side-gap), env(safe-area-inset-left));
+    padding-right: var(--kg-side-gap);
+  }
+  .kg-safe-top-strip[data-sidebar="right"] {
+    padding-left: max(0.5rem, env(safe-area-inset-left));
+    padding-right: 0.5rem;
+  }
 }
 
 /* Prevent accidental text selection and OS callout menus on touch buttons/rows */

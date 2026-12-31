@@ -5,3 +5,33 @@ export function isCompactMobileLandscapeViewport(
 ): boolean {
   return !isDesktop && width >= 768 && height <= 520;
 }
+
+export type SidebarSide = "left" | "right";
+
+export const LANDSCAPE_SIDEBAR_SIDE_KEY = "kagen-landscape-sidebar-side";
+
+/** Which side of the phone the landscape sidebar is on. Saved on this device only. */
+export function readLandscapeSidebarSide(
+  storage: Pick<Storage, "getItem"> | null = localStorageOrNull(),
+): SidebarSide {
+  try {
+    return storage?.getItem(LANDSCAPE_SIDEBAR_SIDE_KEY) === "right" ? "right" : "left";
+  } catch {
+    return "left";
+  }
+}
+
+export function saveLandscapeSidebarSide(
+  side: SidebarSide,
+  storage: Pick<Storage, "setItem"> | null = localStorageOrNull(),
+): void {
+  try {
+    storage?.setItem(LANDSCAPE_SIDEBAR_SIDE_KEY, side);
+  } catch {
+    // Ignore storage errors (private mode / quota).
+  }
+}
+
+function localStorageOrNull(): Storage | null {
+  return typeof window === "undefined" ? null : window.localStorage;
+}

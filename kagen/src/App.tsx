@@ -27,6 +27,8 @@ import {
   LayoutTemplate,
   PanelLeftClose,
   PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
   Plus,
   Settings as SettingsIcon,
 } from "lucide-react";
@@ -113,7 +115,12 @@ import { BottomNav } from "./components/BottomNav.tsx";
 import { HeaderActions } from "./components/HeaderActions.tsx";
 import { ChapterSidebar, type ChapterItem } from "./components/ChapterSidebar.tsx";
 import { applyBackdrop } from "./backdrop.ts";
-import { isCompactMobileLandscapeViewport } from "./mobileLayout.ts";
+import {
+  isCompactMobileLandscapeViewport,
+  readLandscapeSidebarSide,
+  saveLandscapeSidebarSide,
+  type SidebarSide,
+} from "./mobileLayout.ts";
 import { resolveDefaultSavingsEntryKind } from "./savingsHelpers.ts";
 import {
   readLastAndroidCheckAt,
@@ -164,6 +171,8 @@ function KagenAppInner() {
       : { width: 1080, height: 760 },
   );
   const [landscapeSidebarOverride, setLandscapeSidebarOverride] = useState<boolean | null>(null);
+  const [landscapeSidebarSide, setLandscapeSidebarSide] =
+    useState<SidebarSide>(readLandscapeSidebarSide);
   const [notifDrawerOpen, setNotifDrawerOpen] = useState(false);
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
@@ -1351,6 +1360,7 @@ function KagenAppInner() {
   const effectiveSidebarCollapsed = isCompactMobileLandscape
     ? (landscapeSidebarOverride ?? true)
     : sidebarCollapsed;
+  const sidebarSide: SidebarSide = isAndroid ? landscapeSidebarSide : "left";
   const coreVersion = runtime?.core_version ?? null;
 
   useEffect(() => {
@@ -1768,6 +1778,17 @@ function KagenAppInner() {
         themePref={themePref}
         resolvedTheme={resolvedTheme}
         onChangeTheme={setThemePref}
+        landscapeSidebar={
+          isAndroid
+            ? {
+                side: landscapeSidebarSide,
+                onChange: (side) => {
+                  saveLandscapeSidebarSide(side);
+                  setLandscapeSidebarSide(side);
+                },
+              }
+            : undefined
+        }
         backdrop={
           backdropSupport?.mica || backdropSupport?.acrylic
             ? {
@@ -2078,10 +2099,22 @@ function KagenAppInner() {
     ];
   }, [view, entriesMode, dashboard, insights, savings, recurringRules, entriesHistory, data?.templates.length, data?.categories.length]);
 
+  const SidebarToggleIcon =
+    sidebarSide === "right"
+      ? effectiveSidebarCollapsed
+        ? PanelRightOpen
+        : PanelRightClose
+      : effectiveSidebarCollapsed
+        ? PanelLeftOpen
+        : PanelLeftClose;
   const brandBarContent = (
     <div
       className={`flex min-w-0 flex-1 items-center ${
-        effectiveSidebarCollapsed ? "justify-center px-1" : "justify-between pl-4 pr-2"
+        effectiveSidebarCollapsed
+          ? "justify-center px-1"
+          : sidebarSide === "right"
+            ? "flex-row-reverse justify-between pr-4 pl-2"
+            : "justify-between pr-2 pl-4"
       }`}
     >
       {!effectiveSidebarCollapsed && (
@@ -2101,7 +2134,7 @@ function KagenAppInner() {
         data-tooltip={effectiveSidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
         className="kg-focus flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
       >
-        {effectiveSidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+        <SidebarToggleIcon size={15} />
       </button>
     </div>
   );
@@ -2124,10 +2157,17 @@ function KagenAppInner() {
       : "expense";
 
   return (
-    <div className="kg-window flex h-full w-full overflow-hidden text-[var(--kg-text-1)]">
+    <div
+      className={`kg-window flex h-full w-full overflow-hidden text-[var(--kg-text-1)] ${
+        sidebarSide === "right" ? "flex-row-reverse" : ""
+      }`}
+    >
       {/* Option C Left Collapsible Sidebar (Desktop >= 768px) */}
       <aside
-        className={`kg-backdrop-scope kg-safe-aside hidden min-h-0 shrink-0 flex-col overflow-hidden border-r border-[var(--kg-border-soft)] bg-[var(--kg-sidebar)] transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex ${
+        data-side={sidebarSide}
+        className={`kg-backdrop-scope kg-safe-aside hidden min-h-0 shrink-0 flex-col overflow-hidden ${
+          sidebarSide === "right" ? "border-l" : "border-r"
+        } border-[var(--kg-border-soft)] bg-[var(--kg-sidebar)] transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex ${
           effectiveSidebarCollapsed ? "kg-aside-collapsed" : "kg-aside-expanded"
         }`}
       >
@@ -2357,7 +2397,10 @@ function KagenAppInner() {
               </div>
             </header>
 
-            <div className="kg-safe-top-strip hidden min-h-[44px] shrink-0 items-center justify-between border-b border-[var(--kg-border-soft)] bg-[var(--kg-page)] pl-2 md:flex">
+            <div
+              data-sidebar={sidebarSide}
+              className="kg-safe-top-strip hidden min-h-[44px] shrink-0 items-center justify-between border-b border-[var(--kg-border-soft)] bg-[var(--kg-page)] md:flex"
+            >
               <ViewTabs
                 current={view}
                 entryCount={dashboard?.summary.entries.length}
@@ -2407,7 +2450,11 @@ function KagenAppInner() {
         )}
 
         {/* Scrollable Content Pane */}
-        <main ref={mainScrollRef} className="kg-scroll kg-safe-right min-w-0 flex-1 overflow-y-auto bg-[var(--kg-content)] p-3 pb-8 sm:p-5 sm:pb-8 md:pb-5">
+        <main
+          ref={mainScrollRef}
+          data-sidebar={sidebarSide}
+          className="kg-scroll kg-safe-side min-w-0 flex-1 overflow-y-auto bg-[var(--kg-content)] p-3 pb-8 sm:p-5 sm:pb-8 md:pb-5"
+        >
           <div className="mx-auto max-w-[960px] space-y-4">
             {dashboard &&
               (view === "overview" ||

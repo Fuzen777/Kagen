@@ -23,7 +23,7 @@
   - **Phone and narrow window (`< 768 px`)**: One layout for both. A single top row, single-column stacked cards, and a bottom bar with the four tabs (`Overview`, `Entries`, `Savings`, `Insights`) around a round gold `+` **Add Entry** button that rises above it. The tabs are never repeated at the top.
     - **Phone**: The top row is a sticky header with `Kagen`, the update indicator when applicable, Sync, `Templates` and `Settings`.
     - **Narrow window**: The top row is the title bar, with the update button, Sync, `Templates`, `Settings`, the bell, the theme button and the window buttons. At `360 px` it is full, so the name shortens or hides first and no button ever does.
-  - **Android landscape** (`>= 768 px` wide, short height): The system navigation bar auto-hides (swipe to reveal), the sidebar defaults collapsed and widens by the camera cutout inset, only its section list scrolls (header, **Add Entry**, and footer stay pinned), and top tabs remain available.
+  - **Android landscape** (`>= 768 px` wide, short height): The system navigation bar auto-hides (swipe to reveal), the sidebar defaults collapsed, sits on the left or right as chosen in Settings, and widens by the camera cutout inset on its side, only its section list scrolls (header, **Add Entry**, and footer stay pinned), and top tabs remain available.
 
 ## Color Tokens
 

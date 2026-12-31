@@ -62,6 +62,7 @@ import type {
   SpikeInfo,
   StartDayScope,
 } from "../types.ts";
+import type { SidebarSide } from "../mobileLayout.ts";
 import type { ResolvedTheme, ThemePreference } from "../theme.ts";
 import type { AndroidUpdateState } from "../androidUpdate.ts";
 import { appIdentity } from "../identity.ts";
@@ -96,6 +97,11 @@ interface Props {
   themePref: ThemePreference;
   resolvedTheme: ResolvedTheme;
   onChangeTheme: (pref: ThemePreference) => void;
+  /** Present only on Android, where a phone in landscape shows the sidebar. */
+  landscapeSidebar?: {
+    side: SidebarSide;
+    onChange: (side: SidebarSide) => void;
+  };
   /** Present only on Windows, where the window can show an effect. */
   backdrop?: {
     choice: BackdropChoice;
@@ -378,6 +384,7 @@ export function SettingsView({
   themePref,
   resolvedTheme,
   onChangeTheme,
+  landscapeSidebar,
   backdrop,
   syncing,
   connectingDrive,
@@ -546,6 +553,26 @@ export function SettingsView({
             ]}
           />
         </div>
+        {landscapeSidebar && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--kg-border-soft)] pt-3">
+            <div>
+              <h3 className="text-xs font-medium text-[var(--kg-text-1)]">Landscape Sidebar</h3>
+              <p className="text-xs text-[var(--kg-text-3)]">
+                Which side of the phone it is on when you rotate it. Stored locally on this device.
+              </p>
+            </div>
+            <SegmentedControl
+              className="kg-touch-segments"
+              ariaLabel="Landscape Sidebar"
+              value={landscapeSidebar.side}
+              onChange={landscapeSidebar.onChange}
+              options={[
+                { value: "left", label: "Left" },
+                { value: "right", label: "Right" },
+              ]}
+            />
+          </div>
+        )}
         {backdrop && <WindowTransparencyRow {...backdrop} />}
       </section>
 
