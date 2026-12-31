@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Modal } from "@fuzen/ui/react";
+import { Dialog } from "./Dialog.tsx";
 import { shortDate } from "../periodHelpers.ts";
 import type { StopOptions } from "../types.ts";
 
@@ -10,6 +10,7 @@ export interface StopTarget {
 }
 
 interface Props {
+  open?: boolean;
   target: StopTarget;
   /** Stops after the last payment due by this date. */
   onStop: (until: string) => Promise<void>;
@@ -17,7 +18,7 @@ interface Props {
 }
 
 /** One click on a choice stops the subscription. Nothing asks again, since a message offers Undo. */
-export function StopDialog({ target, onStop, onClose }: Props) {
+export function StopDialog({ open = true, target, onStop, onClose }: Props) {
   const { afterThis, afterNext } = target.options;
   const [isPicking, setIsPicking] = useState(false);
   const [date, setDate] = useState("");
@@ -47,7 +48,7 @@ export function StopDialog({ target, onStop, onClose }: Props) {
   const day = "shrink-0 text-xs tabular-nums text-[var(--kg-text-3)]";
 
   return (
-    <Modal open onClose={onClose} size="sm" title={`Stop ${target.label}`} manageTooltips={false}>
+    <Dialog open={open} onClose={onClose} size="sm" title={`Stop ${target.label}`}>
       <div className="space-y-1">
         <button
           type="button"
@@ -110,6 +111,6 @@ export function StopDialog({ target, onStop, onClose }: Props) {
           </p>
         )}
       </div>
-    </Modal>
+    </Dialog>
   );
 }

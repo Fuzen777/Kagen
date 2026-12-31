@@ -29,6 +29,7 @@
   - **Filters** unfolds a panel in place with every filter, and counts the active ones. While it is closed, each active filter is a removable signature-tinted chip. It is closed each time Entries opens.
   - The same bar serves **This Period**, **All History** and **Recurring Rules** (`EntryFilterBar`), each with its own filters.
 - **Setup wizard**: Fills the window under a title bar with only the name, the theme button and the window buttons. The kit's wizard steps (onboarding pace) sit over one centered question per page. A bar docked at the bottom has **Skip** on the left, then **Back** and the primary button on the right. Categories are chips with a gold check, and the count is above them.
+- **Dialogs**: All of them go through `Dialog.tsx`, which is Fuzen-Kit's `Modal`: a bottom sheet in a narrow window, centered otherwise. Editors are `480 px` wide, and ask before discarding changes unless **Cancel** is used. Each sits in `DialogExit`, so it can animate out.
 - **Accounts**: Cards in a grid, everyday ones neutral and savings ones gold (Signature wash and border). The savings account that is open has a ring, and its curve and history follow below. The `…` button and a right-click open the same menu.
 - **Period bar**: The dates open a menu with **Go to Current Period** and **Adjust Start…**. Away from the current period, one more button goes straight back to it.
 

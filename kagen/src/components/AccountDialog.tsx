@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { Button, Modal, ToggleSwitch } from "@fuzen/ui/react";
+import { Button, ToggleSwitch } from "@fuzen/ui/react";
+import { Dialog } from "./Dialog.tsx";
 import { minorToInput, readAmountField } from "../format.ts";
 import type { Account } from "../types.ts";
+import { useHasChanges } from "../useHasChanges.ts";
 import { AmountInput } from "./AmountInput.tsx";
 import { RadioCard } from "./RadioCard.tsx";
 
@@ -13,6 +15,7 @@ export interface AccountForm {
 }
 
 interface Props {
+  open?: boolean;
   /** Null to add one. */
   account: Account | null;
   isMain: boolean;
@@ -24,6 +27,7 @@ interface Props {
 
 /** Adds an account, or changes one. What it is, everyday or savings, is only chosen once. */
 export function AccountDialog({
+  open = true,
   account,
   isMain,
   overdraftMinor,
@@ -40,6 +44,7 @@ export function AccountDialog({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const isEveryday = kind === "everyday";
+  const hasChanges = useHasChanges({ name, kind, included, main, balance, overdraft });
 
   const save = async () => {
     const typedBalance = readAmountField(balance, null);
@@ -78,12 +83,12 @@ export function AccountDialog({
     "h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]";
 
   return (
-    <Modal
-      open
+    <Dialog
+      open={open}
       onClose={onClose}
       size="sm"
       title={account ? "Edit Account" : "Add Account"}
-      manageTooltips={false}
+      hasChanges={hasChanges}
       footer={
         <>
           <Button variant="secondary" disabled={saving} onClick={onClose}>
@@ -213,6 +218,6 @@ export function AccountDialog({
         {/* Enter saves from any field. */}
         <button type="submit" hidden />
       </form>
-    </Modal>
+    </Dialog>
   );
 }

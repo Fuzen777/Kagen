@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Bell,
@@ -11,7 +11,6 @@ import {
   PlayCircle,
   RotateCcw,
   Trash2,
-  X,
 } from "lucide-react";
 import type {
   Account,
@@ -40,6 +39,7 @@ import {
   formatReminderPreview,
 } from "../reminderHelpers.ts";
 import type { EntryDraft } from "../entryDraft.ts";
+import { useHasChanges } from "../useHasChanges.ts";
 import type { EntryModalDraftSnapshot, ShortWindow } from "../modalRecovery.ts";
 import {
   buildRecentVariantsForTitle,
@@ -82,6 +82,7 @@ import {
 } from "../leadingSign.ts";
 import { AccountPicker, type AccountChoice } from "./AccountPicker.tsx";
 import { AmountInput } from "./AmountInput.tsx";
+import { Dialog } from "./Dialog.tsx";
 import { EndsField } from "./EndsField.tsx";
 import { OptionToggle } from "./OptionToggle.tsx";
 import { PlanPreview } from "./PlanPreview.tsx";
@@ -638,23 +639,48 @@ export function EntryModal({
   );
   const hiddenVariantCount = Math.max(0, recentVariants.length - visibleVariants.length);
 
+  // Escape closes the suggestions first. Caught before the dialog sees it.
   useEffect(() => {
-    if (!open) return;
+    if (!open || !showDropdown) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (showDropdown) {
-          setDropdownOpen(false);
-          setHighlightedIndex(-1);
-          return;
-        }
-        onClose();
-      }
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setDropdownOpen(false);
+      setHighlightedIndex(-1);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, showDropdown, onClose]);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open, showDropdown]);
 
-  if (!open) return null;
+  const formId = useId();
+  const hasChanges = useHasChanges(
+    {
+      kind,
+      schedule,
+      scope,
+      name,
+      subtitle,
+      amount,
+      date,
+      categoryId,
+      frequencyMonths,
+      endDate,
+      ends,
+      replaced: [...replaced],
+      totalMonths,
+      reminderEnabled,
+      reminderMode,
+      reminderLeadDays,
+      reminderTargetRenewal,
+      reminderCustomDate,
+      reminderNote,
+      paused,
+      requireConfirmation,
+      account,
+    },
+    Boolean(recoveredDraft),
+  );
 
   const deleteChoices = editingOccurrence && (hasHistory ? (
                       <>
@@ -1059,32 +1085,16 @@ export function EntryModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: "var(--kg-scrim)" }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="flex max-h-[88vh] w-full max-w-[480px] flex-col overflow-hidden rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] shadow-2xl">
-        <div className="flex shrink-0 items-center justify-between border-b border-[var(--kg-border)] px-4 py-3">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--kg-text-1)]">
-              {windowTitle}
-            </h2>
-            <p className="text-xs text-[var(--kg-text-3)]">
-              {changingPlan
-                ? `${entryLabel(changingPlan)}, ${fmtMoney(changingPlan.amountMinor, currency, wholeUnitsOnly)} ${
-                    (changingPlan.frequencyMonths ?? 1) > 1
-                      ? `every ${changingPlan.frequencyMonths} months`
-                      : "every month"
-                  }`
-                : shortWindow && editingOccurrence
-                  ? entryLabel(editingOccurrence)
-                  : activePeriodLabel}
-            </p>
-          </div>
-          <div className="flex items-center gap-1">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      hasChanges={hasChanges}
+      className="kg-editor"
+      initialFocusRef={focusAmount ? amountInputRef : undefined}
+      ariaLabel={windowTitle}
+      title={
+        <span className="flex items-center gap-1">
+          <span className="min-w-0 flex-1">{windowTitle}</span>
             {isEditing && isFull && onDuplicateCurrent && (
               <button
                 type="button"
@@ -1107,20 +1117,101 @@ export function EntryModal({
                 <BookmarkPlus size={15} />
               </button>
             )}
-            <button
-              type="button"
-              onClick={onClose}
-              data-tooltip="Close"
-              aria-label="Close"
-              className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-            >
-              <X size={16} />
-            </button>
+        </span>
+      }
+      subtitle={
+        changingPlan
+                ? `${entryLabel(changingPlan)}, ${fmtMoney(changingPlan.amountMinor, currency, wholeUnitsOnly)} ${
+                    (changingPlan.frequencyMonths ?? 1) > 1
+                      ? `every ${changingPlan.frequencyMonths} months`
+                      : "every month"
+                  }`
+                : shortWindow && editingOccurrence
+                  ? entryLabel(editingOccurrence)
+                  : activePeriodLabel
+      }
+      footer={
+        <div className="space-y-2 text-xs">
+          {error && (
+            <p className="rounded-lg border border-[var(--kg-red-border)] bg-[var(--kg-red-soft)] px-3 py-2 text-xs text-[var(--kg-red)]">
+              {error}
+            </p>
+          )}
+
+          {/* Leaving the title closes its suggestions, which would move these buttons away from under the pointer. */}
+          <div
+            onMouseDown={(e) => {
+              if (showDropdown) e.preventDefault();
+            }}
+            className="flex flex-wrap items-center justify-between gap-2"
+          >
+            <div>
+              {shortWindow && shortWindow !== "delete" && !moreOpen && (
+                <button
+                  type="button"
+                  onClick={() => setMoreOpen(true)}
+                  className="kg-focus h-9 cursor-pointer rounded-lg px-2.5 font-medium text-[var(--kg-sig-text)] hover:bg-[var(--kg-sig-soft)]"
+                >
+                  More Options
+                </button>
+              )}
+              {isEditing && editingOccurrence && isFull && (
+                confirmDelete ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {deleteChoices}
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(false)}
+                      className="kg-focus h-9 cursor-pointer rounded-lg px-2 text-[var(--kg-text-3)] hover:text-[var(--kg-text-1)]"
+                    >
+                      Keep
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-soft)]"
+                  >
+                    <Trash2 size={14} />
+                    <span>{hasHistory ? "Delete…" : isRecurring ? "Delete Rule" : "Delete Entry"}</span>
+                  </button>
+                )
+              )}
+            </div>
+
+            <div className="ml-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="kg-focus h-9 cursor-pointer rounded-lg px-3.5 text-sm font-medium text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+              >
+                Cancel
+              </button>
+              {shortWindow === "delete" ? (
+                deleteChoices
+              ) : (
+                <button
+                  type="submit"
+                  form={formId}
+                  disabled={saving}
+                  className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-sig-fill)] px-4 text-sm font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] disabled:opacity-50"
+                >
+                  {saving
+                    ? "Saving…"
+                    : changingPlan
+                      ? "Change Plan"
+                      : isEditing
+                        ? "Save Changes"
+                        : "Save Entry"}
+                </button>
+              )}
+            </div>
           </div>
         </div>
-
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col text-xs">
-          <div className="kg-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} className="space-y-4 text-xs">
           {shortWindow === "delete" && editingOccurrence && (
             <div className="space-y-1.5 text-[var(--kg-text-2)]">
               <p className="tabular-nums text-[var(--kg-text-1)]">
@@ -2249,89 +2340,7 @@ export function EntryModal({
               description="Excluded from balances, breakdowns, curves, and Insights until resumed."
             />
           )}
-
-          </div>
-
-          {/* Sticky Footer */}
-          <div className="shrink-0 space-y-2 border-t border-[var(--kg-border)] bg-[var(--kg-surface)] px-4 py-3">
-          {error && (
-            <p className="rounded-lg border border-[var(--kg-red-border)] bg-[var(--kg-red-soft)] px-3 py-2 text-xs text-[var(--kg-red)]">
-              {error}
-            </p>
-          )}
-
-          {/* Leaving the title closes its suggestions, which would move these buttons away from under the pointer. */}
-          <div
-            onMouseDown={(e) => {
-              if (showDropdown) e.preventDefault();
-            }}
-            className="flex flex-wrap items-center justify-between gap-2"
-          >
-            <div>
-              {shortWindow && shortWindow !== "delete" && !moreOpen && (
-                <button
-                  type="button"
-                  onClick={() => setMoreOpen(true)}
-                  className="kg-focus h-9 cursor-pointer rounded-lg px-2.5 font-medium text-[var(--kg-sig-text)] hover:bg-[var(--kg-sig-soft)]"
-                >
-                  More Options
-                </button>
-              )}
-              {isEditing && editingOccurrence && isFull && (
-                confirmDelete ? (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {deleteChoices}
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(false)}
-                      className="kg-focus h-9 cursor-pointer rounded-lg px-2 text-[var(--kg-text-3)] hover:text-[var(--kg-text-1)]"
-                    >
-                      Keep
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(true)}
-                    className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-soft)]"
-                  >
-                    <Trash2 size={14} />
-                    <span>{hasHistory ? "Delete…" : isRecurring ? "Delete Rule" : "Delete Entry"}</span>
-                  </button>
-                )
-              )}
-            </div>
-
-            <div className="ml-auto flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="kg-focus h-9 cursor-pointer rounded-lg px-3.5 text-sm font-medium text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-              >
-                Cancel
-              </button>
-              {shortWindow === "delete" ? (
-                deleteChoices
-              ) : (
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-sig-fill)] px-4 text-sm font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] disabled:opacity-50"
-                >
-                  {saving
-                    ? "Saving…"
-                    : changingPlan
-                      ? "Change Plan"
-                      : isEditing
-                        ? "Save Changes"
-                        : "Save Entry"}
-                </button>
-              )}
-            </div>
-          </div>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Dialog>
   );
 }

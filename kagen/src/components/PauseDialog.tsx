@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Button, Modal } from "@fuzen/ui/react";
+import { Button } from "@fuzen/ui/react";
+import { Dialog } from "./Dialog.tsx";
 import { entryLabel } from "../notificationTargets.ts";
 import { describePause } from "../pauseHelpers.ts";
 import { shortDate } from "../periodHelpers.ts";
@@ -14,13 +15,14 @@ export interface PauseTarget {
 }
 
 interface Props {
+  open?: boolean;
   target: PauseTarget;
   onPause: (resumeOn: string | null) => Promise<void>;
   onClose: () => void;
 }
 
 /** Pauses a rule until a date, or until someone resumes it. */
-export function PauseDialog({ target, onPause, onClose }: Props) {
+export function PauseDialog({ open = true, target, onPause, onClose }: Props) {
   const { occ, from, nextStarts } = target;
   const [untilDate, setUntilDate] = useState(true);
   const [resumeOn, setResumeOn] = useState(nextStarts[0]);
@@ -29,14 +31,13 @@ export function PauseDialog({ target, onPause, onClose }: Props) {
   const isValid = !untilDate || resumeOn > from;
 
   return (
-    <Modal
-      open
+    <Dialog
+      open={open}
       onClose={onClose}
       size="sm"
       title={`Pause ${entryLabel(occ)}`}
       subtitle={`From ${shortDate(from)}`}
       autoFocus={false}
-      manageTooltips={false}
       footer={
         <>
           <Button variant="secondary" disabled={saving} onClick={onClose}>
@@ -117,6 +118,6 @@ export function PauseDialog({ target, onPause, onClose }: Props) {
           </p>
         )}
       </div>
-    </Modal>
+    </Dialog>
   );
 }

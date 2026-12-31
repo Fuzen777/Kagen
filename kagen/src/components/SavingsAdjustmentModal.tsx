@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
-import { Trash2, X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Trash2 } from "lucide-react";
 import { exactMoneyTooltip, fmtMoney, minorToInput, readAmountField, todayIso } from "../format.ts";
 import { computePriorSavingsBalanceForDate } from "../savingsHelpers.ts";
+import { useHasChanges } from "../useHasChanges.ts";
 import type { SavingsAdjustmentModalDraftSnapshot } from "../modalRecovery.ts";
 import type {
   SavingsAdjustment,
@@ -9,6 +10,7 @@ import type {
   SavingsSummaryView,
 } from "../types.ts";
 import { AmountInput } from "./AmountInput.tsx";
+import { Dialog } from "./Dialog.tsx";
 
 interface Props {
   open: boolean;
@@ -68,14 +70,9 @@ export function SavingsAdjustmentModal({
     onDraftChange({ mode, date, amount, note, accountId });
   }, [open, onDraftChange, mode, date, amount, note, accountId]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  const formId = useId();
+  const amountRef = useRef<HTMLInputElement | null>(null);
+  const hasChanges = useHasChanges({ mode, date, amount, note }, Boolean(recoveredDraft));
 
   const priorBalanceMinor = useMemo(
     () =>
@@ -137,40 +134,87 @@ export function SavingsAdjustmentModal({
     }
   };
 
-  if (!open) return null;
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: "var(--kg-scrim)" }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="flex max-h-[88vh] w-full max-w-[440px] flex-col overflow-hidden rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] shadow-2xl">
-        <div className="flex shrink-0 items-center justify-between border-b border-[var(--kg-border)] px-4 py-3">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--kg-text-1)]">
-              {isEditing ? "Edit Savings Adjustment" : "Adjust Savings Balance"}
-              {accountLabel && ` · ${accountLabel}`}
-            </h2>
-            <p className="text-xs text-[var(--kg-text-3)]">
-              Does not affect checking Safe to Spend or Insights.
+    <Dialog
+      open={open}
+      onClose={onClose}
+      hasChanges={hasChanges}
+      className="kg-editor"
+      initialFocusRef={amountRef}
+      title={`${isEditing ? "Edit Savings Adjustment" : "Adjust Savings Balance"}${
+        accountLabel ? ` · ${accountLabel}` : ""
+      }`}
+      subtitle="Does not affect checking Safe to Spend or Insights."
+      footer={
+        <div className="space-y-2 text-xs">
+          {error && (
+            <p className="rounded-lg border border-[var(--kg-red-border)] bg-[var(--kg-red-soft)] px-3 py-2 text-xs text-[var(--kg-red)]">
+              {error}
             </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            data-tooltip="Close"
-            aria-label="Close"
-            className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-          >
-            <X size={16} />
-          </button>
-        </div>
+          )}
 
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col text-xs">
-          <div className="kg-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              {isEditing && editingAdjustment && onDelete && (
+                confirmDelete ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await onDelete(editingAdjustment.id);
+                        onClose();
+                      }}
+                      className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-red-soft)] px-3 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
+                    >
+                      Confirm Delete
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(false)}
+                      className="kg-focus h-9 cursor-pointer rounded-lg px-2 text-[var(--kg-text-3)] hover:text-[var(--kg-text-1)]"
+                    >
+                      Keep
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-soft)]"
+                  >
+                    <Trash2 size={14} />
+                    <span>Delete</span>
+                  </button>
+                )
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="kg-focus h-9 cursor-pointer rounded-lg px-3.5 text-sm font-medium text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form={formId}
+                disabled={saving}
+                className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-sig-fill)] px-4 text-sm font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] disabled:opacity-50"
+              >
+                {saving
+                  ? "Saving…"
+                  : isEditing
+                    ? "Save Changes"
+                    : "Save Adjustment"}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} className="space-y-4 text-xs">
           {/* Mode Toggle */}
           <div className="space-y-1.5">
             <span className="block font-medium text-[var(--kg-text-2)]">Adjustment Mode</span>
@@ -225,6 +269,7 @@ export function SavingsAdjustmentModal({
               </label>
               <AmountInput
                 id="sav-adj-amount"
+                inputRef={amountRef}
                 value={amount}
                 onChange={setAmount}
                 currency={currency}
@@ -292,76 +337,7 @@ export function SavingsAdjustmentModal({
               className="h-9 w-full rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] px-3 text-sm text-[var(--kg-text-1)] placeholder-[var(--kg-text-3)] outline-none focus:border-[var(--kg-accent)]"
             />
           </div>
-
-          </div>
-
-          <div className="shrink-0 space-y-2 border-t border-[var(--kg-border)] bg-[var(--kg-surface)] px-4 py-3">
-          {error && (
-            <p className="rounded-lg border border-[var(--kg-red-border)] bg-[var(--kg-red-soft)] px-3 py-2 text-xs text-[var(--kg-red)]">
-              {error}
-            </p>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              {isEditing && editingAdjustment && onDelete && (
-                confirmDelete ? (
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await onDelete(editingAdjustment.id);
-                        onClose();
-                      }}
-                      className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-red-soft)] px-3 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
-                    >
-                      Confirm Delete
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(false)}
-                      className="kg-focus h-9 cursor-pointer rounded-lg px-2 text-[var(--kg-text-3)] hover:text-[var(--kg-text-1)]"
-                    >
-                      Keep
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(true)}
-                    className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-soft)]"
-                  >
-                    <Trash2 size={14} />
-                    <span>Delete</span>
-                  </button>
-                )
-              )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="kg-focus h-9 cursor-pointer rounded-lg px-3.5 text-sm font-medium text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-sig-fill)] px-4 text-sm font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] disabled:opacity-50"
-              >
-                {saving
-                  ? "Saving…"
-                  : isEditing
-                    ? "Save Changes"
-                    : "Save Adjustment"}
-              </button>
-            </div>
-          </div>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Dialog>
   );
 }

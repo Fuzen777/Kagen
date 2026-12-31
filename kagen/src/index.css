@@ -244,3 +244,15 @@ button,
 .fui-select-value {
   line-height: 1.4;
 }
+
+/* The editors: their own width, and a footer that fills the row for the message and the buttons in it. */
+@media (min-width: 640px) {
+  .fui-modal.kg-editor {
+    width: min(480px, 100%);
+  }
+}
+.kg-editor .fui-modal-foot > .fui-modal-foot-group {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}

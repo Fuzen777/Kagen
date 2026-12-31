@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Button, Modal } from "@fuzen/ui/react";
+import { Button } from "@fuzen/ui/react";
+import { Dialog } from "./Dialog.tsx";
 import { kagenAdapter } from "../adapter.ts";
 import { todayIso } from "../format.ts";
 import { entryLabel } from "../notificationTargets.ts";
@@ -9,6 +10,7 @@ import type { EarlyPayment, KagenData, OccurrenceView } from "../types.ts";
 import { RadioCard } from "./RadioCard.tsx";
 
 interface Props {
+  open?: boolean;
   data: KagenData;
   occ: OccurrenceView;
   onPay: (payDate: string, shiftFollowing: boolean) => Promise<void>;
@@ -16,7 +18,7 @@ interface Props {
 }
 
 /** Records a payment as made before it is due, and says where it will count. */
-export function PayEarlyDialog({ data, occ, onPay, onClose }: Props) {
+export function PayEarlyDialog({ open = true, data, occ, onPay, onClose }: Props) {
   const today = todayIso();
   const [payDate, setPayDate] = useState(today);
   const [shiftFollowing, setShiftFollowing] = useState(false);
@@ -46,14 +48,13 @@ export function PayEarlyDialog({ data, occ, onPay, onClose }: Props) {
   const message = isTooLate ? "Pick today or an earlier date." : error;
 
   return (
-    <Modal
-      open
+    <Dialog
+      open={open}
       onClose={onClose}
       size="sm"
       title={`${earlyLabel(occ.kind)}: ${entryLabel(occ)}`}
       subtitle={`Due ${shortDate(preview?.dueDate ?? occ.dueDate ?? occ.date)}`}
       autoFocus={false}
-      manageTooltips={false}
       footer={
         <>
           <Button variant="secondary" disabled={saving} onClick={onClose}>
@@ -123,6 +124,6 @@ export function PayEarlyDialog({ data, occ, onPay, onClose }: Props) {
           </div>
         )}
       </div>
-    </Modal>
+    </Dialog>
   );
 }

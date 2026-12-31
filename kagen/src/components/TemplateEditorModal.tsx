@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { CircleCheck, PauseCircle, PiggyBank, Trash2, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { CircleCheck, PauseCircle, PiggyBank, Trash2 } from "lucide-react";
 import { FIRST_SAVINGS_ID, hasAccountChoice } from "../accounts.ts";
 import type {
   Account,
@@ -19,9 +19,11 @@ import {
   toEntryKind,
 } from "../savingsHelpers.ts";
 import { isTemplateValid } from "../templateHelpers.ts";
+import { useHasChanges } from "../useHasChanges.ts";
 import type { TemplateModalDraftSnapshot } from "../modalRecovery.ts";
 import { AccountPicker, type AccountChoice } from "./AccountPicker.tsx";
 import { AmountInput } from "./AmountInput.tsx";
+import { Dialog } from "./Dialog.tsx";
 import { OptionToggle } from "./OptionToggle.tsx";
 
 interface Props {
@@ -178,16 +180,24 @@ export function TemplateEditorModal({
     account,
   ]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  if (!open) return null;
+  const formId = useId();
+  const hasChanges = useHasChanges(
+    {
+      label,
+      kind,
+      schedule,
+      name,
+      subtitle,
+      amount,
+      categoryId,
+      frequencyMonths,
+      totalMonths,
+      startPaused,
+      requireConfirmation,
+      account,
+    },
+    Boolean(recoveredDraft),
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -263,36 +273,79 @@ export function TemplateEditorModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: "var(--kg-scrim)" }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="flex max-h-[88vh] w-full max-w-[480px] flex-col overflow-hidden rounded-xl border border-[var(--kg-border)] bg-[var(--kg-surface)] shadow-2xl">
-        <div className="flex shrink-0 items-center justify-between border-b border-[var(--kg-border)] px-4 py-3">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--kg-text-1)]">
-              {mode === "edit" ? "Edit Template" : "New Template"}
-            </h2>
-            <p className="text-xs text-[var(--kg-text-3)]">
-              Leave any field blank to fill it when you use the template.
+    <Dialog
+      open={open}
+      onClose={onClose}
+      hasChanges={hasChanges}
+      className="kg-editor"
+      title={mode === "edit" ? "Edit Template" : "New Template"}
+      subtitle="Leave any field blank to fill it when you use the template."
+      footer={
+        <div className="space-y-2 text-xs">
+          {error && (
+            <p className="rounded-lg border border-[var(--kg-red-border)] bg-[var(--kg-red-soft)] px-3 py-2 text-xs text-[var(--kg-red)]">
+              {error}
             </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            data-tooltip="Close"
-            aria-label="Close"
-            className="kg-focus flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[var(--kg-text-3)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-          >
-            <X size={16} />
-          </button>
-        </div>
+          )}
 
-        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col text-xs">
-          <div className="kg-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              {mode === "edit" && initialTemplate?.id && onDelete && (
+                confirmDelete ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await onDelete(initialTemplate.id as string);
+                        onClose();
+                      }}
+                      className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-red-soft)] px-3 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
+                    >
+                      Confirm Delete
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(false)}
+                      className="kg-focus h-9 cursor-pointer rounded-lg px-2 text-[var(--kg-text-3)] hover:text-[var(--kg-text-1)]"
+                    >
+                      Keep
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-soft)]"
+                  >
+                    <Trash2 size={14} />
+                    <span>Delete</span>
+                  </button>
+                )
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="kg-focus h-9 cursor-pointer rounded-lg px-3.5 text-sm font-medium text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form={formId}
+                disabled={saving}
+                className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-sig-fill)] px-4 text-sm font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] disabled:opacity-50"
+              >
+                {saving ? "Saving…" : mode === "edit" ? "Save Changes" : "Save Template"}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} className="space-y-4 text-xs">
           {/* Template Label */}
           <div className="space-y-1.5">
             <label htmlFor="tpl-label" className="block font-medium text-[var(--kg-text-2)]">
@@ -574,74 +627,7 @@ export function TemplateEditorModal({
             title="Start Paused"
             description="Pre-checks Start Paused whenever you apply this template."
           />
-
-          </div>
-
-          {/* Sticky Footer */}
-          <div className="shrink-0 space-y-2 border-t border-[var(--kg-border)] bg-[var(--kg-surface)] px-4 py-3">
-          {error && (
-            <p className="rounded-lg border border-[var(--kg-red-border)] bg-[var(--kg-red-soft)] px-3 py-2 text-xs text-[var(--kg-red)]">
-              {error}
-            </p>
-          )}
-
-          {/* Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              {mode === "edit" && initialTemplate?.id && onDelete && (
-                confirmDelete ? (
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await onDelete(initialTemplate.id as string);
-                        onClose();
-                      }}
-                      className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-red-soft)] px-3 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
-                    >
-                      Confirm Delete
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(false)}
-                      className="kg-focus h-9 cursor-pointer rounded-lg px-2 text-[var(--kg-text-3)] hover:text-[var(--kg-text-1)]"
-                    >
-                      Keep
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(true)}
-                    className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-soft)]"
-                  >
-                    <Trash2 size={14} />
-                    <span>Delete</span>
-                  </button>
-                )
-              )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="kg-focus h-9 cursor-pointer rounded-lg px-3.5 text-sm font-medium text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-sig-fill)] px-4 text-sm font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] disabled:opacity-50"
-              >
-                {saving ? "Saving…" : mode === "edit" ? "Save Changes" : "Save Template"}
-              </button>
-            </div>
-          </div>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Dialog>
   );
 }

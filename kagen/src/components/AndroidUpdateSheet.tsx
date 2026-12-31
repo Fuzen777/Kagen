@@ -1,9 +1,10 @@
-import { useEffect, useId, useMemo, useRef } from "react";
+import { useMemo, useRef } from "react";
 import { formatBytes } from "@fuzen/ui/core";
 import { ReleaseBody } from "@fuzen/ui/react";
-import { ArrowRight, Download, ExternalLink, X } from "lucide-react";
+import { ArrowRight, Download, ExternalLink } from "lucide-react";
 import { parseAndroidOfferReleases } from "../androidUpdate.ts";
 import type { AndroidUpdateCheckResult } from "../types.ts";
+import { Dialog } from "./Dialog.tsx";
 
 interface Props {
   open: boolean;
@@ -22,69 +23,57 @@ export function AndroidUpdateSheet({
   onOpenReleasePage,
   onOpenExternal,
 }: Props) {
-  const titleId = useId();
   const downloadBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const release = useMemo(() => parseAndroidOfferReleases(result)[0] ?? null, [result]);
 
-  useEffect(() => {
-    if (!open) return;
-    downloadBtnRef.current?.focus({ preventScroll: true });
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
-
-  if (!open || !result.latestVersion) return null;
+  if (!result.latestVersion) return null;
 
   const nextVersion = result.latestVersion;
   const subtitle = result.releaseDate ? `Stable · Released ${result.releaseDate}` : "Stable";
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[var(--kg-scrim)]"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-t-[18px] border border-b-0 border-[var(--kg-border)] bg-[var(--kg-surface)] shadow-2xl"
-      >
-        <div className="flex justify-center pt-2">
-          <span
-            aria-hidden="true"
-            className="h-1 w-9 rounded-full bg-[var(--kg-active)]"
-          />
-        </div>
-
-        <div className="flex items-center gap-2.5 border-b border-[var(--kg-border-soft)] px-4 pt-2.5 pb-3">
-          <img src="/icon.svg" alt="" className="h-8 w-8 shrink-0 rounded-lg" />
-          <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="truncate text-sm font-semibold text-[var(--kg-text-1)]">
-              Update Available — Kagen
-            </h2>
-            <p className="truncate text-[11px] tabular-nums text-[var(--kg-text-2)]">{subtitle}</p>
-          </div>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      className="kg-editor"
+      icon={<img src="/icon.svg" alt="" className="rounded-lg" />}
+      title="Update Available — Kagen"
+      subtitle={subtitle}
+      initialFocusRef={downloadBtnRef}
+      footer={
+        <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={onClose}
-            aria-label="Close"
-            data-tooltip="Close"
-            className="kg-focus flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+            onClick={onOpenReleasePage}
+            className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
           >
-            <X size={16} />
+            <ExternalLink size={14} />
+            <span>View on GitHub</span>
           </button>
-        </div>
 
-        <div className="kg-scroll flex-1 space-y-3 overflow-y-auto px-4 py-3.5">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="kg-focus h-9 cursor-pointer rounded-lg px-3 text-xs font-medium text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
+            >
+              Later
+            </button>
+            <button
+              ref={downloadBtnRef}
+              type="button"
+              onClick={onDownloadApk}
+              className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--kg-sig-fill)] px-3.5 text-xs font-medium text-white hover:bg-[var(--kg-sig-fill-hover)]"
+            >
+              <Download size={14} />
+              <span>Download APK</span>
+            </button>
+          </div>
+        </div>
+      }
+    >
+      <div className="space-y-3">
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
             <div className="rounded-lg border border-[var(--kg-border-soft)] bg-[var(--kg-control)] px-3 py-2">
               <div className="text-[10px] font-medium uppercase tracking-wide text-[var(--kg-text-3)]">
@@ -139,38 +128,7 @@ export function AndroidUpdateSheet({
             Opens in your browser. Tap the downloaded APK to update Kagen — your budget and sign-in
             stay intact.
           </p>
-        </div>
-
-        <div className="kg-safe-bottom flex items-center justify-between gap-2 border-t border-[var(--kg-border-soft)] bg-[var(--kg-page)] px-4 pt-3 pb-3">
-          <button
-            type="button"
-            onClick={onOpenReleasePage}
-            className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-          >
-            <ExternalLink size={14} />
-            <span>View on GitHub</span>
-          </button>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="kg-focus h-9 cursor-pointer rounded-lg px-3 text-xs font-medium text-[var(--kg-text-2)] hover:bg-[var(--kg-control)] hover:text-[var(--kg-text-1)]"
-            >
-              Later
-            </button>
-            <button
-              ref={downloadBtnRef}
-              type="button"
-              onClick={onDownloadApk}
-              className="kg-focus inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--kg-sig-fill)] px-3.5 text-xs font-medium text-white hover:bg-[var(--kg-sig-fill-hover)]"
-            >
-              <Download size={14} />
-              <span>Download APK</span>
-            </button>
-          </div>
-        </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

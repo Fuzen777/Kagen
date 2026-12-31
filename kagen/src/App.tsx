@@ -114,6 +114,7 @@ import { PayEarlyDialog } from "./components/PayEarlyDialog.tsx";
 import { StopDialog, type StopTarget } from "./components/StopDialog.tsx";
 import { PauseDialog, type PauseTarget } from "./components/PauseDialog.tsx";
 import { AccountsView } from "./components/AccountsView.tsx";
+import { DialogExit } from "./components/DialogExit.tsx";
 import { AccountDialog, type AccountForm } from "./components/AccountDialog.tsx";
 import { SavingsView } from "./components/SavingsView.tsx";
 import { SavingsAdjustmentModal } from "./components/SavingsAdjustmentModal.tsx";
@@ -3233,218 +3234,224 @@ function KagenAppInner() {
       />
 
       {/* Quick-Add / Edit Entry Modal */}
-      {data && dashboard && modalOpen && (
-        <EntryModal
-          key={
-            editingOcc
-              ? `${editingOcc.entryId}-${editingOcc.periodId}-${editingOcc.date}-${modalInitialScope ?? "auto"}-${modalInitialConfirmDelete ? "del" : "edit"}-${modalInitialOpenReminder ? "rem" : "std"}-${entryWindow.short ?? "full"}`
-              : modalInitialDraft
-                ? `new-draft-${modalDraftNonce}`
-                : modalInitialTemplate
-                  ? `new-tpl-${modalInitialTemplate.id}`
-                  : entryRecoveredDraft
-                    ? "new-recovered"
-                    : `new-${defaultAddKind}`
-          }
-          open={modalOpen}
-          defaultKind={defaultAddKind}
-          savingsDirection={data.settings.defaultSavingsDirection}
-          currency={data.settings.currency}
-          wholeUnitsOnly={data.settings.wholeUnitsOnly}
-          activePeriodId={editingOcc?.periodId ?? dashboard.summary.periodId}
-          activePeriodLabel={
-            editingOcc && editingOcc.periodId !== dashboard.summary.periodId
-              ? (entriesHistory?.periods.find((p) => p.periodId === editingOcc.periodId)
-                  ?.label ?? editingOcc.periodId)
-              : dashboard.summary.label
-          }
-          categories={data.categories}
-          templates={data.templates}
-          historyEntries={data.entries}
-          accounts={data.accounts}
-          mainAccountId={mainId}
-          savingsAccountId={view === "accounts" ? openSavings : savingsList[0]?.id}
-          savingsByAccount={savingsByAccount}
-          editingOccurrence={editingOcc}
-          editingBaseEntry={editingBaseEntry}
-          seriesEntries={editingSeriesEntries}
-          initialTemplate={modalInitialTemplate}
-          initialDraft={modalInitialDraft}
-          initialScope={modalInitialScope}
-          shortWindow={entryWindow.short}
-          changingPlan={entryWindow.changingPlan}
-          previewPlan={previewPlan}
-          focusAmount={modalFocusAmount}
-          initialConfirmDelete={modalInitialConfirmDelete}
-          initialOpenReminder={modalInitialOpenReminder}
-          recoveredDraft={entryRecoveredDraft}
-          onDraftChange={handleEntryDraftChange}
-          onClose={closeEntryModal}
-          onDuplicateCurrent={editingOcc ? () => openDuplicateEntry(editingOcc) : undefined}
-          onSaveCurrentAsTemplate={
-            editingOcc ? () => openSaveEntryAsTemplate(editingOcc) : undefined
-          }
-          onCreate={async (entry, replaced) => {
-            if (replaced.length > 0) {
-              await handleChangePlan(entry, replaced);
-              return;
+      <DialogExit>
+        {data && dashboard && modalOpen && (
+          <EntryModal
+            key={
+              editingOcc
+                ? `${editingOcc.entryId}-${editingOcc.periodId}-${editingOcc.date}-${modalInitialScope ?? "auto"}-${modalInitialConfirmDelete ? "del" : "edit"}-${modalInitialOpenReminder ? "rem" : "std"}-${entryWindow.short ?? "full"}`
+                : modalInitialDraft
+                  ? `new-draft-${modalDraftNonce}`
+                  : modalInitialTemplate
+                    ? `new-tpl-${modalInitialTemplate.id}`
+                    : entryRecoveredDraft
+                      ? "new-recovered"
+                      : `new-${defaultAddKind}`
             }
-            const next = await kagenAdapter.upsertEntry(entry);
-            const added = findAddedEntry(data.entries, next.entries);
-            await commitData(next);
-            if (entry.cancelReminder && runtime?.platform === "android") {
-              void runReminderOsSync(true);
+            open={modalOpen}
+            defaultKind={defaultAddKind}
+            savingsDirection={data.settings.defaultSavingsDirection}
+            currency={data.settings.currency}
+            wholeUnitsOnly={data.settings.wholeUnitsOnly}
+            activePeriodId={editingOcc?.periodId ?? dashboard.summary.periodId}
+            activePeriodLabel={
+              editingOcc && editingOcc.periodId !== dashboard.summary.periodId
+                ? (entriesHistory?.periods.find((p) => p.periodId === editingOcc.periodId)
+                    ?.label ?? editingOcc.periodId)
+                : dashboard.summary.label
             }
-            await notifyUnlessShown(
-              {
-                tone: "success",
-                title: `${entryLabel(entry)} Added`,
-                message: `${fmtMoney(entry.amountMinor, data.settings.currency, data.settings.wholeUnitsOnly)} on ${entry.date}`,
-                opens: added && { kind: "entry", entryId: added.id, period: entry.date },
-              },
-              () => added !== undefined && isEntryOnScreen(added.id, "rule"),
-            );
-          }}
-          onUpdateOneTime={async (entry) => {
-            const next = await kagenAdapter.upsertEntry(entry);
-            await commitData(next);
-            if (entry.cancelReminder && runtime?.platform === "android") {
-              void runReminderOsSync(true);
+            categories={data.categories}
+            templates={data.templates}
+            historyEntries={data.entries}
+            accounts={data.accounts}
+            mainAccountId={mainId}
+            savingsAccountId={view === "accounts" ? openSavings : savingsList[0]?.id}
+            savingsByAccount={savingsByAccount}
+            editingOccurrence={editingOcc}
+            editingBaseEntry={editingBaseEntry}
+            seriesEntries={editingSeriesEntries}
+            initialTemplate={modalInitialTemplate}
+            initialDraft={modalInitialDraft}
+            initialScope={modalInitialScope}
+            shortWindow={entryWindow.short}
+            changingPlan={entryWindow.changingPlan}
+            previewPlan={previewPlan}
+            focusAmount={modalFocusAmount}
+            initialConfirmDelete={modalInitialConfirmDelete}
+            initialOpenReminder={modalInitialOpenReminder}
+            recoveredDraft={entryRecoveredDraft}
+            onDraftChange={handleEntryDraftChange}
+            onClose={closeEntryModal}
+            onDuplicateCurrent={editingOcc ? () => openDuplicateEntry(editingOcc) : undefined}
+            onSaveCurrentAsTemplate={
+              editingOcc ? () => openSaveEntryAsTemplate(editingOcc) : undefined
             }
-            await notifyUnlessShown(
-              {
-                tone: "success",
-                title: `${entryLabel(entry)} Updated`,
-                opens: { kind: "entry", entryId: entry.id, period: entry.date },
-              },
-              () => isEntryOnScreen(entry.id, "rule"),
-            );
-          }}
-          onApplyScopeEdit={async (scope, occ, overridePatch, forwardPatch, detailsOnly) => {
-            await handleApplyScopeEdit(scope, occ, overridePatch, forwardPatch, detailsOnly);
-            if (
-              scope === "forward" &&
-              forwardPatch.cancelReminder &&
-              runtime?.platform === "android"
-            ) {
-              void runReminderOsSync(true);
-            }
-          }}
-          onToggleSkip={handleToggleSkip}
-          onPayEarly={setPayEarlyTarget}
-          onPayLate={menuHandlers.onPayLate}
-          onConfirmOnDate={menuHandlers.onConfirmOnDate}
-          onPauseRule={handlePauseEntry}
-          onPausePeriod={handlePausePeriod}
-          onResumeRule={handleResumeEntry}
-          onClearOverride={handleResetOverride}
-          onDelete={async (entryId) => {
-            const deleted = data.entries.find((entry) => entry.id === entryId);
-            const next = await kagenAdapter.deleteEntry(entryId);
-            await commitData(next);
-            notify({
-              tone: "info",
-              title: deleted ? `${entryLabel(deleted)} Deleted` : "Entry Deleted",
-              opens: { kind: "view", view: "entries" },
-            });
-          }}
-          onDeleteSeries={async (seriesId) => {
-            const deleted = findLatestVersion(data.entries, seriesId);
-            const next = await kagenAdapter.deleteSeries(seriesId);
-            await commitData(next);
-            notify({
-              tone: "info",
-              title: deleted ? `${entryLabel(deleted)} Deleted` : "Rule Deleted",
-              message: "With every earlier version.",
-              opens: { kind: "view", view: "entries" },
-            });
-          }}
-          onSelectHistoryVersion={(entry) => void handleSelectHistoryVersion(entry)}
-        />
-      )}
+            onCreate={async (entry, replaced) => {
+              if (replaced.length > 0) {
+                await handleChangePlan(entry, replaced);
+                return;
+              }
+              const next = await kagenAdapter.upsertEntry(entry);
+              const added = findAddedEntry(data.entries, next.entries);
+              await commitData(next);
+              if (entry.cancelReminder && runtime?.platform === "android") {
+                void runReminderOsSync(true);
+              }
+              await notifyUnlessShown(
+                {
+                  tone: "success",
+                  title: `${entryLabel(entry)} Added`,
+                  message: `${fmtMoney(entry.amountMinor, data.settings.currency, data.settings.wholeUnitsOnly)} on ${entry.date}`,
+                  opens: added && { kind: "entry", entryId: added.id, period: entry.date },
+                },
+                () => added !== undefined && isEntryOnScreen(added.id, "rule"),
+              );
+            }}
+            onUpdateOneTime={async (entry) => {
+              const next = await kagenAdapter.upsertEntry(entry);
+              await commitData(next);
+              if (entry.cancelReminder && runtime?.platform === "android") {
+                void runReminderOsSync(true);
+              }
+              await notifyUnlessShown(
+                {
+                  tone: "success",
+                  title: `${entryLabel(entry)} Updated`,
+                  opens: { kind: "entry", entryId: entry.id, period: entry.date },
+                },
+                () => isEntryOnScreen(entry.id, "rule"),
+              );
+            }}
+            onApplyScopeEdit={async (scope, occ, overridePatch, forwardPatch, detailsOnly) => {
+              await handleApplyScopeEdit(scope, occ, overridePatch, forwardPatch, detailsOnly);
+              if (
+                scope === "forward" &&
+                forwardPatch.cancelReminder &&
+                runtime?.platform === "android"
+              ) {
+                void runReminderOsSync(true);
+              }
+            }}
+            onToggleSkip={handleToggleSkip}
+            onPayEarly={setPayEarlyTarget}
+            onPayLate={menuHandlers.onPayLate}
+            onConfirmOnDate={menuHandlers.onConfirmOnDate}
+            onPauseRule={handlePauseEntry}
+            onPausePeriod={handlePausePeriod}
+            onResumeRule={handleResumeEntry}
+            onClearOverride={handleResetOverride}
+            onDelete={async (entryId) => {
+              const deleted = data.entries.find((entry) => entry.id === entryId);
+              const next = await kagenAdapter.deleteEntry(entryId);
+              await commitData(next);
+              notify({
+                tone: "info",
+                title: deleted ? `${entryLabel(deleted)} Deleted` : "Entry Deleted",
+                opens: { kind: "view", view: "entries" },
+              });
+            }}
+            onDeleteSeries={async (seriesId) => {
+              const deleted = findLatestVersion(data.entries, seriesId);
+              const next = await kagenAdapter.deleteSeries(seriesId);
+              await commitData(next);
+              notify({
+                tone: "info",
+                title: deleted ? `${entryLabel(deleted)} Deleted` : "Rule Deleted",
+                message: "With every earlier version.",
+                opens: { kind: "view", view: "entries" },
+              });
+            }}
+            onSelectHistoryVersion={(entry) => void handleSelectHistoryVersion(entry)}
+          />
+        )}
+      </DialogExit>
 
       {/* Savings Adjustment Create / Edit Modal */}
-      {data && adjModalOpen && (
-        <SavingsAdjustmentModal
-          key={`${editingAdj ? editingAdj.id : `new-${adjModalNonce}`}-${adjInitialDate ?? ""}`}
-          open={adjModalOpen}
-          currency={data.settings.currency}
-          wholeUnitsOnly={data.settings.wholeUnitsOnly}
-          accountId={adjAccountId}
-          accountLabel={savingsList.length > 1 ? accountName(adjAccountId) : null}
-          savings={savingsByAccount[adjAccountId] ?? null}
-          editingAdjustment={editingAdj}
-          initialDate={adjInitialDate}
-          recoveredDraft={adjRecoveredDraft}
-          onDraftChange={handleAdjDraftChange}
-          onClose={closeAdjModal}
-          onSave={async (adj) => {
-            const known = new Set(data.savingsAdjustments.map((item) => item.id));
-            const next = await kagenAdapter.upsertSavingsAdjustment(adj);
-            const adjustmentId = editingAdj
-              ? editingAdj.id
-              : next.savingsAdjustments.find((item) => !known.has(item.id))?.id;
-            await commitData(next);
-            const amount = fmtMoney(
-              Math.abs(adj.amountMinor),
-              data.settings.currency,
-              data.settings.wholeUnitsOnly,
-            );
-            await notifyUnlessShown(
-              {
-                tone: "success",
-                title:
-                  adj.mode === "checkpoint"
-                    ? `Savings Set to ${adj.amountMinor < 0 ? "−" : ""}${amount}`
-                    : `Savings Adjusted by ${adj.amountMinor < 0 ? "−" : "+"}${amount}`,
-                message: `On ${adj.date}.`,
-                opens: adjustmentId ? { kind: "adjustment", adjustmentId } : undefined,
-              },
-              () => adjustmentId !== undefined && isAdjustmentOnScreen(adjustmentId),
-            );
-          }}
-          onDelete={async (id) => {
-            const deleted = data.savingsAdjustments.find((item) => item.id === id);
-            const next = await kagenAdapter.deleteSavingsAdjustment(id);
-            await commitData(next);
-            notify({
-              tone: "info",
-              title: "Savings Adjustment Deleted",
-              message: deleted && `The one on ${deleted.date}.`,
-              opens: { kind: "view", view: "accounts" },
-            });
-          }}
-        />
-      )}
+      <DialogExit>
+        {data && adjModalOpen && (
+          <SavingsAdjustmentModal
+            key={`${editingAdj ? editingAdj.id : `new-${adjModalNonce}`}-${adjInitialDate ?? ""}`}
+            open={adjModalOpen}
+            currency={data.settings.currency}
+            wholeUnitsOnly={data.settings.wholeUnitsOnly}
+            accountId={adjAccountId}
+            accountLabel={savingsList.length > 1 ? accountName(adjAccountId) : null}
+            savings={savingsByAccount[adjAccountId] ?? null}
+            editingAdjustment={editingAdj}
+            initialDate={adjInitialDate}
+            recoveredDraft={adjRecoveredDraft}
+            onDraftChange={handleAdjDraftChange}
+            onClose={closeAdjModal}
+            onSave={async (adj) => {
+              const known = new Set(data.savingsAdjustments.map((item) => item.id));
+              const next = await kagenAdapter.upsertSavingsAdjustment(adj);
+              const adjustmentId = editingAdj
+                ? editingAdj.id
+                : next.savingsAdjustments.find((item) => !known.has(item.id))?.id;
+              await commitData(next);
+              const amount = fmtMoney(
+                Math.abs(adj.amountMinor),
+                data.settings.currency,
+                data.settings.wholeUnitsOnly,
+              );
+              await notifyUnlessShown(
+                {
+                  tone: "success",
+                  title:
+                    adj.mode === "checkpoint"
+                      ? `Savings Set to ${adj.amountMinor < 0 ? "−" : ""}${amount}`
+                      : `Savings Adjusted by ${adj.amountMinor < 0 ? "−" : "+"}${amount}`,
+                  message: `On ${adj.date}.`,
+                  opens: adjustmentId ? { kind: "adjustment", adjustmentId } : undefined,
+                },
+                () => adjustmentId !== undefined && isAdjustmentOnScreen(adjustmentId),
+              );
+            }}
+            onDelete={async (id) => {
+              const deleted = data.savingsAdjustments.find((item) => item.id === id);
+              const next = await kagenAdapter.deleteSavingsAdjustment(id);
+              await commitData(next);
+              notify({
+                tone: "info",
+                title: "Savings Adjustment Deleted",
+                message: deleted && `The one on ${deleted.date}.`,
+                opens: { kind: "view", view: "accounts" },
+              });
+            }}
+          />
+        )}
+      </DialogExit>
 
       {/* Template Create / Edit Modal */}
-      {data && tplModalOpen && (
-        <TemplateEditorModal
-          key={`${tplModalMode}-${tplModalDraft?.id ?? `new-${tplDraftNonce}`}`}
-          open={tplModalOpen}
-          mode={tplModalMode}
-          initialTemplate={tplModalDraft}
-          currency={data.settings.currency}
-          wholeUnitsOnly={data.settings.wholeUnitsOnly}
-          accounts={data.accounts}
-          categories={data.categories}
-          savingsDirection={data.settings.defaultSavingsDirection}
-          recoveredDraft={tplRecoveredDraft}
-          onDraftChange={handleTplDraftChange}
-          onClose={closeTplModal}
-          onSave={async (tpl: Template) => {
-            const next = await kagenAdapter.upsertTemplate(tpl);
-            await commitData(next);
-            if (view === "templates") return;
-            notify({
-              tone: "success",
-              title: `${templateDisplayLabel(tpl, data.categories)} Saved as a Template`,
-              opens: { kind: "view", view: "templates" },
-            });
-          }}
-          onDelete={handleDeleteTemplate}
-        />
-      )}
+      <DialogExit>
+        {data && tplModalOpen && (
+          <TemplateEditorModal
+            key={`${tplModalMode}-${tplModalDraft?.id ?? `new-${tplDraftNonce}`}`}
+            open={tplModalOpen}
+            mode={tplModalMode}
+            initialTemplate={tplModalDraft}
+            currency={data.settings.currency}
+            wholeUnitsOnly={data.settings.wholeUnitsOnly}
+            accounts={data.accounts}
+            categories={data.categories}
+            savingsDirection={data.settings.defaultSavingsDirection}
+            recoveredDraft={tplRecoveredDraft}
+            onDraftChange={handleTplDraftChange}
+            onClose={closeTplModal}
+            onSave={async (tpl: Template) => {
+              const next = await kagenAdapter.upsertTemplate(tpl);
+              await commitData(next);
+              if (view === "templates") return;
+              notify({
+                tone: "success",
+                title: `${templateDisplayLabel(tpl, data.categories)} Saved as a Template`,
+                opens: { kind: "view", view: "templates" },
+              });
+            }}
+            onDelete={handleDeleteTemplate}
+          />
+        )}
+      </DialogExit>
 
       {/* Shared What's New & Update Offer Modals (Desktop) */}
       {isDesktop && updater.offerOpen && updater.offerState && (
@@ -3470,83 +3477,95 @@ function KagenAppInner() {
         />
       )}
 
-      {isAndroid && androidOfferOpen && androidUpdateState.result?.updateAvailable && (
-        <AndroidUpdateSheet
-          open
-          result={androidUpdateState.result}
-          onClose={() => setAndroidOfferOpen(false)}
-          onDownloadApk={handleDownloadAndroidApk}
-          onOpenReleasePage={() =>
-            void kagenAdapter.openExternal(
-              androidUpdateState.result?.releaseUrl ?? `${KAGEN_REPO_URL}/releases`,
-            )
-          }
-          onOpenExternal={(url) => void kagenAdapter.openExternal(url)}
-        />
-      )}
+      <DialogExit>
+        {isAndroid && androidOfferOpen && androidUpdateState.result?.updateAvailable && (
+          <AndroidUpdateSheet
+            open
+            result={androidUpdateState.result}
+            onClose={() => setAndroidOfferOpen(false)}
+            onDownloadApk={handleDownloadAndroidApk}
+            onOpenReleasePage={() =>
+              void kagenAdapter.openExternal(
+                androidUpdateState.result?.releaseUrl ?? `${KAGEN_REPO_URL}/releases`,
+              )
+            }
+            onOpenExternal={(url) => void kagenAdapter.openExternal(url)}
+          />
+        )}
+      </DialogExit>
 
-      {accountDialog && data && (
-        <AccountDialog
-          account={accountDialog.account}
-          isMain={accountDialog.account?.id === mainId}
-          overdraftMinor={
-            accountDialog.account?.id === CHECKING_ID
-              ? data.settings.allowedOverdraftMinor
-              : (accountDialog.account?.overdraftMinor ?? 0)
-          }
-          currency={data.settings.currency}
-          onSave={async (form) => {
-            await saveAccount(form);
-            setAccountDialog(null);
-          }}
-          onClose={() => setAccountDialog(null)}
-        />
-      )}
+      <DialogExit>
+        {accountDialog && data && (
+          <AccountDialog
+            account={accountDialog.account}
+            isMain={accountDialog.account?.id === mainId}
+            overdraftMinor={
+              accountDialog.account?.id === CHECKING_ID
+                ? data.settings.allowedOverdraftMinor
+                : (accountDialog.account?.overdraftMinor ?? 0)
+            }
+            currency={data.settings.currency}
+            onSave={async (form) => {
+              await saveAccount(form);
+              setAccountDialog(null);
+            }}
+            onClose={() => setAccountDialog(null)}
+          />
+        )}
+      </DialogExit>
 
-      {stopTarget && (
-        <StopDialog
-          target={stopTarget}
-          onStop={(until) => handleStop(stopTarget, until)}
-          onClose={() => setStopTarget(null)}
-        />
-      )}
+      <DialogExit>
+        {stopTarget && (
+          <StopDialog
+            target={stopTarget}
+            onStop={(until) => handleStop(stopTarget, until)}
+            onClose={() => setStopTarget(null)}
+          />
+        )}
+      </DialogExit>
 
-      {pauseTarget && (
-        <PauseDialog
-          target={pauseTarget}
-          onPause={async (resumeOn) => {
-            await pauseEntry(pauseTarget.occ, resumeOn);
-            setPauseTarget(null);
-          }}
-          onClose={() => setPauseTarget(null)}
-        />
-      )}
+      <DialogExit>
+        {pauseTarget && (
+          <PauseDialog
+            target={pauseTarget}
+            onPause={async (resumeOn) => {
+              await pauseEntry(pauseTarget.occ, resumeOn);
+              setPauseTarget(null);
+            }}
+            onClose={() => setPauseTarget(null)}
+          />
+        )}
+      </DialogExit>
 
-      {payEarlyTarget && data && (
-        <PayEarlyDialog
-          data={data}
-          occ={payEarlyTarget}
-          onPay={async (payDate, shiftFollowing) => {
-            await handlePayEarly(payEarlyTarget, payDate, shiftFollowing);
-            setPayEarlyTarget(null);
-          }}
-          onClose={() => setPayEarlyTarget(null)}
-        />
-      )}
+      <DialogExit>
+        {payEarlyTarget && data && (
+          <PayEarlyDialog
+            data={data}
+            occ={payEarlyTarget}
+            onPay={async (payDate, shiftFollowing) => {
+              await handlePayEarly(payEarlyTarget, payDate, shiftFollowing);
+              setPayEarlyTarget(null);
+            }}
+            onClose={() => setPayEarlyTarget(null)}
+          />
+        )}
+      </DialogExit>
 
-      {paymentDateTarget && data && (
-        <PaymentDateDialog
-          target={paymentDateTarget}
-          currency={data.settings.currency}
-          onSave={async (date, amountMinor) => {
-            const { occ, action } = paymentDateTarget;
-            if (action === "confirm") await confirmPayment(occ, date, amountMinor);
-            else await handlePayLate(occ, date);
-            setPaymentDateTarget(null);
-          }}
-          onClose={() => setPaymentDateTarget(null)}
-        />
-      )}
+      <DialogExit>
+        {paymentDateTarget && data && (
+          <PaymentDateDialog
+            target={paymentDateTarget}
+            currency={data.settings.currency}
+            onSave={async (date, amountMinor) => {
+              const { occ, action } = paymentDateTarget;
+              if (action === "confirm") await confirmPayment(occ, date, amountMinor);
+              else await handlePayLate(occ, date);
+              setPaymentDateTarget(null);
+            }}
+            onClose={() => setPaymentDateTarget(null)}
+          />
+        )}
+      </DialogExit>
 
       {whatsNewModalMode !== null && (
         <WhatsNewModal

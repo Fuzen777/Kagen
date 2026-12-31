@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Button, Modal } from "@fuzen/ui/react";
+import { Button } from "@fuzen/ui/react";
+import { Dialog } from "./Dialog.tsx";
 import { minorToInput, readAmountField, todayIso } from "../format.ts";
 import { entryLabel } from "../notificationTargets.ts";
 import { confirmLabel, lateLabel } from "../paymentHelpers.ts";
@@ -14,6 +15,7 @@ export interface PaymentDateTarget {
 }
 
 interface Props {
+  open?: boolean;
   target: PaymentDateTarget;
   currency: string;
   onSave: (date: string, amountMinor: number | null) => Promise<void>;
@@ -21,7 +23,7 @@ interface Props {
 }
 
 /** Asks when a payment was made and how much it was, or when it is expected now. */
-export function PaymentDateDialog({ target, currency, onSave, onClose }: Props) {
+export function PaymentDateDialog({ open = true, target, currency, onSave, onClose }: Props) {
   const { occ, action } = target;
   const isConfirm = action === "confirm";
   const today = todayIso();
@@ -57,14 +59,13 @@ export function PaymentDateDialog({ target, currency, onSave, onClose }: Props) 
     : error;
 
   return (
-    <Modal
-      open
+    <Dialog
+      open={open}
       onClose={onClose}
       size="sm"
       title={`${label}: ${entryLabel(occ)}`}
       subtitle={`Due ${shortDate(due)}`}
       autoFocus={false}
-      manageTooltips={false}
       footer={
         <>
           <Button variant="secondary" disabled={saving} onClick={onClose}>
@@ -123,6 +124,6 @@ export function PaymentDateDialog({ target, currency, onSave, onClose }: Props) 
           </p>
         )}
       </div>
-    </Modal>
+    </Dialog>
   );
 }
