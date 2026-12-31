@@ -97,10 +97,15 @@ type Field =
 
 const SHORT_FIELDS: Record<ShortWindow, readonly Field[]> = {
   change_plan: ["subtitle", "amount", "date", "ends"],
+  this_period: ["amount", "date"],
+  forward: ["amount", "date"],
+  reminder: ["reminder"],
+  duplicate: ["title", "subtitle", "amount", "date"],
+  delete: [],
 };
 
 /** What More Options never adds, because it makes no sense for the action. */
-const NEVER_SHOWN: Record<ShortWindow, readonly Field[]> = {
+const NEVER_SHOWN: Partial<Record<ShortWindow, readonly Field[]>> = {
   change_plan: ["template", "type", "variants", "paused"],
 };
 
@@ -212,7 +217,9 @@ export function EntryModal({
   const shows = (field: Field) =>
     !shortWindow ||
     SHORT_FIELDS[shortWindow].includes(field) ||
-    (moreOpen && !NEVER_SHOWN[shortWindow].includes(field));
+    (moreOpen && !NEVER_SHOWN[shortWindow]?.includes(field));
+  /** Everything the full window has, once More Options is open. */
+  const isFull = !shortWindow || (moreOpen && shortWindow !== "change_plan");
 
   const activeCategories = categories.filter((c) => !c.archived);
   const defaultCat = firstExpenseCategoryId(activeCategories);
@@ -364,7 +371,7 @@ export function EntryModal({
   );
   const existingReminder = editingBaseEntry?.cancelReminder ?? null;
   const [reminderEnabled, setReminderEnabled] = useState(
-    recoveredDraft?.reminderEnabled ?? Boolean(existingReminder),
+    recoveredDraft?.reminderEnabled ?? (initialOpenReminder || Boolean(existingReminder)),
   );
   const [reminderPanelOpen, setReminderPanelOpen] = useState(
     recoveredDraft?.reminderPanelOpen ?? (initialOpenReminder || Boolean(existingReminder)),
@@ -612,6 +619,63 @@ export function EntryModal({
 
   if (!open) return null;
 
+  const deleteChoices = editingOccurrence && (hasHistory ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await onDelete(editingOccurrence.entryId);
+                            onClose();
+                          }}
+                          className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-red-soft)] px-3 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
+                        >
+                          This Version
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await onDeleteSeries(editingOccurrence.seriesId);
+                            onClose();
+                          }}
+                          className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-red-soft)] px-3 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
+                        >
+                          Entire Series
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await onDelete(editingOccurrence.entryId);
+                          onClose();
+                        }}
+                        className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-red-soft)] px-3 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
+                      >
+                        Confirm Delete
+                      </button>
+                    ));
+
+  const windowTitle =
+    shortWindow === "change_plan"
+      ? "Change Plan"
+      : shortWindow === "this_period"
+        ? "Edit This Period"
+        : shortWindow === "forward"
+          ? "Edit From This Period Onward"
+          : shortWindow === "reminder"
+            ? existingReminder
+              ? "Edit Cancel Reminder"
+              : "Set Cancel Reminder"
+            : shortWindow === "delete"
+              ? isRecurring
+                ? "Delete Rule"
+                : "Delete Entry"
+              : isEditing
+                ? "Edit Entry"
+                : initialDraft || shortWindow === "duplicate"
+                  ? "Duplicate Entry"
+                  : "Add Entry";
+
   const typedAmount = readAmountField(amount, filledAmountMinor, wholeUnitsOnly);
   const draftAmount = typedAmount.ok ? (typedAmount.minor ?? 0) : 0;
 
@@ -781,49 +845,56 @@ export function EntryModal({
       updatedAt: 0,
     });
 
+  /** A problem in a field that isn't shown opens More Options, so it can be fixed. */
+  const fail = (message: string, field: Field) => {
+    setError(message);
+    if (!shows(field)) setMoreOpen(true);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (shortWindow === "delete") return;
     const trimmedName = name.trim();
     const normalizedSubtitle = subtitle.trim() || null;
     const evalRes = readAmountField(amount, filledAmountMinor, wholeUnitsOnly);
     const amountMinor = evalRes.ok && evalRes.minor !== null ? evalRes.minor : 0;
 
     if (!trimmedName) {
-      setError("Enter a name for this entry.");
+      fail("Enter a name for this entry.", "title");
       return;
     }
     if (amount.trim() && !evalRes.ok) {
-      setError(evalRes.error === "Division by zero" ? "Cannot divide by zero." : "Enter a valid amount expression.");
+      fail(evalRes.error === "Division by zero" ? "Cannot divide by zero." : "Enter a valid amount expression.", "amount");
       return;
     }
     if (amountMinor <= 0) {
-      setError("Enter an amount greater than zero.");
+      fail("Enter an amount greater than zero.", "amount");
       return;
     }
     if (schedule === "instalment" && (!isRecurring || scope === "forward")) {
       const parsedTotal = Number(totalMonths);
       if (!Number.isFinite(parsedTotal) || parsedTotal < 2) {
-        setError("Enter at least 2 instalments.");
+        fail("Enter at least 2 instalments.", "instalments");
         return;
       }
     }
     if (schedule === "recurring" && (!isRecurring || scope === "forward")) {
       const parsedFreq = Number(frequencyMonths);
       if (!Number.isFinite(parsedFreq) || parsedFreq < 1) {
-        setError("Enter a frequency of at least 1 month.");
+        fail("Enter a frequency of at least 1 month.", "frequency");
         return;
       }
       if (resolvedEnds.error) {
-        setError(resolvedEnds.error);
+        fail(resolvedEnds.error, "ends");
         return;
       }
       if (reminderEnabled) {
         if (reminderMode === "before_renewal" && !effectiveTargetRenewal) {
-          setError("Choose a target renewal date for the cancel reminder.");
+          fail("Choose a target renewal date for the cancel reminder.", "reminder");
           return;
         }
         if (reminderMode === "custom_date" && !reminderCustomDate.trim()) {
-          setError("Choose a date for the cancel reminder.");
+          fail("Choose a date for the cancel reminder.", "reminder");
           return;
         }
       }
@@ -948,13 +1019,7 @@ export function EntryModal({
         <div className="flex shrink-0 items-center justify-between border-b border-[var(--kg-border)] px-4 py-3">
           <div>
             <h2 className="text-sm font-semibold text-[var(--kg-text-1)]">
-              {changingPlan
-                ? "Change Plan"
-                : isEditing
-                  ? "Edit Entry"
-                  : initialDraft
-                    ? "Duplicate Entry"
-                    : "Add Entry"}
+              {windowTitle}
             </h2>
             <p className="text-xs text-[var(--kg-text-3)]">
               {changingPlan
@@ -963,11 +1028,13 @@ export function EntryModal({
                       ? `every ${changingPlan.frequencyMonths} months`
                       : "every month"
                   }`
-                : activePeriodLabel}
+                : shortWindow && editingOccurrence
+                  ? entryLabel(editingOccurrence)
+                  : activePeriodLabel}
             </p>
           </div>
           <div className="flex items-center gap-1">
-            {isEditing && onDuplicateCurrent && (
+            {isEditing && isFull && onDuplicateCurrent && (
               <button
                 type="button"
                 onClick={onDuplicateCurrent}
@@ -978,7 +1045,7 @@ export function EntryModal({
                 <Copy size={15} />
               </button>
             )}
-            {isEditing && onSaveCurrentAsTemplate && (
+            {isEditing && isFull && onSaveCurrentAsTemplate && (
               <button
                 type="button"
                 onClick={onSaveCurrentAsTemplate}
@@ -1003,6 +1070,22 @@ export function EntryModal({
 
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col text-xs">
           <div className="kg-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+          {shortWindow === "delete" && editingOccurrence && (
+            <div className="space-y-1.5 text-[var(--kg-text-2)]">
+              <p className="tabular-nums text-[var(--kg-text-1)]">
+                {fmtMoney(editingOccurrence.amountMinor, currency, wholeUnitsOnly)}
+                {isRecurring ? "" : ` on ${editingOccurrence.date}`}
+              </p>
+              <p>
+                {!isRecurring
+                  ? "It leaves your budget and every total."
+                  : `All its payments leave your budget, past ones too.${
+                      schedule === "recurring" ? " To keep those, use Stop… instead." : ""
+                    }`}
+              </p>
+            </div>
+          )}
+
           {/* Template Picker (Add mode only) */}
           {!isEditing && shows("template") && templates.length > 0 && (
             <div className="space-y-1.5">
@@ -1627,7 +1710,7 @@ export function EntryModal({
           )}
 
           {/* Amount & Date (hidden when editing details only) */}
-          {(!isRecurring || scope !== "all_details") && (
+          {(!isRecurring || scope !== "all_details") && shows("amount") && (
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
@@ -1766,7 +1849,7 @@ export function EntryModal({
           })}
 
           {/* Recurring / Instalment Extras */}
-          {schedule === "recurring" && (!isRecurring || scope === "forward") && shows("ends") && (
+          {schedule === "recurring" && (!isRecurring || scope === "forward") && (shows("ends") || shows("reminder")) && (
             <div
               className={
                 shows("frequency")
@@ -1792,7 +1875,9 @@ export function EntryModal({
                 </div>
               )}
 
-              <EndsField value={ends} onChange={setEnds} resolved={resolvedEnds} />
+              {shows("ends") && (
+                <EndsField value={ends} onChange={setEnds} resolved={resolvedEnds} />
+              )}
 
               {/* Cancel Reminder Panel (hidden for Savings transfers) */}
               {!isSavings && shows("reminder") && (
@@ -2115,10 +2200,15 @@ export function EntryModal({
             </p>
           )}
 
-          {/* Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Leaving the title closes its suggestions, which would move these buttons away from under the pointer. */}
+          <div
+            onMouseDown={(e) => {
+              if (showDropdown) e.preventDefault();
+            }}
+            className="flex flex-wrap items-center justify-between gap-2"
+          >
             <div>
-              {shortWindow && !moreOpen && (
+              {shortWindow && shortWindow !== "delete" && !moreOpen && (
                 <button
                   type="button"
                   onClick={() => setMoreOpen(true)}
@@ -2127,44 +2217,10 @@ export function EntryModal({
                   More Options
                 </button>
               )}
-              {isEditing && editingOccurrence && !shortWindow && (
+              {isEditing && editingOccurrence && isFull && (
                 confirmDelete ? (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {hasHistory ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await onDelete(editingOccurrence.entryId);
-                            onClose();
-                          }}
-                          className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-red-soft)] px-3 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
-                        >
-                          This Version
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await onDeleteSeries(editingOccurrence.seriesId);
-                            onClose();
-                          }}
-                          className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-red-soft)] px-3 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
-                        >
-                          Entire Series
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await onDelete(editingOccurrence.entryId);
-                          onClose();
-                        }}
-                        className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-red-soft)] px-3 font-medium text-[var(--kg-red)] hover:bg-[var(--kg-red-hover)]"
-                      >
-                        Confirm Delete
-                      </button>
-                    )}
+                    {deleteChoices}
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(false)}
@@ -2186,7 +2242,7 @@ export function EntryModal({
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="ml-auto flex items-center gap-2">
               <button
                 type="button"
                 onClick={onClose}
@@ -2194,19 +2250,23 @@ export function EntryModal({
               >
                 Cancel
               </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-sig-fill)] px-4 text-sm font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] disabled:opacity-50"
-              >
-                {saving
-                  ? "Saving…"
-                  : changingPlan
-                    ? "Change Plan"
-                    : isEditing
-                      ? "Save Changes"
-                      : "Save Entry"}
-              </button>
+              {shortWindow === "delete" ? (
+                deleteChoices
+              ) : (
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="kg-focus h-9 cursor-pointer rounded-lg bg-[var(--kg-sig-fill)] px-4 text-sm font-medium text-white hover:bg-[var(--kg-sig-fill-hover)] disabled:opacity-50"
+                >
+                  {saving
+                    ? "Saving…"
+                    : changingPlan
+                      ? "Change Plan"
+                      : isEditing
+                        ? "Save Changes"
+                        : "Save Entry"}
+                </button>
+              )}
             </div>
           </div>
           </div>

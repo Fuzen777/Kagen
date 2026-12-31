@@ -538,7 +538,30 @@ mod tests {
         edit(&mut data, 20_000, 10).unwrap();
         assert_eq!(data.entries.len(), 1);
         assert_eq!(payments(&data, TODAY), ["Pro 12-15*"]);
-        edit(&mut data, 22_000, 11).unwrap();
+        // Nor does a reminder, on its own.
+        let reminder = CancelReminder {
+            target_renewal_date: Some("2027-01-15".into()),
+            lead_days: Some(3),
+            remind_on_date: None,
+            snoozed_until: None,
+            note: None,
+        };
+        let only_reminder = EntryPatch {
+            cancel_reminder: Some(Some(reminder.clone())),
+            ..patch(20_000)
+        };
+        edit_entry_forward(
+            &mut data,
+            "pro-1",
+            "2026-12-05",
+            only_reminder,
+            String::new(),
+            11,
+        )
+        .unwrap();
+        assert_eq!(data.entries.len(), 1);
+        assert_eq!(data.entries[0].cancel_reminder, Some(reminder));
+        edit(&mut data, 22_000, 12).unwrap();
         assert_eq!(data.entries.len(), 2);
     }
 

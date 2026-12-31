@@ -18,7 +18,13 @@ export type RecoveryViewId =
 export type RecoveryEditScope = "this_period" | "forward" | "all_details";
 
 /** A window opened for one action. It starts with only what that action needs. */
-export type ShortWindow = "change_plan";
+export type ShortWindow =
+  | "change_plan"
+  | "this_period"
+  | "forward"
+  | "reminder"
+  | "duplicate"
+  | "delete";
 
 export interface EntryModalDraftSnapshot {
   baseKind: "expense" | "income";
@@ -133,7 +139,14 @@ const VALID_VIEWS = new Set<string>([
 ]);
 const VALID_BASE_KINDS = new Set<string>(["expense", "income"]);
 const VALID_SCHEDULES = new Set<string>(["one_time", "recurring", "instalment"]);
-const VALID_SHORT_WINDOWS: ReadonlySet<string> = new Set<ShortWindow>(["change_plan"]);
+const VALID_SHORT_WINDOWS: ReadonlySet<string> = new Set<ShortWindow>([
+  "change_plan",
+  "this_period",
+  "forward",
+  "reminder",
+  "duplicate",
+  "delete",
+]);
 const VALID_SCOPES = new Set<string>(["this_period", "forward", "all_details"]);
 const VALID_REMINDER_MODES = new Set<string>(["before_renewal", "custom_date"]);
 const VALID_ADJ_MODES = new Set<string>(["checkpoint", "delta"]);

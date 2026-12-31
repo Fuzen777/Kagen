@@ -123,7 +123,7 @@ export function buildEntryContextMenu(
       { type: "separator", id: "sep-del" },
       {
         id: "delete",
-        label: "Delete Entry",
+        label: "Delete Entry…",
         icon: <Trash2 size={15} />,
         danger: true,
         onSelect: () => handlers.onDelete(occ),
@@ -244,7 +244,7 @@ export function buildEntryContextMenu(
     { type: "separator", id: "sep-del" },
     {
       id: "delete",
-      label: "Delete Rule",
+      label: "Delete Rule…",
       icon: <Trash2 size={15} />,
       danger: true,
       onSelect: () => handlers.onDelete(occ),

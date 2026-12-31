@@ -998,9 +998,12 @@ function KagenAppInner() {
         focusAmount?: boolean;
         confirmDelete?: boolean;
         openReminder?: boolean;
+        /** Starts with only what this action needs. */
+        short?: ShortWindow;
       },
     ) => {
       cancelAndClearRecovery();
+      if (opts?.short) setEntryWindow({ short: opts.short, changingPlan: null });
       setEntryRecoveredDraft(null);
       setEditingOcc(occ);
       setModalInitialTemplate(null);
@@ -1015,7 +1018,7 @@ function KagenAppInner() {
   );
 
   const openDuplicateEntry = useCallback(
-    (occ: OccurrenceView) => {
+    (occ: OccurrenceView, short: ShortWindow | null = null) => {
       if (!dashboard) return;
       const base = data?.entries.find((e) => e.id === occ.entryId) ?? null;
       const draft = buildDuplicateDraft(
@@ -1026,6 +1029,7 @@ function KagenAppInner() {
         dashboard.summary.end,
       );
       cancelAndClearRecovery();
+      setEntryWindow({ short, changingPlan: null });
       setEntryRecoveredDraft(null);
       setEditingOcc(null);
       setModalInitialTemplate(null);
@@ -1568,11 +1572,13 @@ function KagenAppInner() {
   const menuHandlers = useMemo<EntryContextMenuHandlers>(
     () => ({
       onEdit: (occ) => openEdit(occ),
-      onEditThisPeriod: (occ) => openEdit(occ, { scope: "this_period", focusAmount: true }),
-      onEditForward: (occ) => openEdit(occ, { scope: "forward", focusAmount: true }),
+      onEditThisPeriod: (occ) =>
+        openEdit(occ, { scope: "this_period", focusAmount: true, short: "this_period" }),
+      onEditForward: (occ) =>
+        openEdit(occ, { scope: "forward", focusAmount: true, short: "forward" }),
       onEditCancelReminder: (occ) =>
-        openEdit(occ, { scope: "forward", openReminder: true }),
-      onDuplicate: (occ) => openDuplicateEntry(occ),
+        openEdit(occ, { scope: "forward", openReminder: true, short: "reminder" }),
+      onDuplicate: (occ) => openDuplicateEntry(occ, "duplicate"),
       onSaveAsTemplate: (occ) => openSaveEntryAsTemplate(occ),
       onToggleSkip: (occ, skipped) => void handleToggleSkip(occ, skipped),
       onPayEarly: setPayEarlyTarget,
@@ -1587,7 +1593,7 @@ function KagenAppInner() {
       onPausePeriod: (occ) => void handlePausePeriod(occ),
       onResume: (occ) => void handleResumeEntry(occ),
       onResetOverride: (occ) => void handleResetOverride(occ),
-      onDelete: (occ) => openEdit(occ, { confirmDelete: true }),
+      onDelete: (occ) => openEdit(occ, { confirmDelete: true, short: "delete" }),
     }),
     [
       openEdit,
@@ -3102,7 +3108,7 @@ function KagenAppInner() {
         <EntryModal
           key={
             editingOcc
-              ? `${editingOcc.entryId}-${editingOcc.periodId}-${editingOcc.date}-${modalInitialScope ?? "auto"}-${modalInitialConfirmDelete ? "del" : "edit"}-${modalInitialOpenReminder ? "rem" : "std"}`
+              ? `${editingOcc.entryId}-${editingOcc.periodId}-${editingOcc.date}-${modalInitialScope ?? "auto"}-${modalInitialConfirmDelete ? "del" : "edit"}-${modalInitialOpenReminder ? "rem" : "std"}-${entryWindow.short ?? "full"}`
               : modalInitialDraft
                 ? `new-draft-${modalDraftNonce}`
                 : modalInitialTemplate
