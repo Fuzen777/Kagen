@@ -1,3 +1,4 @@
+use crate::families::{default_families, sort_families};
 use crate::model::{
     KagenData, Tombstone, TombstoneEntity, default_categories, ensure_savings_category,
 };
@@ -6,7 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 /// 65 days (~2 periods) before pruning deleted entry/override tombstones.
 const TOMBSTONE_TTL_MS: u64 = 65 * 24 * 60 * 60 * 1000;
 
-const SETTINGS_KEYS: [&str; 9] = [
+const SETTINGS_KEYS: [&str; 10] = [
     "defaultStartDay",
     "currency",
     "allowedOverdraftMinor",
@@ -16,6 +17,7 @@ const SETTINGS_KEYS: [&str; 9] = [
     "currencyFormat",
     "numberFormat",
     "defaultSavingsDirection",
+    "colorsByFamily",
 ];
 
 const UI_STATE_KEYS: [&str; 9] = [
@@ -50,6 +52,9 @@ pub fn max_data_timestamp(data: &KagenData) -> u64 {
     }
     for c in &data.categories {
         max_ts = max_ts.max(c.updated_at);
+    }
+    for f in &data.families {
+        max_ts = max_ts.max(f.updated_at);
     }
     for t in &data.templates {
         max_ts = max_ts.max(t.updated_at);
@@ -98,6 +103,7 @@ pub fn build_reset_data(previous: &KagenData, wall_now_ms: u64) -> KagenData {
     let ts = next_timestamp(previous, wall_now_ms);
     let mut fresh = KagenData::empty();
     fresh.categories = default_categories(ts);
+    fresh.families = default_families(ts);
     for key in SETTINGS_KEYS {
         fresh.settings_timestamps.insert(key.to_string(), ts);
     }
@@ -136,6 +142,11 @@ pub fn build_reset_data(previous: &KagenData, wall_now_ms: u64) -> KagenData {
     for c in &previous.categories {
         if !default_cat_ids.contains(&c.id) {
             record_tombstone(&mut fresh, TombstoneEntity::Category, c.id.clone(), ts);
+        }
+    }
+    for f in &previous.families {
+        if !fresh.families.iter().any(|kept| kept.id == f.id) {
+            record_tombstone(&mut fresh, TombstoneEntity::Family, f.id.clone(), ts);
         }
     }
 
@@ -213,6 +224,11 @@ pub fn build_import_data(
             record_tombstone(&mut imported, TombstoneEntity::Category, c.id.clone(), ts);
         }
     }
+    for f in &previous.families {
+        if !imported.families.iter().any(|kept| kept.id == f.id) {
+            record_tombstone(&mut imported, TombstoneEntity::Family, f.id.clone(), ts);
+        }
+    }
 
     for e in &mut imported.entries {
         e.updated_at = ts;
@@ -231,6 +247,9 @@ pub fn build_import_data(
     }
     for c in &mut imported.categories {
         c.updated_at = ts;
+    }
+    for f in &mut imported.families {
+        f.updated_at = ts;
     }
     ensure_savings_category(&mut imported, ts);
     for key in SETTINGS_KEYS {
@@ -309,6 +328,7 @@ fn merge_settings(
     field!("currencyFormat", currency_format);
     field!("numberFormat", number_format);
     field!("defaultSavingsDirection", default_savings_direction);
+    field!("colorsByFamily", colors_by_family);
 
     (merged, ts)
 }
@@ -419,6 +439,16 @@ pub fn merge_data(local: &KagenData, remote: &KagenData, now_ms: u64) -> KagenDa
             .then_with(|| a.id.cmp(&b.id))
     });
 
+    let mut families = merge_lww_map(
+        &local.families,
+        &remote.families,
+        TombstoneEntity::Family,
+        &tomb_map,
+        |f| &f.id,
+        |f| f.updated_at,
+    );
+    sort_families(&mut families);
+
     let mut templates = merge_lww_map(
         &local.templates,
         &remote.templates,
@@ -465,7 +495,8 @@ pub fn merge_data(local: &KagenData, remote: &KagenData, now_ms: u64) -> KagenDa
             TombstoneEntity::Category
             | TombstoneEntity::Template
             | TombstoneEntity::Period
-            | TombstoneEntity::SavingsAdjustment => true,
+            | TombstoneEntity::SavingsAdjustment
+            | TombstoneEntity::Family => true,
         })
         .collect();
     tombstones.sort_by(|a, b| a.id.cmp(&b.id));
@@ -478,6 +509,7 @@ pub fn merge_data(local: &KagenData, remote: &KagenData, now_ms: u64) -> KagenDa
         entries,
         period_overrides,
         categories,
+        families,
         templates,
         savings_adjustments,
         tombstones,

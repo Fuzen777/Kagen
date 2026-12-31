@@ -1,5 +1,6 @@
 import type { ColorPreset } from "@fuzen/ui/core";
 import type { ResolvedTheme } from "./theme.ts";
+import type { Category } from "./types.ts";
 
 export const DEFAULT_NEUTRAL_CATEGORY_COLOR = "#7a7a7a";
 
@@ -45,6 +46,17 @@ const DARK_SURFACE_RGB: Rgb = [0x17, 0x17, 0x17];
 const LIGHT_SURFACE_RGB: Rgb = [0xff, 0xff, 0xff];
 
 let activeTheme: ResolvedTheme = "dark";
+
+/** What a category needs to have a color. Tests and old data may only have an ID. */
+type ColoredCategory = Pick<Category, "id"> & Partial<Pick<Category, "color" | "icon" | "familyId">>;
+
+let familyColorSource: ((category: Pick<Category, "icon" | "familyId">) => string | null) | null =
+  null;
+
+/** While set, categories show their family's color. Their own stays saved for when it is turned off. */
+export function setFamilyColorSource(source: typeof familyColorSource): void {
+  familyColorSource = source;
+}
 
 export function setActiveCategoryTheme(theme: ResolvedTheme): void {
   activeTheme = theme;
@@ -200,9 +212,12 @@ export function resolveRawCategoryColor(
 }
 
 export function resolveCategoryColor(
-  cat?: { id: string; color?: string | null } | null,
+  cat?: ColoredCategory | null,
   theme: ResolvedTheme = activeTheme,
 ): string {
-  const raw = resolveRawCategoryColor(cat) ?? DEFAULT_NEUTRAL_CATEGORY_COLOR;
-  return normalizeCategoryColorForTheme(raw, theme);
+  const raw =
+    cat && familyColorSource
+      ? familyColorSource({ icon: cat.icon ?? "", familyId: cat.familyId })
+      : resolveRawCategoryColor(cat);
+  return normalizeCategoryColorForTheme(raw ?? DEFAULT_NEUTRAL_CATEGORY_COLOR, theme);
 }

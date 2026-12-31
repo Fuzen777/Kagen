@@ -1,4 +1,5 @@
 pub mod date;
+pub mod families;
 pub mod merge;
 pub mod model;
 pub mod money;
@@ -825,10 +826,7 @@ mod integration_tests {
         }"#;
         let parsed: crate::model::Category = serde_json::from_str(legacy_cat).unwrap();
         assert_eq!(parsed.color, None);
-        assert_eq!(
-            crate::model::resolve_category_color(&parsed).as_deref(),
-            Some("#6c9e24")
-        );
+        assert_eq!(parsed.family_id, None);
 
         let mut local = KagenData::empty();
         if let Some(cat) = local.categories.iter_mut().find(|c| c.id == "groceries") {
@@ -843,7 +841,6 @@ mod integration_tests {
             .find(|c| c.id == "groceries")
             .unwrap();
         assert_eq!(merged_cat.color.as_deref(), Some(""));
-        assert_eq!(crate::model::resolve_category_color(merged_cat), None);
 
         let mut summary_data = merged;
         summary_data.entries.push(Entry {
@@ -900,8 +897,11 @@ mod integration_tests {
             .iter()
             .find(|c| c.category_id == "groceries")
             .unwrap();
-        assert_eq!(housing.color.as_deref(), Some("#3b82f6"));
-        assert_eq!(groceries.color, None);
+        assert_eq!(
+            (housing.name.as_str(), housing.icon.as_str()),
+            ("Housing", "home")
+        );
+        assert_eq!(groceries.name, "Groceries");
     }
 
     #[test]
@@ -1663,6 +1663,7 @@ mod integration_tests {
             name: "Solo".into(),
             icon: "sparkles".into(),
             color: None,
+            family_id: None,
             sort_order: 99,
             archived: false,
             updated_at: 100,

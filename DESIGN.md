@@ -38,6 +38,11 @@ All UI components consume CSS custom properties from `kagen/src/index.css` — n
 - Signature: Fill `#8f6b14`, Text `#e0bf62` (primary buttons, focus rings, hero action, brand glyph).
 - Status: Success `#05df72` (income, healthy balance), Warning `#ffb900` (allowed overdraft, edited-this-period badge), Error `#ff6467` (over overdraft limit, destructive actions).
 
+### Category Colors
+
+- While **Color by Family** is on, category icons and Overview's bars use their family's color: Money In `#1da65a`, Essentials `#3b82f6`, Lifestyle `#a855f7`, Unsorted `#7a7a7a`. Families can be recolored, and any color is adjusted to stay readable on both themes.
+- Always go through `resolveCategoryColor`, never a category's own `color`.
+
 ### Light Theme Tokens
 
 Matches `@fuzen/ui`'s zero-chroma light neutral ladder via CSS `light-dark(...)`:

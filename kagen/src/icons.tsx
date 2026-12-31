@@ -10,6 +10,7 @@ export {
   resolveCategoryColor,
   resolveRawCategoryColor,
   setActiveCategoryTheme,
+  setFamilyColorSource,
 } from "./categoryColor.ts";
 import {
   Baby,

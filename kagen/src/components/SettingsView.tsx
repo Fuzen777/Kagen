@@ -27,6 +27,7 @@ import {
   WhatsNewAboutCard,
   type AboutUpdaterProps,
   SegmentedControl,
+  ToggleSwitch,
 } from "@fuzen/ui/react";
 import type { BackdropChoice, BackdropSupport } from "@fuzen/ui/tauri/react";
 import {
@@ -57,6 +58,7 @@ import {
 } from "../categoryHelpers.ts";
 import type {
   Category,
+  CategoryFamily,
   DataLocationInfo,
   KagenData,
   ReminderOsStatus,
@@ -88,6 +90,8 @@ import {
 } from "../icons.tsx";
 import { describeDriveSyncState, type DriveSyncState } from "../syncState.ts";
 import { currencyOptions } from "../currencies.ts";
+import { familyOf } from "../families.ts";
+import { FamiliesSection, FamilyButton } from "./FamiliesSection.tsx";
 import { InstantAmount, InstantNumber } from "./InstantFields.tsx";
 import { WindowTransparencyRow } from "./WindowTransparencyRow.tsx";
 
@@ -124,6 +128,9 @@ interface Props {
   onUpsertCategory: (cat: Category) => Promise<void>;
   onReorderCategories: (ids: string[]) => Promise<void>;
   onDeleteCategory: (cat: Category) => Promise<void>;
+  onUpsertFamily: (family: CategoryFamily) => Promise<void>;
+  onDeleteFamily: (family: CategoryFamily) => Promise<void>;
+  onResetFamilies: () => Promise<void>;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onSyncNow: () => Promise<void>;
@@ -153,6 +160,9 @@ interface Props {
 
 interface SortableCategoryRowProps {
   cat: Category;
+  /** Set while categories take their family's color. */
+  families: readonly CategoryFamily[] | null;
+  onPickFamily: (cat: Category, family: CategoryFamily) => void;
   displayColor: string | null;
   isEditing: boolean;
   editDraft: string;
@@ -197,6 +207,8 @@ function ColorSwatchDot({ color, size = 14 }: { color: string | null; size?: num
 
 function SortableCategoryRow({
   cat,
+  families,
+  onPickFamily,
   displayColor,
   isEditing,
   editDraft,
@@ -254,15 +266,24 @@ function SortableCategoryRow({
           <CategoryIcon name={cat.icon} size={15} color={displayColor} />
         </button>
 
-        <button
-          type="button"
-          data-tooltip="Change Color"
-          aria-label={`Change Color for ${cat.name}`}
-          onClick={(e) => onOpenColorPicker(cat, e.currentTarget)}
-          className="kg-focus flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] hover:border-[var(--kg-accent)]"
-        >
-          <ColorSwatchDot color={displayColor} />
-        </button>
+        {families ? (
+          <FamilyButton
+            family={familyOf(cat, families)}
+            families={families}
+            onPick={(family) => onPickFamily(cat, family)}
+            ariaLabel={`Change Family of ${cat.name}`}
+          />
+        ) : (
+          <button
+            type="button"
+            data-tooltip="Change Color"
+            aria-label={`Change Color for ${cat.name}`}
+            onClick={(e) => onOpenColorPicker(cat, e.currentTarget)}
+            className="kg-focus flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] hover:border-[var(--kg-accent)]"
+          >
+            <ColorSwatchDot color={displayColor} />
+          </button>
+        )}
 
         {isEditing ? (
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -402,6 +423,9 @@ export function SettingsView({
   onUpsertCategory,
   onReorderCategories,
   onDeleteCategory,
+  onUpsertFamily,
+  onDeleteFamily,
+  onResetFamilies,
   onSignIn,
   onSignOut,
   onSyncNow,
@@ -427,6 +451,12 @@ export function SettingsView({
   const [newCatName, setNewCatName] = useState("");
   const [newCatIcon, setNewCatIcon] = useState("sparkles");
   const [newCatColor, setNewCatColor] = useState("");
+  // Follows the icon until a family is picked for the new category.
+  const [newCatFamilyId, setNewCatFamilyId] = useState<string | null>(null);
+  const families = data.settings.colorsByFamily ? data.families : null;
+  const newCatFamily = families
+    ? familyOf({ icon: newCatIcon, familyId: newCatFamilyId }, families)
+    : undefined;
   const [iconPickerState, setIconPickerState] = useState<{
     target: "new" | string;
     anchor: HTMLElement;
@@ -471,12 +501,14 @@ export function SettingsView({
       name: trimmed,
       icon: newCatIcon,
       color: newCatColor,
+      familyId: newCatFamilyId,
       sortOrder: data.categories.length,
       archived: false,
       updatedAt: Date.now(),
     });
     setNewCatName("");
     setNewCatColor("");
+    setNewCatFamilyId(null);
   };
 
   const saveCategoryRename = (cat: Category) => {
@@ -498,7 +530,11 @@ export function SettingsView({
       : null;
 
   const newCatDisplayColor = normalizeCategoryColorForTheme(
-    previewColor?.target === "new" ? previewColor.hex : newCatColor || null,
+    newCatFamily
+      ? newCatFamily.color
+      : previewColor?.target === "new"
+        ? previewColor.hex
+        : newCatColor || null,
     resolvedTheme,
   );
   const activeColorRaw = colorPickerState
@@ -991,6 +1027,25 @@ export function SettingsView({
       >
         <h2 className="text-sm font-semibold">Categories</h2>
 
+        <ToggleSwitch
+          checked={data.settings.colorsByFamily}
+          onChange={(next) => {
+            setColorPickerState(null);
+            void onUpdateSettings({ colorsByFamily: next });
+          }}
+          label="Color by Family"
+          description="Similar categories share one color. Each category's own color comes back when this is off."
+        />
+        {families && (
+          <FamiliesSection
+            families={families}
+            categories={data.categories}
+            onUpsert={onUpsertFamily}
+            onDelete={onDeleteFamily}
+            onReset={onResetFamilies}
+          />
+        )}
+
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <button
             type="button"
@@ -1009,23 +1064,33 @@ export function SettingsView({
           >
             <CategoryIcon name={newCatIcon} size={16} color={newCatDisplayColor} />
           </button>
-          <button
-            type="button"
-            data-tooltip="Choose Color"
-            aria-label="Choose Category Color"
-            aria-expanded={colorPickerState?.target === "new"}
-            onClick={(e) => {
-              const btn = e.currentTarget;
-              setIconPickerState(null);
-              setPreviewColor(null);
-              setColorPickerState((prev) =>
-                prev?.target === "new" ? null : { target: "new", anchor: btn },
-              );
-            }}
-            className="kg-focus flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] hover:border-[var(--kg-accent)]"
-          >
-            <ColorSwatchDot color={newCatDisplayColor} size={15} />
-          </button>
+          {families ? (
+            <FamilyButton
+              family={newCatFamily}
+              families={families}
+              onPick={(family) => setNewCatFamilyId(family.id)}
+              ariaLabel="Choose Category Family"
+              className="h-9"
+            />
+          ) : (
+            <button
+              type="button"
+              data-tooltip="Choose Color"
+              aria-label="Choose Category Color"
+              aria-expanded={colorPickerState?.target === "new"}
+              onClick={(e) => {
+                const btn = e.currentTarget;
+                setIconPickerState(null);
+                setPreviewColor(null);
+                setColorPickerState((prev) =>
+                  prev?.target === "new" ? null : { target: "new", anchor: btn },
+                );
+              }}
+              className="kg-focus flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--kg-border)] bg-[var(--kg-control)] hover:border-[var(--kg-accent)]"
+            >
+              <ColorSwatchDot color={newCatDisplayColor} size={15} />
+            </button>
+          )}
           <input
             type="text"
             value={newCatName}
@@ -1071,6 +1136,10 @@ export function SettingsView({
                   <SortableCategoryRow
                     key={cat.id}
                     cat={cat}
+                    families={families}
+                    onPickFamily={(target, family) =>
+                      void onUpsertCategory({ ...target, familyId: family.id })
+                    }
                     displayColor={displayColor}
                     isEditing={editingCatId === cat.id}
                     editDraft={editingCatDraft}

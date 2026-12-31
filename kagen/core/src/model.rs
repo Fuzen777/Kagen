@@ -1,9 +1,10 @@
+use crate::families::default_families;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Raise this with every change to what is stored: an app with a lower number then refuses the budget instead of saving
 /// it without what it doesn't know. `storage` converts older budgets.
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -52,6 +53,7 @@ pub enum TombstoneEntity {
     Template,
     Period,
     SavingsAdjustment,
+    Family,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -120,6 +122,13 @@ pub struct Settings {
     pub number_format: NumberFormat,
     #[serde(default)]
     pub default_savings_direction: SavingsDirection,
+    /// Whether categories take their family's color. Their own is kept either way.
+    #[serde(default = "default_true")]
+    pub colors_by_family: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for Settings {
@@ -134,6 +143,7 @@ impl Default for Settings {
             currency_format: CurrencyFormat::default(),
             number_format: NumberFormat::default(),
             default_savings_direction: SavingsDirection::default(),
+            colors_by_family: true,
         }
     }
 }
@@ -317,8 +327,21 @@ pub struct Category {
     pub icon: String,
     #[serde(default)]
     pub color: Option<String>,
+    /// Absent until a family is picked: the icon's default one counts then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family_id: Option<String>,
     pub sort_order: u32,
     pub archived: bool,
+    pub updated_at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryFamily {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+    pub sort_order: u32,
     pub updated_at: u64,
 }
 
@@ -419,6 +442,8 @@ pub struct KagenData {
     pub period_overrides: Vec<PeriodOverride>,
     #[serde(default)]
     pub categories: Vec<Category>,
+    #[serde(default = "seed_families")]
+    pub families: Vec<CategoryFamily>,
     #[serde(default)]
     pub templates: Vec<Template>,
     #[serde(default)]
@@ -429,6 +454,10 @@ pub struct KagenData {
     pub ui_state: UiState,
     #[serde(default)]
     pub ui_state_timestamps: BTreeMap<String, u64>,
+}
+
+fn seed_families() -> Vec<CategoryFamily> {
+    default_families(0)
 }
 
 fn default_schema_version() -> u32 {
@@ -451,6 +480,7 @@ impl KagenData {
             entries: Vec::new(),
             period_overrides: Vec::new(),
             categories: default_categories(0),
+            families: default_families(0),
             templates: Vec::new(),
             savings_adjustments: Vec::new(),
             tombstones: Vec::new(),
@@ -479,24 +509,6 @@ pub fn default_category_color(id: &str) -> Option<&'static str> {
     }
 }
 
-/// Resolves a category's effective hex color:
-/// - `Some("")` means the user explicitly cleared color (monochrome `None`).
-/// - `Some("#rrggbb")` uses the custom color.
-/// - `None` (legacy JSON) falls back to the built-in seed default for that ID.
-pub fn resolve_category_color(cat: &Category) -> Option<String> {
-    match cat.color.as_deref() {
-        Some(raw) => {
-            let trimmed = raw.trim();
-            if trimmed.is_empty() {
-                None
-            } else {
-                Some(trimmed.to_string())
-            }
-        }
-        None => default_category_color(&cat.id).map(str::to_string),
-    }
-}
-
 pub fn default_categories(updated_at: u64) -> Vec<Category> {
     let seed: &[(&str, &str, &str)] = &[
         ("income", "Income", "wallet"),
@@ -520,6 +532,7 @@ pub fn default_categories(updated_at: u64) -> Vec<Category> {
             name: (*name).to_string(),
             icon: (*icon).to_string(),
             color: default_category_color(id).map(str::to_string),
+            family_id: None,
             sort_order: i as u32,
             archived: false,
             updated_at,
@@ -545,6 +558,7 @@ pub fn ensure_savings_category(data: &mut KagenData, updated_at: u64) {
         name: "Savings".to_string(),
         icon: "piggy-bank".to_string(),
         color: default_category_color("savings").map(str::to_string),
+        family_id: None,
         sort_order: next_sort,
         archived: false,
         updated_at,

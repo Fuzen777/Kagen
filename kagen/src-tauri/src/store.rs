@@ -1,13 +1,17 @@
 use crate::budget_file::{BUDGET_FILE, OLD_BUDGET_FILE, find_budget, read_budget};
 use kagen_core::date::LocalDate;
+use kagen_core::families::{
+    delete_family as core_delete_family, reset_families as core_reset_families,
+    upsert_family as core_upsert_family,
+};
 use kagen_core::merge::{
     build_import_data, build_reset_data, max_data_timestamp, merge_data, next_timestamp,
     record_tombstone,
 };
 use kagen_core::model::{
-    CancelReminder, Category, CurrencyFormat, Entry, EntrySchedule, KagenData, NumberFormat,
-    SavingsAdjustment, SavingsDirection, Template, TombstoneEntity, normalize_cancel_reminder,
-    normalize_optional_text,
+    CancelReminder, Category, CategoryFamily, CurrencyFormat, Entry, EntrySchedule, KagenData,
+    NumberFormat, SavingsAdjustment, SavingsDirection, Template, TombstoneEntity,
+    normalize_cancel_reminder, normalize_optional_text,
 };
 use kagen_core::periods::{
     EntryPatch, NudgePeriodMode, OverridePatch, StartDayScope, clear_entry_override,
@@ -231,6 +235,7 @@ pub struct SettingsPatch {
     pub currency_format: Option<CurrencyFormat>,
     pub number_format: Option<NumberFormat>,
     pub default_savings_direction: Option<SavingsDirection>,
+    pub colors_by_family: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -918,6 +923,44 @@ pub fn delete_category(
 }
 
 #[tauri::command]
+pub fn upsert_family(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    mut family: CategoryFamily,
+) -> Result<KagenData, String> {
+    if family.id.trim().is_empty() {
+        family.id = Uuid::new_v4().to_string();
+    }
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        core_upsert_family(data, family, ts)?;
+        Ok((true, ()))
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn delete_family(
+    app: AppHandle,
+    store: State<'_, StoreState>,
+    family_id: String,
+) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        core_delete_family(data, &family_id, ts)?;
+        Ok((true, ()))
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn reset_families(app: AppHandle, store: State<'_, StoreState>) -> Result<KagenData, String> {
+    let (data, _, ()) = store.mutate_local(&app, |data, ts| {
+        core_reset_families(data, ts);
+        Ok((true, ()))
+    })?;
+    Ok(data)
+}
+
+#[tauri::command]
 pub fn upsert_template(
     app: AppHandle,
     store: State<'_, StoreState>,
@@ -1010,6 +1053,11 @@ pub fn save_settings_patch(
             data.settings.default_savings_direction = direction;
             data.settings_timestamps
                 .insert("defaultSavingsDirection".into(), ts);
+            dirty = true;
+        }
+        if let Some(colors_by_family) = patch.colors_by_family {
+            data.settings.colors_by_family = colors_by_family;
+            data.settings_timestamps.insert("colorsByFamily".into(), ts);
             dirty = true;
         }
         Ok((dirty, ()))

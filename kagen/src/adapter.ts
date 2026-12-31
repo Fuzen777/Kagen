@@ -6,6 +6,7 @@ import type {
   AndroidUpdateCheckResult,
   CancelReminder,
   Category,
+  CategoryFamily,
   DashboardPayload,
   DataLocationInfo,
   EntriesHistoryView,
@@ -227,6 +228,18 @@ export const kagenAdapter = {
 
   deleteCategory(categoryId: string): Promise<KagenData> {
     return invoke<KagenData>("delete_category", { categoryId });
+  },
+
+  upsertFamily(family: CategoryFamily): Promise<KagenData> {
+    return invoke<KagenData>("upsert_family", { family });
+  },
+
+  deleteFamily(familyId: string): Promise<KagenData> {
+    return invoke<KagenData>("delete_family", { familyId });
+  },
+
+  resetFamilies(): Promise<KagenData> {
+    return invoke<KagenData>("reset_families");
   },
 
   upsertTemplate(template: Template): Promise<KagenData> {

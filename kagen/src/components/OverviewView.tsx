@@ -27,7 +27,6 @@ import {
 import { formatReminderCountdown } from "../reminderHelpers.ts";
 import {
   CategoryIcon,
-  normalizeCategoryColorForTheme,
   resolveCategoryColor,
 } from "../icons.tsx";
 import { buildEntryContextMenu, type EntryContextMenuHandlers } from "../entryContextMenu.tsx";
@@ -675,7 +674,7 @@ export function OverviewView({
           ) : (
             <div className="space-y-3">
               {summary.categories.map((cat) => {
-                const barColor = normalizeCategoryColorForTheme(cat.color);
+                const barColor = resolveCategoryColor(catMap[cat.categoryId]);
                 const barWidth = Math.max(4, Math.round((cat.amountMinor / maxCat) * 100));
                 const delta = cat.deltaPct;
                 const deltaLabel =

@@ -87,6 +87,7 @@ export interface Settings {
   currencyFormat?: CurrencyFormat;
   numberFormat?: NumberFormat;
   defaultSavingsDirection?: SavingsDirection;
+  colorsByFamily: boolean;
 }
 
 export interface PeriodRecord {
@@ -184,8 +185,18 @@ export interface Category {
   name: string;
   icon: string;
   color?: string | null;
+  /** Absent until a family is picked: the icon's default one counts then. */
+  familyId?: string | null;
   sortOrder: number;
   archived: boolean;
+  updatedAt: number;
+}
+
+export interface CategoryFamily {
+  id: string;
+  name: string;
+  color: string;
+  sortOrder: number;
   updatedAt: number;
 }
 
@@ -232,6 +243,7 @@ export interface KagenData {
   entries: Entry[];
   periodOverrides: PeriodOverride[];
   categories: Category[];
+  families: CategoryFamily[];
   templates: Template[];
   savingsAdjustments: SavingsAdjustment[];
   tombstones: Tombstone[];
@@ -277,7 +289,6 @@ export interface CategoryBreakdownItem {
   categoryId: string;
   name: string;
   icon: string;
-  color: string | null;
   amountMinor: number;
   sharePct: number;
   deltaPct: number | null;
@@ -472,6 +483,7 @@ export interface SettingsPatch {
   currencyFormat?: CurrencyFormat;
   numberFormat?: NumberFormat;
   defaultSavingsDirection?: SavingsDirection;
+  colorsByFamily?: boolean;
 }
 
 export interface UiStatePatch {

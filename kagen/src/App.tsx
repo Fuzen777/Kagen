@@ -37,7 +37,8 @@ import { appIdentity } from "./identity.ts";
 import { describeSignInFailure } from "./oauthCallbacks.ts";
 import { deriveDriveSyncState, describeDriveSyncState } from "./syncState.ts";
 import { fmtMoney, setActiveMoneyFormat, todayIso } from "./format.ts";
-import { setActiveCategoryTheme } from "./icons.tsx";
+import { setActiveCategoryTheme, setFamilyColorSource } from "./icons.tsx";
+import { countInFamily, familyOf } from "./families.ts";
 import { computeInclusiveDaysLeft } from "./periodHelpers.ts";
 import {
   applyTheme,
@@ -283,6 +284,8 @@ function KagenAppInner() {
     currency: data?.settings.currency ?? "EUR",
   });
   setActiveCategoryTheme(resolvedTheme);
+  const families = data?.settings.colorsByFamily ? data.families : null;
+  setFamilyColorSource(families && ((category) => familyOf(category, families)?.color ?? null));
 
   useEffect(() => {
     saveThemePreference(themePref);
@@ -2091,6 +2094,25 @@ function KagenAppInner() {
         onUpsertCategory={async (cat: Category) => {
           const next = await kagenAdapter.upsertCategory(cat);
           await commitData(next);
+        }}
+        onUpsertFamily={async (family) => {
+          await commitData(await kagenAdapter.upsertFamily(family));
+        }}
+        onDeleteFamily={async (family) => {
+          const moved = countInFamily(family.id, data.categories, data.families);
+          await commitData(await kagenAdapter.deleteFamily(family.id));
+          notify({
+            tone: "info",
+            title: `${family.name} Deleted`,
+            message:
+              moved > 0
+                ? `Moved ${moved} ${moved === 1 ? "category" : "categories"} to Unsorted.`
+                : undefined,
+            opens: { kind: "settings", section: "sec-set-categories" },
+          });
+        }}
+        onResetFamilies={async () => {
+          await commitData(await kagenAdapter.resetFamilies());
         }}
         onReorderCategories={async (ids) => {
           const next = await kagenAdapter.reorderCategories(ids);
