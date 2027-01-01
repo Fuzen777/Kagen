@@ -3,7 +3,7 @@
 use crate::date::LocalDate;
 use crate::merge::record_tombstone;
 use crate::model::{Entry, EntrySchedule, KagenData, TombstoneEntity};
-use crate::payments::{PaymentBook, due_date_in, payments_through};
+use crate::payments::{PaymentBook, check_payment, payments_through};
 use crate::periods::{next_series_version, period_for_date};
 use crate::projections::{OccurrenceView, resolve_period_occurrences};
 use serde::{Deserialize, Serialize};
@@ -93,13 +93,13 @@ fn ending_with(entry: &Entry, last: LocalDate) -> Result<LastPayment, String> {
 pub fn stop_options(
     data: &KagenData,
     entry_id: &str,
-    period_id: &str,
+    due_date: &str,
     today_str: &str,
 ) -> Result<StopOptions, String> {
     let entry = running_rule(data, entry_id)?;
-    let picked = due_date_in(data, &entry.id, period_id)
+    let picked = LocalDate::parse(due_date)
         .ok()
-        .and_then(|due| LocalDate::parse(&due).ok());
+        .filter(|_| check_payment(data, &entry.id, due_date).is_ok());
     let this = picked
         .max(last_made(data, entry, today_str))
         .or_else(|| LocalDate::parse(&entry.date).ok())
@@ -287,7 +287,7 @@ pub(crate) fn is_last_due(entry: &Entry, due: &str) -> bool {
 mod tests {
     use super::*;
     use crate::model::{CancelReminder, EntryKind};
-    use crate::payments::pay_early;
+    use crate::payments::by_period::{pay_early, stop_options};
     use crate::periods::{EntryPatch, edit_entry_forward};
     use crate::projections::{compute_period_summary, compute_recurring_rules};
 

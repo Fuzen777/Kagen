@@ -4,7 +4,7 @@ import { Dialog } from "./Dialog.tsx";
 import { kagenAdapter } from "../adapter.ts";
 import { todayIso } from "../format.ts";
 import { entryLabel } from "../notificationTargets.ts";
-import { earlyLabel } from "../paymentHelpers.ts";
+import { dueDateOf, earlyLabel } from "../paymentHelpers.ts";
 import { shortDate } from "../periodHelpers.ts";
 import type { EarlyPayment, KagenData, OccurrenceView } from "../types.ts";
 import { RadioCard } from "./RadioCard.tsx";
@@ -30,7 +30,7 @@ export function PayEarlyDialog({ open = true, data, occ, onPay, onClose }: Props
   useEffect(() => {
     if (isTooLate) return;
     let isCurrent = true;
-    kagenAdapter.previewEarlyPayment(data, occ.entryId, occ.periodId, payDate).then(
+    kagenAdapter.previewEarlyPayment(data, occ.entryId, dueDateOf(occ), payDate).then(
       (next) => {
         if (!isCurrent) return;
         setPreview(next);

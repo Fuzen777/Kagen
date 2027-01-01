@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 /// Raise this with every change to what is stored: an app with a lower number then refuses the budget instead of saving
 /// it without what it doesn't know. `storage` converts older budgets.
-pub const SCHEMA_VERSION: u32 = 7;
+pub const SCHEMA_VERSION: u32 = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -394,7 +394,12 @@ fn default_series_version() -> u32 {
 pub struct PeriodOverride {
     pub id: String,
     pub entry_id: String,
-    pub period_id: String,
+    /// The day its payment is due on by the rule, wherever periods start. Only missing together with `period_id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_date: Option<String>,
+    /// The period it was saved under until version 8. Only left on one that matches no payment, which changes nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub period_id: Option<String>,
     pub skipped: bool,
     pub name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -434,7 +439,12 @@ impl PeriodOverride {
         self.updated_at = ts;
     }
 
-    pub fn make_id(entry_id: &str, period_id: &str) -> String {
+    pub fn make_id(entry_id: &str, due_date: &str) -> String {
+        format!("{entry_id}@{due_date}")
+    }
+
+    /// The ID it had until version 8.
+    pub fn period_based_id(entry_id: &str, period_id: &str) -> String {
         format!("{entry_id}::{period_id}")
     }
 }

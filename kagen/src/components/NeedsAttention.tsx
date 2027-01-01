@@ -3,7 +3,7 @@ import { AlertTriangle } from "lucide-react";
 import { flowSign } from "../accounts.ts";
 import { exactMoneyTooltip, fmtMoney } from "../format.ts";
 import { CategoryIcon, resolveCategoryColor } from "../icons.tsx";
-import { confirmLabel } from "../paymentHelpers.ts";
+import { confirmLabel, dueDateOf } from "../paymentHelpers.ts";
 import type { Category, OccurrenceView } from "../types.ts";
 import { ConfirmationBadge } from "./ConfirmationBadge.tsx";
 import { PausedBadge } from "./PausedBadge.tsx";
@@ -67,7 +67,7 @@ export function NeedsAttention(props: Props) {
     const cat = catMap[occ.categoryId];
     return (
       <div
-        key={`${occ.entryId}-${occ.periodId}`}
+        key={`${occ.entryId}-${dueDateOf(occ)}`}
         className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[var(--kg-border)] bg-[var(--kg-page)] px-3 py-2"
       >
         <div className="flex min-w-0 items-center gap-2.5">

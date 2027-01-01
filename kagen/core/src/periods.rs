@@ -5,7 +5,9 @@ use crate::model::{
     CancelReminder, Entry, EntrySchedule, KagenData, PauseRange, PeriodOverride, PeriodRecord,
     TombstoneEntity, default_categories, normalize_cancel_reminder, normalize_optional_text,
 };
-use crate::payments::{due_date_in, hand_over_changes, is_paid_before, keep_only_changes};
+use crate::payments::{
+    due_date_in, hand_over_changes, is_paid_before, is_rule_date, keep_only_changes,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -240,10 +242,10 @@ fn rename_period(data: &mut KagenData, id: &str, is_old: impl Fn(&str) -> bool) 
     let taken: HashSet<String> = data.period_overrides.iter().map(|o| o.id.clone()).collect();
     let mut renamed = Vec::new();
     for ov in &mut data.period_overrides {
-        let new_id = PeriodOverride::make_id(&ov.entry_id, id);
-        if is_old(&ov.period_id) && !taken.contains(&new_id) {
+        let new_id = PeriodOverride::period_based_id(&ov.entry_id, id);
+        if ov.period_id.as_deref().is_some_and(&is_old) && !taken.contains(&new_id) {
             renamed.push((std::mem::replace(&mut ov.id, new_id), ov.updated_at));
-            ov.period_id = id.to_string();
+            ov.period_id = Some(id.to_string());
         }
     }
     for (old_id, updated_at) in renamed {
@@ -566,19 +568,23 @@ pub fn update_default_start_day(
     )
 }
 
-/// Applies a per-period override or skip without touching past or future periods.
+/// Skips or changes the payment due on this day, without touching the ones before or after it.
 pub fn set_entry_override(
     data: &mut KagenData,
     entry_id: &str,
-    period_id: &str,
+    due_date: &str,
     patch: OverridePatch,
     now_ms: u64,
 ) -> Result<PeriodOverride, String> {
-    let base_has_subtitle = data
+    let rule = data
         .entries
         .iter()
         .find(|e| e.id == entry_id)
-        .ok_or_else(|| format!("Entry '{entry_id}' not found"))?
+        .ok_or_else(|| format!("Entry '{entry_id}' not found"))?;
+    if !is_rule_date(rule, due_date) {
+        return Err("This payment no longer exists.".to_string());
+    }
+    let base_has_subtitle = rule
         .subtitle
         .as_deref()
         .is_some_and(|s| !s.trim().is_empty());
@@ -589,14 +595,15 @@ pub fn set_entry_override(
             None => None,
         }
     };
-    let id = PeriodOverride::make_id(entry_id, period_id);
+    let id = PeriodOverride::make_id(entry_id, due_date);
     let stored = data.period_overrides.iter().position(|o| o.id == id);
     let mut changed = match stored {
         Some(index) => data.period_overrides[index].clone(),
         None => PeriodOverride {
             id: id.clone(),
             entry_id: entry_id.to_string(),
-            period_id: period_id.to_string(),
+            due_date: Some(due_date.to_string()),
+            period_id: None,
             skipped: false,
             name: None,
             subtitle: None,
@@ -631,12 +638,10 @@ pub fn set_entry_override(
     }
     changed.updated_at = now_ms;
     // The window sends every field, changed or not.
-    if let Some(rule) = data.entries.iter().find(|e| e.id == entry_id) {
-        keep_only_changes(&mut changed, rule, data);
-    }
+    keep_only_changes(&mut changed, rule);
 
     match (stored, changed.is_empty()) {
-        (Some(_), true) => clear_entry_override(data, entry_id, period_id, now_ms),
+        (Some(_), true) => clear_entry_override(data, entry_id, due_date, now_ms),
         (Some(index), false) => data.period_overrides[index] = changed.clone(),
         (None, true) => {}
         (None, false) => data.period_overrides.push(changed.clone()),
@@ -644,9 +649,9 @@ pub fn set_entry_override(
     Ok(changed)
 }
 
-/// Removes a per-period override (recording a tombstone so sync deletes it remotely too).
-pub fn clear_entry_override(data: &mut KagenData, entry_id: &str, period_id: &str, now_ms: u64) {
-    let id = PeriodOverride::make_id(entry_id, period_id);
+/// Takes back what was changed for the payment due on this day (recording a tombstone so sync removes it elsewhere too).
+pub fn clear_entry_override(data: &mut KagenData, entry_id: &str, due_date: &str, now_ms: u64) {
+    let id = PeriodOverride::make_id(entry_id, due_date);
     if let Some(pos) = data.period_overrides.iter().position(|o| o.id == id) {
         data.period_overrides.remove(pos);
         record_tombstone(data, TombstoneEntity::PeriodOverride, id, now_ms);
@@ -794,7 +799,7 @@ pub fn edit_entry_forward(
             &old_snapshot,
             &changed.id,
             &bounds.start,
-            Some(&bounds.id),
+            Some(&bounds),
             now_ms,
         );
         return Ok(changed);
@@ -807,7 +812,7 @@ pub fn edit_entry_forward(
         next_start_date,
         patch,
         new_entry_id,
-        Some(&bounds.id),
+        Some(&bounds),
         now_ms,
     )
 }
@@ -865,7 +870,7 @@ pub(crate) fn split_rule(
     first_date: LocalDate,
     patch: EntryPatch,
     new_entry_id: String,
-    edited_in: Option<&str>,
+    edited_in: Option<&PeriodBounds>,
     now_ms: u64,
 ) -> Result<Entry, String> {
     let old = data.entries[old_idx].clone();
@@ -1295,10 +1300,10 @@ pub fn expand_entry_occurrences<'a>(
     };
 
     // A payment made before the pause started stays made.
-    let pause_for = |date: &str, period_id: &str| {
+    let pause_for = |date: &str| {
         entry
             .matching_pause_range(date)
-            .filter(|range| !is_paid_before(data, &entry.id, period_id, &range.from))
+            .filter(|range| !is_paid_before(data, &entry.id, date, &range.from))
     };
 
     let mut out = Vec::new();
@@ -1329,7 +1334,7 @@ pub fn expand_entry_occurrences<'a>(
                 }
                 let ds = d.format_iso();
                 if let Ok(p) = period_for_date(&ds, data) {
-                    if let Some(range) = pause_for(&ds, &p.id) {
+                    if let Some(range) = pause_for(&ds) {
                         if range.to.is_some() {
                             out.push(RawOccurrence {
                                 entry,
@@ -1389,7 +1394,7 @@ pub fn expand_entry_occurrences<'a>(
                 }
                 let ds = d.format_iso();
                 if let Ok(p) = period_for_date(&ds, data) {
-                    if let Some(range) = pause_for(&ds, &p.id) {
+                    if let Some(range) = pause_for(&ds) {
                         // With no end, it would fill every period to come, so only the first one shows it.
                         if range.to.is_some()
                             || period_for_date(&range.from, data)
@@ -1609,6 +1614,7 @@ mod moved_period_tests {
     use super::*;
     use crate::merge::merge_data;
     use crate::model::EntryKind;
+    use crate::payments::by_period::set_entry_override;
     use crate::projections::{compute_period_summary, resolve_period_occurrences};
     use crate::storage::{parse_budget, serialize_budget};
 
@@ -1867,7 +1873,10 @@ mod forward_edit_tests {
     use super::moved_period_tests::{budget, skip};
     use super::*;
     use crate::merge::merge_data;
-    use crate::payments::{compute_overdue, confirm_payment, expect_payment_late, pay_early};
+    use crate::payments::by_period::{
+        confirm_payment, expect_payment_late, pay_early, set_entry_override,
+    };
+    use crate::payments::compute_overdue;
     use crate::projections::resolve_period_occurrences;
 
     const TODAY: &str = "2027-02-10";
@@ -1940,7 +1949,7 @@ mod forward_edit_tests {
             .iter()
             .map(|o| o.id.as_str())
             .collect();
-        assert_eq!(ids, ["gym-1::2027-01-01", "gym-2::2027-04-01"]);
+        assert_eq!(ids, ["gym-1@2027-01-20", "gym-2@2027-04-20"]);
 
         // A second edit, and a device that hasn't seen the first one, keep it too.
         for merged in [

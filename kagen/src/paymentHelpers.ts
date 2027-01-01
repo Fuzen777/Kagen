@@ -63,6 +63,11 @@ export function confirmFrom(
   return previous ?? todayIso;
 }
 
+/** The day a payment is due on by its rule, which is what it is known by. */
+export function dueDateOf(occ: Pick<OccurrenceView, "date" | "dueDate">): string {
+  return occ.dueDate ?? occ.date;
+}
+
 /** What an edited payment's badge says. */
 export function editedLabel(
   occ: Pick<OccurrenceView, "kind" | "date" | "dueDate" | "confirmed">,

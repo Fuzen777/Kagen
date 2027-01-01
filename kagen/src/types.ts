@@ -210,7 +210,8 @@ export interface Entry {
 export interface PeriodOverride {
   id: string;
   entryId: string;
-  periodId: string;
+  /** The day its payment is due on by the rule. Missing on an old one that matches no payment. */
+  dueDate?: string;
   skipped: boolean;
   name: string | null;
   subtitle?: string | null;

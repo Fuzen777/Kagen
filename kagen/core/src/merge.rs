@@ -3,6 +3,7 @@ use crate::families::{default_families, sort_families};
 use crate::model::{
     KagenData, Tombstone, TombstoneEntity, default_categories, ensure_savings_category,
 };
+use crate::payments::tie_changes_to_payments;
 use crate::periods::end_before_the_next;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -552,5 +553,9 @@ pub fn merge_data(local: &KagenData, remote: &KagenData, now_ms: u64) -> KagenDa
     };
     ensure_savings_category(&mut merged, 0);
     repair_accounts(&mut merged);
+    // A rule changed on one device may have another day than the one a change was made for on the other.
+    tie_changes_to_payments(&mut merged);
+    merged.period_overrides.sort_by(|a, b| a.id.cmp(&b.id));
+    merged.tombstones.sort_by(|a, b| a.id.cmp(&b.id));
     merged
 }

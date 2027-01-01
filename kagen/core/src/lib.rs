@@ -44,11 +44,12 @@ mod integration_tests {
     use crate::model::{
         Entry, EntryKind, EntrySchedule, KagenData, Template, Tombstone, TombstoneEntity,
     };
+    use crate::payments::by_period::set_entry_override;
     use crate::periods::{
         EntryPatch, NudgePeriodMode, OverridePatch, StartDayScope, edit_entry_forward,
         expand_entry_occurrences, next_series_version, nudge_period_start_with_mode,
-        period_for_date, set_entry_override, shift_period, short_series_id,
-        update_default_start_day, update_default_start_day_with_scope,
+        period_for_date, shift_period, short_series_id, update_default_start_day,
+        update_default_start_day_with_scope,
     };
     use crate::projections::{compute_insights, compute_period_summary, compute_radar};
 

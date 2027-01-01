@@ -2,7 +2,7 @@
 //! again: those versions can't read newer budgets, and what is left there is the copy from before the change.
 
 use kagen_core::model::KagenData;
-use kagen_core::storage::parse_budget;
+use kagen_core::storage::{older_version, parse_budget};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -15,6 +15,25 @@ pub fn find_budget(dir: &Path) -> Option<PathBuf> {
         .iter()
         .map(|name| dir.join(name))
         .find(|path| path.is_file())
+}
+
+/// Keeps the budget as it was before the first save in a newer format, as `kagen-budget.v7.json` for one of version 7.
+/// The file of Kagen 0.4 needs no copy, since it is never written again.
+pub fn keep_older_format(dir: &Path) -> Result<(), String> {
+    let path = dir.join(BUDGET_FILE);
+    let Some(version) = fs::read_to_string(&path)
+        .ok()
+        .and_then(|raw| older_version(&raw))
+    else {
+        return Ok(());
+    };
+    let copy = dir.join(format!("kagen-budget.v{version}.json"));
+    if copy.exists() {
+        return Ok(());
+    }
+    fs::copy(&path, &copy)
+        .map(|_| ())
+        .map_err(|err| format!("Couldn't keep a copy of your budget before converting it: {err}"))
 }
 
 /// Reads the budget in `dir`, converted when an older version wrote it. `None` means there is none yet.
@@ -87,5 +106,30 @@ mod tests {
                 .unwrap_err()
                 .starts_with("Couldn't open kagen-budget.json")
         );
+    }
+
+    #[test]
+    fn a_budget_is_copied_once_before_it_is_converted() {
+        let dir = TestDir::new();
+        let copy = dir.0.join("kagen-budget.v7.json");
+        // Nothing to keep yet, and the file of 0.4 is never written again.
+        fs::write(dir.0.join(OLD_BUDGET_FILE), OLD).unwrap();
+        keep_older_format(&dir.0).unwrap();
+        assert!(!copy.exists());
+
+        let older = r#"{ "schemaVersion": "7", "entries": [] }"#;
+        fs::write(dir.0.join(BUDGET_FILE), older).unwrap();
+        keep_older_format(&dir.0).unwrap();
+        assert_eq!(fs::read_to_string(&copy).unwrap(), older);
+
+        // A later one never replaces it, and today's format needs none.
+        fs::write(dir.0.join(BUDGET_FILE), r#"{ "schemaVersion": "7" }"#).unwrap();
+        keep_older_format(&dir.0).unwrap();
+        assert_eq!(fs::read_to_string(&copy).unwrap(), older);
+        let now = serialize_budget(&KagenData::empty(), false).unwrap();
+        fs::write(dir.0.join(BUDGET_FILE), now).unwrap();
+        keep_older_format(&dir.0).unwrap();
+        let copies = fs::read_dir(&dir.0).unwrap().count();
+        assert_eq!(copies, 3);
     }
 }

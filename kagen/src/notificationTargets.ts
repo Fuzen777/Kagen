@@ -12,6 +12,7 @@ export type SettingsSection =
 
 /** Where clicking a message, or its line in the history, leads. */
 export type NotificationRoute =
+  /** `period` is any day in it: the one a payment is due on, for a message about that payment. */
   | { kind: "entry"; entryId: string; period: string }
   | { kind: "adjustment"; adjustmentId: string }
   | { kind: "view"; view: "overview" | "entries" | "accounts" | "templates" }

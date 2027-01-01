@@ -6,8 +6,13 @@
 
 use crate::accounts::repair_accounts;
 use crate::model::{KagenData, SCHEMA_VERSION, ensure_savings_category};
+use crate::payments::{tie_changes_to_payments, tie_resets_to_payments};
 use crate::periods::repair_periods;
 use serde_json::Value;
+
+/// The first version whose one-period changes belong to a payment. Before it, they belonged to a period, and were lost
+/// when that period got another start.
+const TIED_TO_PAYMENTS_SINCE: u32 = 8;
 
 /// The first version that counts thousandths. Before it, every amount was in hundredths.
 const THOUSANDTHS_SINCE: u32 = 2;
@@ -15,22 +20,30 @@ const THOUSANDTHS_SINCE: u32 = 2;
 pub const NEWER_VERSION: &str =
     "This budget was saved by a newer version of Kagen. Update Kagen on this device to use it.";
 
+fn version_of(stored: &Value) -> Result<u32, String> {
+    let number = match stored.get("schemaVersion") {
+        None => Some(1),
+        Some(Value::Number(number)) => number.as_u64().and_then(|n| u32::try_from(n).ok()),
+        Some(Value::String(text)) => text.parse().ok(),
+        Some(_) => None,
+    };
+    number.ok_or_else(|| "Its version is unreadable.".to_owned())
+}
+
+/// The version of a budget that this one would convert, or `None` when it is up to date or can't be read.
+pub fn older_version(raw: &str) -> Option<u32> {
+    let stored: Value = serde_json::from_str(raw).ok()?;
+    version_of(&stored).ok().filter(|v| *v < SCHEMA_VERSION)
+}
+
 /// Reads a budget written by this version or an older one, converting it when needed.
 pub fn parse_budget(raw: &str) -> Result<KagenData, String> {
     let mut stored: Value = serde_json::from_str(raw).map_err(|err| err.to_string())?;
+    let version = version_of(&stored)?;
     let fields = stored
         .as_object_mut()
         .filter(|fields| fields.contains_key("entries"))
         .ok_or("It isn't a Kagen budget.")?;
-    let version = match fields.get("schemaVersion") {
-        None => 1,
-        Some(Value::Number(number)) => number
-            .as_u64()
-            .and_then(|number| u32::try_from(number).ok())
-            .ok_or("Its version is unreadable.")?,
-        Some(Value::String(text)) => text.parse().map_err(|_| "Its version is unreadable.")?,
-        Some(_) => return Err("Its version is unreadable.".to_owned()),
-    };
     if version > SCHEMA_VERSION {
         return Err(NEWER_VERSION.to_owned());
     }
@@ -43,6 +56,10 @@ pub fn parse_budget(raw: &str) -> Result<KagenData, String> {
     ensure_savings_category(&mut data, 0);
     repair_accounts(&mut data);
     repair_periods(&mut data);
+    if version < TIED_TO_PAYMENTS_SINCE {
+        tie_resets_to_payments(&mut data);
+    }
+    tie_changes_to_payments(&mut data);
     Ok(data)
 }
 

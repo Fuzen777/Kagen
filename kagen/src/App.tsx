@@ -40,6 +40,7 @@ import { fmtMoney, setActiveMoneyFormat, todayIso } from "./format.ts";
 import { setActiveCategoryTheme, setFamilyColorSource } from "./icons.tsx";
 import { countInFamily, familyOf } from "./families.ts";
 import { computeInclusiveDaysLeft, shortDate } from "./periodHelpers.ts";
+import { dueDateOf } from "./paymentHelpers.ts";
 import { endingText, latestVersion, planState } from "./planHelpers.ts";
 import {
   applyTheme,
@@ -1179,7 +1180,7 @@ function KagenAppInner() {
 
   const handleToggleSkip = useCallback(
     async (occ: OccurrenceView, skipped: boolean) => {
-      const next = await kagenAdapter.applyEntryOverride(occ.entryId, occ.periodId, {
+      const next = await kagenAdapter.applyEntryOverride(occ.entryId, dueDateOf(occ), {
         skipped,
       });
       await commitData(next);
@@ -1188,7 +1189,7 @@ function KagenAppInner() {
           tone: "info",
           title: `${entryLabel(occ)} ${skipped ? "Skipped" : "Restored"}`,
           message: skipped ? "It doesn't count this period." : "It counts this period again.",
-          opens: { kind: "entry", entryId: occ.entryId, period: occ.periodId },
+          opens: { kind: "entry", entryId: occ.entryId, period: dueDateOf(occ) },
         },
         () => isEntryOnScreen(occ.entryId, { periodId: occ.periodId }),
       );
@@ -1209,7 +1210,7 @@ function KagenAppInner() {
           message: resumeOn
             ? `Payments count again from ${resumeOn}.`
             : "It doesn't count in balances or Insights until you resume it.",
-          opens: { kind: "entry", entryId: occ.entryId, period: occ.periodId },
+          opens: { kind: "entry", entryId: occ.entryId, period: dueDateOf(occ) },
         },
         () => isEntryOnScreen(occ.entryId, "rule"),
       );
@@ -1232,7 +1233,7 @@ function KagenAppInner() {
     payDate: string,
     shiftFollowing: boolean,
   ) => {
-    const next = await kagenAdapter.payEarly(occ.entryId, occ.periodId, payDate, shiftFollowing);
+    const next = await kagenAdapter.payEarly(occ.entryId, dueDateOf(occ), payDate, shiftFollowing);
     await commitData(next);
     await notifyUnlessShown(
       {
@@ -1249,7 +1250,7 @@ function KagenAppInner() {
     async (occ: OccurrenceView, paidOn: string, amountMinor: number | null) => {
       const next = await kagenAdapter.confirmPayment(
         occ.entryId,
-        occ.periodId,
+        dueDateOf(occ),
         paidOn,
         amountMinor,
       );
@@ -1268,7 +1269,7 @@ function KagenAppInner() {
   );
 
   const handlePayLate = async (occ: OccurrenceView, until: string) => {
-    await commitData(await kagenAdapter.expectPaymentLate(occ.entryId, occ.periodId, until));
+    await commitData(await kagenAdapter.expectPaymentLate(occ.entryId, dueDateOf(occ), until));
     await notifyUnlessShown(
       {
         tone: "info",
@@ -1319,7 +1320,7 @@ function KagenAppInner() {
       const options = await kagenAdapter.computeStopOptions(
         data,
         occ.entryId,
-        occ.periodId,
+        dueDateOf(occ),
         todayIso(),
       );
       setStopTarget({ label: entryLabel(plan), options });
@@ -1352,7 +1353,7 @@ function KagenAppInner() {
         {
           tone: "success",
           title: `${entryLabel(occ)} Keeps Renewing`,
-          opens: { kind: "entry", entryId: occ.entryId, period: occ.periodId },
+          opens: { kind: "entry", entryId: occ.entryId, period: dueDateOf(occ) },
         },
         () => isEntryOnScreen(occ.entryId, "rule"),
       );
@@ -1385,7 +1386,7 @@ function KagenAppInner() {
           tone: "success",
           title: `${entryLabel(occ)} Resumed`,
           message: "It counts in balances and Insights again.",
-          opens: { kind: "entry", entryId: occ.entryId, period: occ.periodId },
+          opens: { kind: "entry", entryId: occ.entryId, period: dueDateOf(occ) },
         },
         () => isEntryOnScreen(occ.entryId, "rule"),
       );
@@ -1426,14 +1427,14 @@ function KagenAppInner() {
 
   const handleResetOverride = useCallback(
     async (occ: OccurrenceView) => {
-      const next = await kagenAdapter.removeEntryOverride(occ.entryId, occ.periodId);
+      const next = await kagenAdapter.removeEntryOverride(occ.entryId, dueDateOf(occ));
       await commitData(next);
       await notifyUnlessShown(
         {
           tone: "info",
           title: `${entryLabel(occ)} Reset`,
           message: "This period uses the rule's own details again.",
-          opens: { kind: "entry", entryId: occ.entryId, period: occ.periodId },
+          opens: { kind: "entry", entryId: occ.entryId, period: dueDateOf(occ) },
         },
         () => isEntryOnScreen(occ.entryId, { periodId: occ.periodId }),
       );
@@ -1702,14 +1703,14 @@ function KagenAppInner() {
   ) => {
     if (scope === "this_period") {
       await commitData(
-        await kagenAdapter.applyEntryOverride(occ.entryId, occ.periodId, overridePatch),
+        await kagenAdapter.applyEntryOverride(occ.entryId, dueDateOf(occ), overridePatch),
       );
       await notifyUnlessShown(
         {
           tone: "success",
           title: `${entryLabel(occ)} Updated`,
           message: "This period only.",
-          opens: { kind: "entry", entryId: occ.entryId, period: occ.periodId },
+          opens: { kind: "entry", entryId: occ.entryId, period: dueDateOf(occ) },
         },
         () => isEntryOnScreen(occ.entryId, { periodId: occ.periodId }),
       );
@@ -1734,7 +1735,7 @@ function KagenAppInner() {
           scope === "forward"
             ? "From this period on. Earlier periods keep their amount."
             : "In every period.",
-        opens: { kind: "entry", entryId, period: occ.periodId },
+        opens: { kind: "entry", entryId, period: dueDateOf(occ) },
       },
       () => isEntryOnScreen(entryId, "rule"),
     );
@@ -2685,10 +2686,11 @@ function KagenAppInner() {
       if (!data.entries.some((entry) => entry.id === route.entryId)) return;
       // A payment given another date shows in the period of that date.
       const movedTo = data.periodOverrides.find(
-        (item) => item.entryId === route.entryId && item.periodId === route.period,
+        (item) => item.entryId === route.entryId && item.dueDate === route.period,
       )?.date;
       const dash = await refreshProjections(data, movedTo ?? route.period);
-      const occ = dash?.summary.entries.find((item) => item.entryId === route.entryId);
+      const payments = dash?.summary.entries.filter((item) => item.entryId === route.entryId) ?? [];
+      const occ = payments.find((item) => dueDateOf(item) === route.period) ?? payments[0];
       if (occ) openEdit(occ);
     }
   };

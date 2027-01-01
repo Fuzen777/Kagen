@@ -1,4 +1,6 @@
-use crate::budget_file::{BUDGET_FILE, OLD_BUDGET_FILE, find_budget, read_budget};
+use crate::budget_file::{
+    BUDGET_FILE, OLD_BUDGET_FILE, find_budget, keep_older_format, read_budget,
+};
 use kagen_core::accounts::{
     CHECKING, FIRST_SAVINGS, delete_account, reorder_accounts, savings_id, upsert_account,
 };
@@ -18,7 +20,7 @@ use kagen_core::model::{
 };
 use kagen_core::payments::{
     EarlyPayment, compute_overdue, confirm_payment, expect_payment_late, pay_early,
-    preview_early_payment as core_preview_early_payment,
+    preview_early_payment as core_preview_early_payment, tie_changes_to_payments,
 };
 use kagen_core::periods::{
     EntryPatch, NudgePeriodMode, OverridePatch, StartDayScope, clear_entry_override,
@@ -139,6 +141,8 @@ impl StoreState {
         let ts = next_timestamp(&data, now_ms());
         let (dirty, out) = f(&mut data, ts)?;
         if dirty {
+            // An entry may have another day now, and what was changed for its payments goes along.
+            tie_changes_to_payments(&mut data);
             write_local(app, &data)?;
             let rev = self.local_revision.fetch_add(1, Ordering::SeqCst) + 1;
             Ok((data, rev, out))
@@ -319,7 +323,9 @@ fn read_local(app: &AppHandle) -> Result<KagenData, String> {
 }
 
 fn write_local(app: &AppHandle, data: &KagenData) -> Result<(), String> {
-    atomic_write_json(&data_dir(app)?.join(BUDGET_FILE), data)
+    let dir = data_dir(app)?;
+    keep_older_format(&dir)?;
+    atomic_write_json(&dir.join(BUDGET_FILE), data)
 }
 
 fn snapshot_backup(app: &AppHandle) -> Result<(), String> {
@@ -781,10 +787,10 @@ pub fn list_period_starts(
 pub fn preview_early_payment(
     data: KagenData,
     entry_id: String,
-    period_id: String,
+    due_date: String,
     pay_date: String,
 ) -> Result<EarlyPayment, String> {
-    core_preview_early_payment(&data, &entry_id, &period_id, &pay_date)
+    core_preview_early_payment(&data, &entry_id, &due_date, &pay_date)
 }
 
 #[tauri::command]
@@ -792,12 +798,12 @@ pub fn pay_early_cmd(
     app: AppHandle,
     store: State<'_, StoreState>,
     entry_id: String,
-    period_id: String,
+    due_date: String,
     pay_date: String,
     shift_following: bool,
 ) -> Result<KagenData, String> {
     let (data, _, ()) = store.mutate_local(&app, |data, ts| {
-        pay_early(data, &entry_id, &period_id, &pay_date, shift_following, ts)?;
+        pay_early(data, &entry_id, &due_date, &pay_date, shift_following, ts)?;
         Ok((true, ()))
     })?;
     Ok(data)
@@ -808,12 +814,12 @@ pub fn confirm_payment_cmd(
     app: AppHandle,
     store: State<'_, StoreState>,
     entry_id: String,
-    period_id: String,
+    due_date: String,
     paid_on: String,
     amount_minor: Option<i64>,
 ) -> Result<KagenData, String> {
     let (data, _, ()) = store.mutate_local(&app, |data, ts| {
-        confirm_payment(data, &entry_id, &period_id, &paid_on, amount_minor, ts)?;
+        confirm_payment(data, &entry_id, &due_date, &paid_on, amount_minor, ts)?;
         Ok((true, ()))
     })?;
     Ok(data)
@@ -824,11 +830,11 @@ pub fn expect_payment_late_cmd(
     app: AppHandle,
     store: State<'_, StoreState>,
     entry_id: String,
-    period_id: String,
+    due_date: String,
     until: Option<String>,
 ) -> Result<KagenData, String> {
     let (data, _, ()) = store.mutate_local(&app, |data, ts| {
-        expect_payment_late(data, &entry_id, &period_id, until.as_deref(), ts)?;
+        expect_payment_late(data, &entry_id, &due_date, until.as_deref(), ts)?;
         Ok((true, ()))
     })?;
     Ok(data)
@@ -852,10 +858,10 @@ pub struct ChangedPlan {
 pub fn compute_stop_options(
     data: KagenData,
     entry_id: String,
-    period_id: String,
+    due_date: String,
     today_str: String,
 ) -> Result<StopOptions, String> {
-    stop_options(&data, &entry_id, &period_id, &today_str)
+    stop_options(&data, &entry_id, &due_date, &today_str)
 }
 
 #[tauri::command]
@@ -980,11 +986,11 @@ pub fn apply_entry_override(
     app: AppHandle,
     store: State<'_, StoreState>,
     entry_id: String,
-    period_id: String,
+    due_date: String,
     patch: OverridePatch,
 ) -> Result<KagenData, String> {
     let (data, _, ()) = store.mutate_local(&app, |data, ts| {
-        set_entry_override(data, &entry_id, &period_id, patch, ts)?;
+        set_entry_override(data, &entry_id, &due_date, patch, ts)?;
         Ok((true, ()))
     })?;
     Ok(data)
@@ -995,11 +1001,11 @@ pub fn remove_entry_override(
     app: AppHandle,
     store: State<'_, StoreState>,
     entry_id: String,
-    period_id: String,
+    due_date: String,
 ) -> Result<KagenData, String> {
     let (data, _, ()) = store.mutate_local(&app, |data, ts| {
         let before = data.period_overrides.len();
-        clear_entry_override(data, &entry_id, &period_id, ts);
+        clear_entry_override(data, &entry_id, &due_date, ts);
         Ok((data.period_overrides.len() != before, ()))
     })?;
     Ok(data)

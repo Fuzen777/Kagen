@@ -177,43 +177,43 @@ export const kagenAdapter = {
   previewEarlyPayment(
     data: KagenData,
     entryId: string,
-    periodId: string,
+    dueDate: string,
     payDate: string,
   ): Promise<EarlyPayment> {
-    return invoke<EarlyPayment>("preview_early_payment", { data, entryId, periodId, payDate });
+    return invoke<EarlyPayment>("preview_early_payment", { data, entryId, dueDate, payDate });
   },
 
   /** With `shiftFollowing`, the next payments are due on that day of the month too. */
   payEarly(
     entryId: string,
-    periodId: string,
+    dueDate: string,
     payDate: string,
     shiftFollowing: boolean,
   ): Promise<KagenData> {
-    return invoke<KagenData>("pay_early_cmd", { entryId, periodId, payDate, shiftFollowing });
+    return invoke<KagenData>("pay_early_cmd", { entryId, dueDate, payDate, shiftFollowing });
   },
 
   confirmPayment(
     entryId: string,
-    periodId: string,
+    dueDate: string,
     paidOn: string,
     amountMinor: number | null = null,
   ): Promise<KagenData> {
-    return invoke<KagenData>("confirm_payment_cmd", { entryId, periodId, paidOn, amountMinor });
+    return invoke<KagenData>("confirm_payment_cmd", { entryId, dueDate, paidOn, amountMinor });
   },
 
   /** The payment waits for confirmation, and is expected on `until`. */
-  expectPaymentLate(entryId: string, periodId: string, until: string): Promise<KagenData> {
-    return invoke<KagenData>("expect_payment_late_cmd", { entryId, periodId, until });
+  expectPaymentLate(entryId: string, dueDate: string, until: string): Promise<KagenData> {
+    return invoke<KagenData>("expect_payment_late_cmd", { entryId, dueDate, until });
   },
 
   computeStopOptions(
     data: KagenData,
     entryId: string,
-    periodId: string,
+    dueDate: string,
     todayStr: string,
   ): Promise<StopOptions> {
-    return invoke<StopOptions>("compute_stop_options", { data, entryId, periodId, todayStr });
+    return invoke<StopOptions>("compute_stop_options", { data, entryId, dueDate, todayStr });
   },
 
   /** Stops a rule after its last payment due by `until`. Payments already made always stay. */
@@ -278,14 +278,14 @@ export const kagenAdapter = {
 
   applyEntryOverride(
     entryId: string,
-    periodId: string,
+    dueDate: string,
     patch: OverridePatch,
   ): Promise<KagenData> {
-    return invoke<KagenData>("apply_entry_override", { entryId, periodId, patch });
+    return invoke<KagenData>("apply_entry_override", { entryId, dueDate, patch });
   },
 
-  removeEntryOverride(entryId: string, periodId: string): Promise<KagenData> {
-    return invoke<KagenData>("remove_entry_override", { entryId, periodId });
+  removeEntryOverride(entryId: string, dueDate: string): Promise<KagenData> {
+    return invoke<KagenData>("remove_entry_override", { entryId, dueDate });
   },
 
   applyEditForward(

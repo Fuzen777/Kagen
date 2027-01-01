@@ -2,7 +2,7 @@
 
 use crate::date::LocalDate;
 use crate::model::{Entry, KagenData, PeriodOverride};
-use crate::periods::{expand_entry_occurrences, period_by_id, period_for_date};
+use crate::periods::expand_entry_occurrences;
 use crate::projections::{OccurrenceView, compute_recurring_rules, occurrence_view, override_map};
 use crate::reminders::compute_reminders;
 use serde::{Deserialize, Serialize};
@@ -26,7 +26,11 @@ pub fn compute_recent(data: &KagenData, today_str: &str) -> Result<Vec<RecentCha
     let whole = data.entries.iter().map(|e| (e.last_edit(), e, None));
     let one_period = data.period_overrides.iter().filter_map(|o| {
         let entry = by_id.get(o.entry_id.as_str())?;
-        Some((o.last_edit(), *entry, Some(o.period_id.as_str())))
+        Some((
+            o.last_edit(),
+            *entry,
+            Some(o.due_date.as_deref().unwrap_or_default()),
+        ))
     });
 
     let mut latest: HashMap<&str, (u64, &Entry, Option<&str>)> = HashMap::new();
@@ -57,14 +61,13 @@ pub fn compute_recent(data: &KagenData, today_str: &str) -> Result<Vec<RecentCha
         .collect();
 
     let mut recent = Vec::new();
-    for (changed_at, entry, period_id) in latest {
-        let in_period = |id: &str| {
-            let end = LocalDate::parse(&period_by_id(id, data).ok()?.end).ok()?;
-            let raw = expand_entry_occurrences(entry, data, end)
+    for (changed_at, entry, due_date) in latest {
+        let due_on = |due: &str| {
+            let raw = expand_entry_occurrences(entry, data, LocalDate::parse(due).ok()?)
                 .into_iter()
-                .find(|raw| raw.period_id == id)?;
+                .find(|raw| raw.date == due)?;
             let ov = overrides
-                .get(PeriodOverride::make_id(&entry.id, id).as_str())
+                .get(PeriodOverride::make_id(&entry.id, due).as_str())
                 .copied();
             Some(occurrence_view(
                 &raw,
@@ -73,10 +76,10 @@ pub fn compute_recent(data: &KagenData, today_str: &str) -> Result<Vec<RecentCha
                 today_str,
             ))
         };
-        let occurrence = period_id
-            .and_then(in_period)
+        let occurrence = due_date
+            .and_then(due_on)
             .or_else(|| rules.remove(&entry.id))
-            .or_else(|| in_period(&period_for_date(&entry.date, data).ok()?.id));
+            .or_else(|| due_on(&entry.date));
         if let Some(occurrence) = occurrence {
             recent.push(RecentChange {
                 occurrence,
@@ -92,9 +95,8 @@ mod tests {
     use super::*;
     use crate::merge::build_import_data;
     use crate::model::{EntryKind, EntrySchedule};
-    use crate::periods::{
-        delete_category_and_reassign, edit_entry_forward, pause_entry, set_entry_override,
-    };
+    use crate::payments::by_period::set_entry_override;
+    use crate::periods::{delete_category_and_reassign, edit_entry_forward, pause_entry};
 
     const TODAY: &str = "2027-01-20";
 
