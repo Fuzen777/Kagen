@@ -3,6 +3,7 @@ use crate::families::{default_families, sort_families};
 use crate::model::{
     KagenData, Tombstone, TombstoneEntity, default_categories, ensure_savings_category,
 };
+use crate::periods::end_before_the_next;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// 65 days (~2 periods) before pruning deleted entry/override tombstones.
@@ -425,7 +426,7 @@ pub fn merge_data(local: &KagenData, remote: &KagenData, now_ms: u64) -> KagenDa
         |p| &p.id,
         |p| p.updated_at,
     );
-    periods.sort_by(|a, b| a.start.cmp(&b.start));
+    end_before_the_next(&mut periods);
 
     let mut entries = merge_lww_map(
         &local.entries,

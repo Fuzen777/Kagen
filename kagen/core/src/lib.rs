@@ -1713,10 +1713,13 @@ mod integration_tests {
         let mut entry = make_recurring("sub-1", "Arcade", 999, "2027-01-05", 1);
         entry.category_id = "games".into();
         data.entries.push(entry);
+        // Filed under Games in one period only.
+        data.entries
+            .push(make_recurring("sub-2", "Magazine", 500, "2027-01-05", 1));
 
         set_entry_override(
             &mut data,
-            "sub-1",
+            "sub-2",
             "2027-02-01",
             OverridePatch {
                 skipped: None,

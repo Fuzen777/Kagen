@@ -3,7 +3,9 @@
 
 use crate::date::LocalDate;
 use crate::merge::record_tombstone;
-use crate::model::{Entry, EntrySchedule, KagenData, PeriodOverride, TombstoneEntity};
+use crate::model::{
+    Entry, EntrySchedule, KagenData, PeriodOverride, TombstoneEntity, normalize_optional_text,
+};
 use crate::periods::{
     EntryPatch, OverridePatch, PeriodBounds, RawOccurrence, entry_index, expand_entry_occurrences,
     period_by_id, period_for_date, set_entry_override, split_rule,
@@ -371,6 +373,7 @@ pub fn pay_early(
             first,
             EntryPatch::default(),
             String::new(),
+            None,
             now_ms,
         )?;
         // A reminder set for the next payment follows it to its new day.
@@ -390,41 +393,89 @@ pub fn pay_early(
     Ok(())
 }
 
-/// Hands payments that were given another date, confirmed or put off over to the version of the rule they now belong to.
-/// In the period the new version starts from, their name, category and amount are left out, since those were just edited.
-pub(crate) fn hand_over_payments(
+/// The day the rule itself gives its payment in this period, paused or not.
+fn rule_date_in(rule: &Entry, data: &KagenData, period_id: &str) -> Option<String> {
+    let end = LocalDate::parse(&period_by_id(period_id, data).ok()?.end).ok()?;
+    expand_entry_occurrences(rule, data, end)
+        .into_iter()
+        .find(|raw| raw.period_id == period_id)
+        .map(|raw| raw.date)
+}
+
+/// Forgets what is the same as the rule's own, so a later change of the rule reaches this payment too. A payment that
+/// was made or put off keeps its day.
+pub(crate) fn keep_only_changes(ov: &mut PeriodOverride, rule: &Entry, data: &KagenData) {
+    if ov.name.as_ref() == Some(&rule.name) {
+        ov.name = None;
+    }
+    if ov.subtitle.is_some()
+        && normalize_optional_text(ov.subtitle.clone())
+            == normalize_optional_text(rule.subtitle.clone())
+    {
+        ov.subtitle = None;
+    }
+    if ov.category_id.as_ref() == Some(&rule.category_id) {
+        ov.category_id = None;
+    }
+    if ov.amount_minor == Some(rule.amount_minor) {
+        ov.amount_minor = None;
+    }
+    if ov.confirmed.is_none()
+        && ov.date.is_some()
+        && ov.date == rule_date_in(rule, data, &ov.period_id)
+    {
+        ov.date = None;
+    }
+}
+
+/// Brings what was changed for single payments of `old` over to the rule they now belong to, for the periods starting
+/// on `from` or later. `to` is its new version, or the same rule when it was changed in place. `edited_in` is the period
+/// someone edited the rule from: the edit wins there, and only a payment that was made or put off stays one.
+pub(crate) fn hand_over_changes(
     data: &mut KagenData,
-    from_entry: &str,
-    to_entry: &str,
-    split_on: &str,
+    old: &Entry,
+    to: &str,
+    from: &str,
+    edited_in: Option<&str>,
     now_ms: u64,
 ) {
-    let starts_in = period_for_date(split_on, data).map(|p| p.id).ok();
-    let moved: Vec<PeriodOverride> = data
+    let handed: Vec<(String, PeriodOverride)> = data
         .period_overrides
         .iter()
-        .filter(|ov| ov.entry_id == from_entry)
-        .filter(|ov| {
-            (moved_to(ov).is_some() || ov.confirmed.is_some())
-                && period_by_id(&ov.period_id, data)
-                    .is_ok_and(|due_in| due_in.start.as_str() >= split_on)
+        .filter(|ov| ov.entry_id == old.id)
+        .filter(|ov| period_by_id(&ov.period_id, data).is_ok_and(|p| p.start.as_str() >= from))
+        .map(|ov| {
+            let mut kept = ov.clone();
+            if edited_in == Some(ov.period_id.as_str()) {
+                kept.skipped = false;
+                kept.name = None;
+                kept.subtitle = None;
+                kept.category_id = None;
+                kept.amount_minor = None;
+                kept.date = kept.date.filter(|_| ov.confirmed.is_some());
+            } else {
+                keep_only_changes(&mut kept, old, data);
+            }
+            kept.id = PeriodOverride::make_id(to, &ov.period_id);
+            kept.entry_id = to.to_string();
+            (ov.id.clone(), kept)
         })
-        .cloned()
         .collect();
-    for mut ov in moved {
-        data.period_overrides.retain(|o| o.id != ov.id);
-        record_tombstone(data, TombstoneEntity::PeriodOverride, ov.id, now_ms);
-        if Some(&ov.period_id) == starts_in.as_ref() {
-            ov.skipped = false;
-            ov.name = None;
-            ov.subtitle = None;
-            ov.category_id = None;
-            ov.amount_minor = None;
+    for (id, mut kept) in handed {
+        let Some(index) = data.period_overrides.iter().position(|ov| ov.id == id) else {
+            continue;
+        };
+        if data.period_overrides[index] == kept {
+            continue;
         }
-        ov.id = PeriodOverride::make_id(to_entry, &ov.period_id);
-        ov.entry_id = to_entry.to_string();
-        ov.updated_at = now_ms;
-        data.period_overrides.push(ov);
+        data.period_overrides.remove(index);
+        if kept.id != id || kept.is_empty() {
+            record_tombstone(data, TombstoneEntity::PeriodOverride, id, now_ms);
+        }
+        if !kept.is_empty() {
+            kept.stamp_in_bulk(now_ms);
+            data.period_overrides.push(kept);
+        }
     }
 }
 

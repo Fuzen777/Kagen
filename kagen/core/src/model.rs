@@ -411,6 +411,17 @@ pub struct PeriodOverride {
 }
 
 impl PeriodOverride {
+    /// Whether nothing is left that sets this payment apart from its rule.
+    pub fn is_empty(&self) -> bool {
+        !self.skipped
+            && self.name.is_none()
+            && self.subtitle.is_none()
+            && self.category_id.is_none()
+            && self.amount_minor.is_none()
+            && self.date.is_none()
+            && self.confirmed.is_none()
+    }
+
     pub fn last_edit(&self) -> u64 {
         last_edit(self.updated_at, self.bulk_change)
     }

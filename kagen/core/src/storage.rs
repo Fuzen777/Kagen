@@ -6,6 +6,7 @@
 
 use crate::accounts::repair_accounts;
 use crate::model::{KagenData, SCHEMA_VERSION, ensure_savings_category};
+use crate::periods::repair_periods;
 use serde_json::Value;
 
 /// The first version that counts thousandths. Before it, every amount was in hundredths.
@@ -41,6 +42,7 @@ pub fn parse_budget(raw: &str) -> Result<KagenData, String> {
     }
     ensure_savings_category(&mut data, 0);
     repair_accounts(&mut data);
+    repair_periods(&mut data);
     Ok(data)
 }
 
