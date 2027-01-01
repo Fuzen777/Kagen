@@ -85,3 +85,7 @@ Useful checks inside `kagen/` :
 - `cargo test --workspace` – run `kagen-core` unit tests
 - `npm run check` – run TypeScript, ESLint and Vitest checks
 - `npx tauri android build --apk --debug --target aarch64` – build the Android ARM64 debug APK
+
+## License
+
+Kagen is licensed under [MIT](LICENSE).
