@@ -5,7 +5,7 @@
   "publisher": "Fuzen777",
   "homepage": "https://github.com/Fuzen777/Kagen",
   "mainExe": "Kagen.exe",
-  "signature": { "fill": "#8f6b14", "fillHover": "#a87e18", "text": "#e0bf62" },
+  "signature": { "fill": "#8d6e11", "fillHover": "#a38014", "text": "#e9be50" },
   "dataFolders": ["%APPDATA%\\com.fuzen.kagen", "%LOCALAPPDATA%\\com.fuzen.kagen"],
   "dataDescription": "budget, settings and Google sign-in",
   "hooks": { "preUninstall": [["--before-uninstall"]] },

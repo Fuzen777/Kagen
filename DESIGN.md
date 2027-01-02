@@ -7,7 +7,7 @@
 
 | Declaration | Value |
 | --- | --- |
-| Signature color | Gold — Fill `#8f6b14`, Text `#e0bf62` |
+| Signature color | Gold — Fill `#8d6e11` (`#886a07` in light), Text `#e9be50` |
 | Density | Comfortable (`14 px` body, `32 px` desktop controls, `>= 36 px` touch targets on mobile) |
 | Icon set | Lucide (`lucide-react`), monochrome |
 | Touch support | Yes (Android via Tauri 2) |
@@ -38,7 +38,7 @@
 All UI components consume CSS custom properties from `kagen/src/index.css` — never raw hex values.
 
 - Neutrals: Page `#111111`, Surface `#171717`, Control `#262626`, Active/Border `#404040`, Accent `#a1a1a1`, Text Primary `#f5f5f5`, Text Secondary `#a1a1a1`, Text Muted `#737373`.
-- Signature: Fill `#8f6b14`, Text `#e0bf62` (primary buttons, focus rings, hero action, brand glyph).
+- Signature: Fill `#8d6e11`, Text `#e9be50` (primary buttons, focus rings, hero action, brand glyph).
 - Status: Success `#05df72` (income, healthy balance), Warning `#ffb900` (allowed overdraft, edited-this-period badge), Error `#ff6467` (over overdraft limit, destructive actions).
 
 ### Category Colors
@@ -51,7 +51,7 @@ All UI components consume CSS custom properties from `kagen/src/index.css` — n
 Matches `@fuzen/ui`'s zero-chroma light neutral ladder via CSS `light-dark(...)`:
 
 - Neutrals: Page `#f3f3f3`, Surface `#ffffff`, Control `#ebebeb`, Control Hover `#e0e0e0`, Active/Border `#d4d4d4`, Soft Border `#e5e5e5`, Accent `#575757`, Text Primary `#1b1b1b`, Text Secondary `#525252`, Text Muted `#737373`.
-- Signature: Fill `#8f6b14`, Fill Hover `#7a5b10`, Text `#8f6b14`.
+- Signature: Fill `#886a07`, Fill Hover `#745a05`, Text `#886a07`. Slightly darker than in dark, so it stays readable as text on the light gray page.
 - Status: Success `#0f7b0f`, Warning `#9a5b00`, Error `#b3261e`.
 - Windows title bar caption border syncs dynamically with the resolved theme via `@fuzen/ui/tauri/react`.
 
@@ -78,4 +78,4 @@ Follows the workspace's shared [Motion](../../DESIGN.md#motion) rules and tokens
 
 ## App Icon
 
-- **Balance Beam (`加減`)**: Monochrome Gold (`#e0bf62`) equilibrium beam on a central fulcrum with `+` and `−` marks on the shared `1024 × 1024` tile (`rx = 200`, `#111111` fill, `#404040` border).
+- **Balance Beam (`加減`)**: Monochrome gold (`#e0bf62`, the gold from before the signature was brightened) equilibrium beam on a central fulcrum with `+` and `−` marks on the shared `1024 × 1024` tile (`rx = 200`, `#111111` fill, `#404040` border).

@@ -87,7 +87,7 @@ export function AndroidUpdateSheet({
             <div
               className="rounded-lg border px-3 py-2"
               style={{
-                borderColor: "rgb(143 107 20 / 0.45)",
+                borderColor: "color-mix(in srgb, var(--kg-sig-fill) 45%, transparent)",
                 backgroundColor: "var(--kg-sig-soft)",
               }}
             >

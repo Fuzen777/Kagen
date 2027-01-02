@@ -1457,7 +1457,7 @@ export function SettingsView({
                   role="status"
                   className="mt-3 space-y-2.5 rounded-lg border p-3"
                   style={{
-                    borderColor: "rgb(143 107 20 / 0.45)",
+                    borderColor: "color-mix(in srgb, var(--kg-sig-fill) 45%, transparent)",
                     backgroundColor: "var(--kg-sig-soft)",
                   }}
                 >

@@ -23,10 +23,10 @@
   --kg-text-2: light-dark(#525252, #a1a1a1);
   --kg-text-3: light-dark(#737373, #737373);
 
-  --kg-sig-fill: #8f6b14;
-  --kg-sig-fill-hover: light-dark(#7a5b10, #a67c18);
-  --kg-sig-text: light-dark(#8f6b14, #e0bf62);
-  --kg-sig-soft: light-dark(rgb(143 107 20 / 0.14), rgb(143 107 20 / 0.25));
+  --kg-sig-fill: light-dark(#886a07, #8d6e11);
+  --kg-sig-fill-hover: light-dark(#745a05, #a38014);
+  --kg-sig-text: light-dark(#886a07, #e9be50);
+  --kg-sig-soft: light-dark(rgb(136 106 7 / 0.14), rgb(141 110 17 / 0.25));
 
   --kg-green: light-dark(#0f7b0f, #05df72);
   --kg-green-soft: light-dark(rgb(15 123 15 / 0.12), rgb(5 223 114 / 0.14));
